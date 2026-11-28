@@ -2783,7 +2783,7 @@
   {
     "type": "tool_call",
     "id": "buy_service",
-    "description": "Buy a service for one or more characters: a room, meal, passage, toll, bribe, healing, or anything else not carried away. The first named pays, and a service already paid for is not charged again; pass force true for a real second purchase such as another round. A listed service uses its listed price and effect, so leave price out. For any other service, give a price you set from similar services. Lodging covers the party a night, and a sheltered character needs no food on the next rest. Healing restores all harm, HP and attributes, for each named character who has lost any. A service never adds an inventory item.",
+    "description": "Buy a service for one or more characters: a room, meal, passage, toll, bribe, or anything else that is not carried away. Never charge again for a service the party has already paid for; the recent record says what that was. A listed service uses its listed price and effect, so leave price out. For any other service, give a price you set from similar services. The first character named pays for the whole service. Lodging covers the party a night, and a sheltered character needs no food on the next rest. Healing restores all harm, HP and attributes, for each named character who has lost any. A service never adds an inventory item.",
     "parameters": {
       "properties": {
         "names": {
@@ -2801,11 +2801,6 @@
           "type": "integer",
           "minimum": 0,
           "description": "Gold for a service the catalogue does not list. Leave it out for a listed service."
-        },
-        "force": {
-          "type": "boolean",
-          "default": false,
-          "description": "Set true only to pay again for a service the party has just bought for the same people, such as another round or a second night. Without it, that repeat is refused."
         }
       },
       "required": [

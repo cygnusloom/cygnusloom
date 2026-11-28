@@ -79,6 +79,7 @@ from cygnusloom.services.events import (
     decode,
     estimate_tokens,
     event_hidden,
+    events_before,
     events_since,
     is_hidden,
     last_event_id,
@@ -198,6 +199,10 @@ STATE_TOOL_RESULT_CHARS = 400
 LOOKUP_RESULT_CHARS = 2000
 STATE_HISTORY_MESSAGES = 4
 STATE_LOG_LINES = 30
+# What the record says has already happened, before the turn's own changes. The chat history is
+# only the last few messages and the world state is a snapshot, so without this a GM can charge
+# twice for a room it paid for last turn, or replay a scene it already played.
+RECENT_LOG_LINES = 12
 # Only the newest tool round's thinking is useful. Earlier reasoning is a draft of work
 # already done and costs thousands of tokens on every later round.
 STATE_REASONING_ROUNDS = 1
@@ -871,6 +876,22 @@ def _turn_log(engine: Engine, campaign_id: int, after: int) -> list[str]:
     ]
 
 
+def _recent_log(
+    engine: Engine, campaign_id: int, before: int, lines: int = RECENT_LOG_LINES
+) -> list[str]:
+    """The last Log lines recorded before event `before`, oldest first: what the record says has
+    already happened, in the words the player's Log uses."""
+    with session_scope(engine) as db:
+        # Hidden kinds are dropped after the fetch, so ask for more rows than lines.
+        rows = events_before(db, campaign_id, before, lines * 4, Channel.LOG)
+    shown = [
+        text
+        for row in rows
+        if not is_hidden(row.kind) and (text := decode(row).render()) is not None
+    ]
+    return shown[-lines:]
+
+
 def _turn_has_day_end(engine: Engine, campaign_id: int, opener: int) -> bool:
     """Whether the clock moves into a new day since the player's message, which ends the day the
     journal records. A jump over several days counts once. Hidden events count, since the journal
@@ -966,6 +987,10 @@ def _narration_messages(
     elif tool_exchange != "full":
         raise ValueError(f"unknown tool exchange mode {tool_exchange!r}")
     conversation = _without_old_reasoning(conversation, NARRATION_REASONING_ROUNDS)
+    # What the record says happened before this turn, which the last few chat messages and the
+    # world state's snapshot do not carry. A journal write already reads the whole span it
+    # covers, so it is only added when the caller supplied no log.
+    earlier = _recent_log(run.engine, run.campaign_id, turn.opener) if log is None else []
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": "\n\n".join(p.content for p in scene)},
         *(
@@ -977,6 +1002,15 @@ def _narration_messages(
             )
         ),
     ]
+    if earlier:
+        messages.append(
+            {
+                "role": "system",
+                "content": "Before this turn, by the record, oldest first. It has already "
+                "happened: narrate the new beat, and do not replay any of it.\n"
+                + "\n".join(f"- {line}" for line in earlier),
+            }
+        )
     log = _turn_log(run.engine, run.campaign_id, turn.opener) if log is None else log
     if log:
         lines = "\n".join(f"{number}. {line}" for number, line in enumerate(log, 1))
@@ -1216,6 +1250,16 @@ def _state_messages(run: _Run, turn: Turn, state_message: dict[str, Any]) -> lis
         for part in turn.context
         if part.source == "Checklist retry" and part.role == "system"
     )
+    recent = _recent_log(run.engine, run.campaign_id, turn.opener)
+    if recent:
+        messages.append(
+            {
+                "role": "system",
+                "content": "What has already happened, by the record, oldest first. It is "
+                "done: do not record, charge, or move anything for it again.\n"
+                + "\n".join(f"- {line}" for line in recent),
+            }
+        )
     messages.append(state_message)
     if turn.speech:
         messages.append(_queued_dialogue_note(turn.speech))
