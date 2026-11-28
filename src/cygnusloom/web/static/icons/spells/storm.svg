@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Storm</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 34 C10 34 6 28 8 22 C10 16 16 14 20 16 C22 8 30 4 36 8 C40 10 43 14 43 17 C51 15 57 20 57 26 C57 32 51 34 47 34 Z" fill="#9bb0c2"/>
+    <path d="M35 33 L26 48 H34 L30 61 L43 43 H35 Z" fill="#e6c84a"/>
+  </g>
+</svg>

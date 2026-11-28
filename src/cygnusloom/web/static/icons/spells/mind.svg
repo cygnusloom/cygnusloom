@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Mind</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 58 C10 50 8 30 20 18 C32 6 52 12 54 28 C55 36 50 40 46 42 L46 52 H36 V46 H28 V54 Z" fill="#cfe0ef"/>
+    <path d="M30 24 C22 24 20 32 26 36 C32 40 38 36 38 30 C38 26 34 22 28 22" stroke="#5b4a78"/>
+  </g>
+</svg>

@@ -394,12 +394,17 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 .quick-actions::-webkit-scrollbar { display: none; }
 .quick-action, .quick-actions-menu {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
-  width: 1.9rem; height: 1.9rem; padding: 0;
-  border: 1px solid var(--border); border-radius: 999px;
+  width: 1.9rem; height: 2.15rem; padding: 0;
+  border: 1px solid var(--border); border-radius: 0.5rem;
   background: var(--field); color: var(--text); cursor: pointer;
 }
-.quick-action img { width: 1.15rem; height: 1.15rem; }
-.quick-actions-menu { color: var(--muted); }
+.quick-action { flex-direction: column; gap: 0.06rem; line-height: 1; }
+.quick-action img { width: 1.05rem; height: 1.05rem; }
+.quick-action-short {
+  max-width: 100%; overflow: hidden;
+  font-size: 0.5rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+}
+.quick-actions-menu { width: 1.9rem; height: 1.9rem; border-radius: 999px; color: var(--muted); }
 .quick-actions-menu svg { width: 1.1rem; height: 1.1rem; }
 .quick-action:hover, .quick-action:focus-visible,
 .quick-actions-menu:hover, .quick-actions-menu:focus-visible {
@@ -1478,8 +1483,10 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
      starts at one row and grows with the text, so it does not reserve empty space. */
   input, select, textarea { font-size: 16px; }
   .quick-actions-row { gap: 0.2rem; padding-bottom: 0.2rem; }
-  .quick-action, .quick-actions-menu { width: 1.8rem; height: 1.8rem; }
-  .quick-action img { width: 1.05rem; height: 1.05rem; }
+  .quick-action { width: 1.8rem; height: 2.05rem; }
+  .quick-actions-menu { width: 1.8rem; height: 1.8rem; }
+  .quick-action img { width: 1rem; height: 1rem; }
+  .quick-action-short { font-size: 0.47rem; }
   .quick-actions-menu svg { width: 1rem; height: 1rem; }
   .composer { flex-direction: column; align-items: stretch; gap: 0.35rem; }
   .composer textarea {

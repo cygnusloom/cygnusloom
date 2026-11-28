@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -11,8 +13,19 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from cygnusloom.content.definitions import ContentError
+from cygnusloom.content.icons import icon_registry
 from cygnusloom.content.library import ContentLibrary
-from cygnusloom.services.events import PC_KIND, Character, EncounterTurnBegun, record
+from cygnusloom.services.events import (
+    MAX_QUICK_ACTIONS,
+    PC_KIND,
+    Character,
+    EncounterTurnBegun,
+    QuickActionUsed,
+    load_state,
+    record,
+)
+from cygnusloom.services.quick_actions import short_label
+from cygnusloom.services.quick_icons import _KEYWORD_ICONS, feature_icon, keyword_icon
 from cygnusloom.services.state import Item
 from cygnusloom.services.views import (
     CharacterSheetView,
@@ -21,10 +34,13 @@ from cygnusloom.services.views import (
     SceneView,
     _quick_actions,
 )
+from tests.conftest import csrf_token
 
 from .factories import tools_for
 from .support import content_tree
 from .test_dnd_srd_play import _campaign, _fight
+from .test_export_import import _export, _import, _imported_id
+from .test_multiplayer import _joined_campaign
 
 FIGHTER = "Rook"
 HIRELING = "Hesta"
@@ -56,6 +72,150 @@ def _dnd() -> tuple[object, QuickActionContext]:
 
 def _ids(actions: tuple[QuickAction, ...]) -> list[str]:
     return [action.id for action in actions]
+
+
+def test_short_labels_fit_under_the_icons() -> None:
+    assert short_label("Fireball") == "FIR"
+    assert short_label("Longsword") == "LON"
+    assert short_label("Say") == "SAY"
+    assert short_label("Cure Wounds") == "CW"
+    assert short_label("Lay On Hands") == "LOH"
+    assert short_label("Potion of Healing") == "PH"
+    assert short_label("Wand of Magic Missiles") == "WMM"
+    assert short_label("Hunter's Mark") == "HM"
+    assert short_label("The") == "THE"
+    assert short_label("  ") == "?"
+
+
+@pytest.mark.parametrize(
+    ("name", "icon"),
+    [
+        ("Fireball", "fire"),
+        ("Scorching Ray", "fire"),
+        ("Sacred Flame", "radiant"),
+        ("Searing Smite", "fire"),
+        ("Thunderous Smite", "bolt"),
+        ("Guiding Bolt", "radiant"),
+        ("Magic Missile", "force"),
+        ("Cure Wounds", "heal"),
+        ("Inflict Wounds", "skull"),
+        ("Shield", "shield"),
+        ("Mage Armor", "shield"),
+        ("Detect Magic", "eye"),
+        ("Invisibility", "mask"),
+        ("Sleep", "mind"),
+        ("Animate Dead", "skull"),
+        ("Misty Step", "portal"),
+        ("Polymorph", "anvil"),
+        ("Entangle", "tree"),
+        ("Earthquake", "mountain"),
+        ("Shape Water", "water"),
+        ("Shatter", "bell"),
+        ("Haste", "clock"),
+        ("Mage Hand", "force"),
+        ("Chain Lightning", "bolt"),
+        ("Death Ward", "shield"),
+        ("Flesh to Stone", "anvil"),
+        ("Spiritual Weapon", "force"),
+        ("Circle of Death", "skull"),
+        ("Silent Image", "mask"),
+        ("Dancing Lights", "radiant"),
+        ("Delayed Blast Fireball", "fire"),
+        ("Find Familiar", "portal"),
+        ("Animal Shapes", "tree"),
+        ("Stone Shape", "mountain"),
+        ("Ice Storm", "frost"),
+        ("Fire Storm", "fire"),
+        ("Fog Cloud", "storm"),
+        ("Giant Insect", "tree"),
+        ("Wall of Thorns", "tree"),
+        ("Goodberry", "tree"),
+        ("Mending", "heal"),
+        ("Light", "radiant"),
+        ("Bane", "mind"),
+        ("Darkness", "shadow"),
+        ("Revivify", "heal"),
+        ("Moonbeam", "radiant"),
+        ("Control Water", "water"),
+        ("Ray of Frost", "frost"),
+        ("Poison Spray", "venom"),
+        ("Cloudkill", "venom"),
+        ("Dissonant Whispers", "bell"),
+        ("Expeditious Retreat", "portal"),
+        ("Longstrider", "boots"),
+        ("Flurry of Blows", "fist"),
+        ("Sneak Attack", "shadow"),
+        ("Action Surge", "force"),
+        ("Lay on Hands", "heal"),
+        ("Second Wind", "heal"),
+        ("Channel Divinity", "radiant"),
+        ("Extra Attack", "weapon"),
+        ("Rage", "fire"),
+        ("Bardic Inspiration", "mind"),
+        ("Uncanny Dodge", "boots"),
+        ("Step of the Wind", "boots"),
+        ("Patient Defense", "shield"),
+        ("Stunning Strike", "mind"),
+        ("Deflect Missiles", "shield"),
+        ("Spirit Guardians", "portal"),
+        ("Guardian of Faith", "radiant"),
+        ("Summon Undead", "skull"),
+        ("Prestidigitation", None),
+        ("Antimagic Field", None),
+        ("Wish", None),
+    ],
+)
+def test_a_features_name_picks_a_distinct_icon(name: str, icon: str | None) -> None:
+    assert keyword_icon(name) == icon
+
+
+def test_every_keyword_icon_is_registered() -> None:
+    registry = icon_registry()
+    assert {icon for icon, _ in _KEYWORD_ICONS} <= set(registry)
+
+
+def test_the_strip_uses_the_spell_name_before_its_school_for_icons() -> None:
+    spec, context = _dnd()
+    character = _character(
+        features={
+            "spell-fireball": 1,
+            "spell-sacred-flame": 1,
+            "spell-cure-wounds": 1,
+            "spell-shield": 1,
+            "spell-animate-dead": 1,
+            "spell-misty-step": 1,
+            "spell-antimagic-field": 1,
+            "spell-prestidigitation": 1,
+            "spell-wish": 1,
+        }
+    )
+
+    actions = _quick_actions(spec, character, context)  # type: ignore[arg-type]
+    by_id = {action.id: action for action in actions}
+
+    assert by_id["spell:spell-fireball"].icon == "fire"
+    assert by_id["spell:spell-sacred-flame"].icon == "radiant"
+    assert by_id["spell:spell-cure-wounds"].icon == "heal"
+    assert by_id["spell:spell-shield"].icon == "shield"
+    assert by_id["spell:spell-animate-dead"].icon == "skull"
+    assert by_id["spell:spell-misty-step"].icon == "portal"
+    # A name with no keyword falls back to the rule set's school icon.
+    assert by_id["spell:spell-antimagic-field"].icon == "shield"
+    assert by_id["spell:spell-prestidigitation"].icon == "anvil"
+    assert by_id["spell:spell-wish"].icon == "portal"
+
+
+def test_a_features_own_icon_wins_over_its_name_and_tag() -> None:
+    own = SimpleNamespace(name="Fireball", icon="book", tag="evocation")
+    named = SimpleNamespace(name="Fireball", icon=None, tag="evocation")
+    tagged = SimpleNamespace(name="Antimagic Field", icon=None, tag="abjuration")
+    bare = SimpleNamespace(name="Antimagic Field", icon=None, tag=None)
+
+    tag_icons = {"abjuration": "shield", "evocation": "force"}
+    assert feature_icon(own, tag_icons, "rune-circle") == "book"  # type: ignore[arg-type]
+    assert feature_icon(named, tag_icons, "rune-circle") == "fire"  # type: ignore[arg-type]
+    assert feature_icon(tagged, tag_icons, "rune-circle") == "shield"  # type: ignore[arg-type]
+    assert feature_icon(bare, tag_icons, "rune-circle") == "rune-circle"  # type: ignore[arg-type]
 
 
 def test_the_strip_offers_weapons_unarmed_spells_abilities_items_and_say() -> None:
@@ -97,7 +257,30 @@ def test_the_strip_offers_weapons_unarmed_spells_abilities_items_and_say() -> No
     assert by_id["item:potion of healing"].text == "I use Potion of Healing "
     assert by_id["say"].text == '""'
     assert by_id["say"].caret == -1
+    assert by_id["weapon:longsword"].short == "LON"
+    assert by_id["spell:spell-magic-missile"].short == "MM"
+    assert by_id["item:potion of healing"].short == "PH"
+    assert by_id["say"].short == "SAY"
     assert all(action.icon for action in actions)
+
+
+def test_the_strip_orders_by_recent_use_from_the_campaign() -> None:
+    spec, context = _dnd()
+    character = _character(
+        items=[Item("Longsword", "normal", 1, damage="1d8")],
+        quick_actions=["say", "weapon:longsword", "ability:gone"],
+    )
+
+    actions = _quick_actions(spec, character, context)  # type: ignore[arg-type]
+    ids = _ids(actions)
+    by_id = {action.id: action for action in actions}
+
+    assert ids[:2] == ["say", "weapon:longsword"]
+    # A stale id from an action the character no longer has is ignored.
+    assert ids[2] == "unarmed"
+    # The rule set's default order is kept for the dialog's default sort.
+    assert by_id["weapon:longsword"].order == 0
+    assert by_id["say"].order == len(actions) - 1
 
 
 def test_a_prepared_caster_with_an_empty_list_keeps_only_cantrips() -> None:
@@ -130,16 +313,36 @@ def test_a_rule_set_without_combat_has_no_unarmed_action() -> None:
         prepared_magic=rule_set.capabilities.magic == "prepared",
     )
     character = _character(
-        features={"light-step": 1},
+        features={
+            "light-step": 1,
+            "tidy-room": 1,
+            "fold-space": 1,
+            "sealed-letter": 1,
+            "steady-breath": 1,
+            "crowd-of-one": 1,
+            "candle-call": 1,
+            "open-the-deep": 1,
+        },
         items=[Item("Healing Draught", "tiny", 1, uses=1, max_uses=1)],
     )
 
-    ids = _ids(_quick_actions(rule_set.character, character, context))
+    actions = _quick_actions(rule_set.character, character, context)
+    ids = _ids(actions)
+    by_id = {action.id: action for action in actions}
 
     assert "unarmed" not in ids
     assert "spell:light-step" in ids
     assert "item:healing draught" in ids
     assert ids[-1] == "say"
+    # Arcana's subjects choose the icon when the spell's name does not.
+    assert by_id["spell:light-step"].icon == "radiant"
+    assert by_id["spell:tidy-room"].icon == "mind"
+    assert by_id["spell:fold-space"].icon == "anvil"
+    assert by_id["spell:sealed-letter"].icon == "shield"
+    assert by_id["spell:steady-breath"].icon == "heal"
+    assert by_id["spell:crowd-of-one"].icon == "mask"
+    assert by_id["spell:candle-call"].icon == "elemental"
+    assert by_id["spell:open-the-deep"].icon == "shadow"
 
 
 def test_a_wwn_art_is_an_ability_from_the_rulesets_tag_config() -> None:
@@ -151,9 +354,13 @@ def test_a_wwn_art_is_an_ability_from_the_rulesets_tag_config() -> None:
     )
     character = _character(features={"art_inexorable_effect": 1})
 
-    ids = _ids(_quick_actions(rule_set.character, character, context))
+    actions = _quick_actions(rule_set.character, character, context)
+    ids = _ids(actions)
+    by_id = {action.id: action for action in actions}
 
     assert "ability:art_inexorable_effect" in ids
+    # A high art with no telling name falls back to the rule set's tradition icon.
+    assert by_id["ability:art_inexorable_effect"].icon == "rune-circle"
 
 
 def test_a_hordes_weapon_is_an_attack_from_its_catalogue_harm() -> None:
@@ -174,6 +381,8 @@ def test_a_hordes_weapon_is_an_attack_from_its_catalogue_harm() -> None:
     assert by_id["weapon:rifle"].text == "I attack with my Rifle "
     # Hordes names its knowledge traits as abilities even though they are passive.
     assert by_id["ability:radio-operation"].text == "I use Radio Operation "
+    # A feature's own icon still beats the one its knowledge tag would give it.
+    assert by_id["ability:radio-operation"].icon == "bell"
 
 
 def test_a_broken_weapon_is_not_offered() -> None:
@@ -238,6 +447,7 @@ def test_a_rule_set_can_reword_the_strip_and_name_passive_abilities(tmp_path) ->
                 "attack": "I swing my {name} ",
                 "ability_tags": ["art"],
                 "ability_types": ["trait"],
+                "tag_icons": {"art": "anvil"},
             }
         },
         definitions=[
@@ -258,6 +468,7 @@ def test_a_rule_set_can_reword_the_strip_and_name_passive_abilities(tmp_path) ->
     assert rule_set.quick_actions.unarmed == "I attack with my fists "
     assert rule_set.quick_actions.ability_tags == ("art",)
     assert rule_set.quick_actions.ability_types == ("trait",)
+    assert rule_set.quick_actions.tag_icons == {"art": "anvil"}
 
 
 def test_a_quick_action_phrase_must_use_the_name_placeholder(tmp_path) -> None:
@@ -300,7 +511,27 @@ def test_a_quick_action_block_refuses_an_unknown_ability_tag(tmp_path) -> None:
         ContentLibrary.load(tree)
 
 
-def test_the_campaign_page_carries_the_strip_with_its_phrases(
+def test_a_quick_action_block_refuses_tag_icons_for_an_unknown_tag(tmp_path) -> None:
+    tree = content_tree(
+        tmp_path,
+        rule_set={"quick_actions": {"tag_icons": {"nowhere": "anvil"}}},
+    )
+
+    with pytest.raises(ContentError, match="tag_icons names unknown feature tags"):
+        ContentLibrary.load(tree)
+
+
+def test_a_quick_action_block_refuses_tag_icons_that_are_not_a_mapping(tmp_path) -> None:
+    tree = content_tree(
+        tmp_path,
+        rule_set={"quick_actions": {"tag_icons": ["anvil"]}},
+    )
+
+    with pytest.raises(ContentError, match="map tags to icon ids"):
+        ContentLibrary.load(tree)
+
+
+def test_the_campaign_page_shows_the_strip_in_normal_play_for_the_pc(
     client_factory: Callable[[], TestClient],
 ) -> None:
     client, campaign_id, _ctx = _campaign(client_factory)
@@ -312,6 +543,7 @@ def test_the_campaign_page_carries_the_strip_with_its_phrases(
     assert 'class="quick-actions"' in strip
     assert "data-quick-actions" in strip
     assert f'data-character="{FIGHTER}"' in strip
+    assert f'data-quick-action-url="/campaigns/{campaign_id}/quick-action"' in strip
     assert 'data-quick-id="weapon:longsword"' in strip
     assert 'data-quick-label="Longsword"' in strip
     assert 'aria-label="Longsword"' in strip
@@ -319,13 +551,143 @@ def test_the_campaign_page_carries_the_strip_with_its_phrases(
     assert 'data-quick-id="unarmed"' in strip
     assert 'data-quick-id="say"' in strip
     assert 'data-quick-caret="-1"' in strip
-    # The strip is icons only; the labels live in the dialog it opens.
+    # Each icon carries a short tag; the full labels live in the dialog it opens.
+    assert '<span class="quick-action-short" aria-hidden="true">LON</span>' in strip
+    assert '<span class="quick-action-short" aria-hidden="true">SAY</span>' in strip
     assert '<span class="quick-action-label"' not in page
     assert 'data-dialog-target="dialog-quick-actions"' in strip
     assert 'id="dialog-quick-actions"' in page
     assert "data-quick-action-list" in page
     assert "data-quick-sort" in page
     assert '<option value="recent">Recently used</option>' in page
+
+
+def test_a_quick_action_tap_is_stored_on_the_campaign(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+
+    first = client.post(
+        url,
+        data={"csrf_token": token, "character": FIGHTER, "action": "say"},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json() == {"character": FIGHTER, "action": "say", "recorded": True}
+
+    # Tapping the action that already leads records nothing.
+    again = client.post(
+        url,
+        data={"csrf_token": token, "character": FIGHTER, "action": "say"},
+    )
+    assert again.json()["recorded"] is False
+
+    second = client.post(
+        url,
+        data={"csrf_token": token, "character": FIGHTER, "action": "unarmed"},
+    )
+    assert second.json()["recorded"] is True
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert state.characters[FIGHTER.casefold()].quick_actions == ["unarmed", "say"]
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    strip = page.partition('class="quick-actions-row"')[2].partition('class="composer"')[0]
+    assert re.findall(r'data-quick-id="([^"]+)"', strip)[:2] == ["unarmed", "say"]
+
+
+def test_the_quick_action_order_survives_export_and_import(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+    for action in ("say", "unarmed"):
+        client.post(
+            url,
+            data={"csrf_token": token, "character": FIGHTER, "action": action},
+        )
+
+    imported_id = _imported_id(_import(client, _export(client, campaign_id).content))
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, imported_id)
+
+    assert state.characters[FIGHTER.casefold()].quick_actions == ["unarmed", "say"]
+
+
+def test_a_quick_action_tap_must_name_a_character_the_player_controls(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _owner, guest, campaign_id, _invite = _joined_campaign(client_factory)
+    token = csrf_token(guest, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+
+    refused = guest.post(
+        url,
+        data={"csrf_token": token, "character": "Ada", "action": "say"},
+    )
+    assert refused.status_code == 400
+    assert "not yours to act for" in refused.text
+
+    unknown = guest.post(
+        url,
+        data={"csrf_token": token, "character": "Nobody", "action": "say"},
+    )
+    assert unknown.status_code == 400
+    assert "not a player character" in unknown.text
+
+    own = guest.post(
+        url,
+        data={"csrf_token": token, "character": "Brenna", "action": "say"},
+    )
+    assert own.status_code == 200
+
+
+def test_quick_action_orders_are_kept_per_character(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    owner, guest, campaign_id, _invite = _joined_campaign(client_factory)
+    url = f"/campaigns/{campaign_id}/quick-action"
+    for client, character, action in (
+        (owner, "Ada", "say"),
+        (guest, "Brenna", "unarmed"),
+    ):
+        response = client.post(
+            url,
+            data={
+                "csrf_token": csrf_token(client, f"/campaigns/{campaign_id}"),
+                "character": character,
+                "action": action,
+            },
+        )
+        assert response.status_code == 200
+
+    with Session(owner.app.state.engine) as session:
+        state = load_state(session, campaign_id)
+
+    assert state.characters["ada"].quick_actions == ["say"]
+    assert state.characters["brenna"].quick_actions == ["unarmed"]
+
+
+def test_the_character_keeps_only_the_newest_quick_actions(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx = _campaign(client_factory)
+    with Session(app.state.engine) as session:
+        for index in range(MAX_QUICK_ACTIONS + 1):
+            record(
+                session,
+                campaign_id,
+                QuickActionUsed(name=FIGHTER, action=f"action-{index}"),
+            )
+        session.commit()
+        state = load_state(session, campaign_id)
+
+    stored = state.characters[FIGHTER.casefold()].quick_actions
+    assert len(stored) == MAX_QUICK_ACTIONS
+    assert stored[0] == f"action-{MAX_QUICK_ACTIONS}"
+    assert "action-0" not in stored
 
 
 def test_the_strip_is_hidden_while_an_npc_takes_its_turn(

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Shadow</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 7 C25 11 17 23 19 35 C21 47 31 56 44 56 C35 48 33 38 37 28 C41 18 48 14 56 14 C52 9 46 6 40 7 Z" fill="#4a4160"/>
+    <circle cx="46" cy="20" r="2" fill="#f2d06b"/>
+  </g>
+</svg>

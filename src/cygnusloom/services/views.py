@@ -48,6 +48,7 @@ from cygnusloom.content.library import (
 from cygnusloom.services import custom_features, encounters
 from cygnusloom.services import housekeeping as housekeeping_service
 from cygnusloom.services import inventory as inventory_service
+from cygnusloom.services import quick_actions as quick_actions_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import active_conditions
 from cygnusloom.services.events import (
@@ -70,6 +71,7 @@ from cygnusloom.services.geometry import contains, representative_point, signed_
 from cygnusloom.services.hooks import HookContext, call_hook
 from cygnusloom.services.objects import visible_objects
 from cygnusloom.services.peoples import MIXED_PEOPLES
+from cygnusloom.services.quick_icons import feature_icon
 from cygnusloom.services.state import (
     CampaignClock,
     Item,
@@ -234,6 +236,10 @@ class QuickAction:
     text: str
     icon: str
     caret: int = 0
+    # The action's place in the rule set's default order, before recent use reorders the strip.
+    order: int = 0
+    # The one-to-three-letter tag under the icon, so a strip of icons stays readable.
+    short: str = ""
 
 
 @dataclass(frozen=True)
@@ -2565,7 +2571,13 @@ def _quick_actions(
         if action.id in seen:
             return
         seen.add(action.id)
-        actions.append(action)
+        actions.append(
+            replace(
+                action,
+                order=len(actions),
+                short=quick_actions_service.short_label(action.label),
+            )
+        )
 
     def template(item: Item) -> ItemTemplate | None:
         return templates.get(name_key(item.name))
@@ -2622,7 +2634,7 @@ def _quick_actions(
                     id=f"spell:{feature_id}",
                     label=feature.name,
                     text=rules.spell.format(name=feature.name),
-                    icon=feature.icon or "rune-circle",
+                    icon=feature_icon(feature, rules.tag_icons, "rune-circle"),
                 )
             )
             continue
@@ -2646,7 +2658,7 @@ def _quick_actions(
                 id=f"ability:{feature_id}",
                 label=feature.name,
                 text=rules.ability.format(name=feature.name),
-                icon=feature.icon or "skill",
+                icon=feature_icon(feature, rules.tag_icons, "skill"),
             )
         )
     for item in character.items:
@@ -2662,6 +2674,10 @@ def _quick_actions(
         )
     # The one always-offered action: quotes with the caret between them, ready for a line.
     add(QuickAction(id="say", label="Say", text='""', icon="speech", caret=-1))
+    # Recently used actions lead, in the order the campaign remembers. Everything else keeps
+    # the rule set's default order.
+    recent = {action_id: index for index, action_id in enumerate(character.quick_actions)}
+    actions.sort(key=lambda action: (recent.get(action.id, len(recent)), action.order))
     return tuple(actions)
 
 

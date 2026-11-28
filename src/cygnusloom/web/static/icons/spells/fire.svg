@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Fire</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 5 C39 17 51 22 49 36 C47 50 39 59 32 59 C25 59 17 50 15 36 C13 22 25 17 32 5 Z" fill="#e08a3c"/>
+    <path d="M32 26 C35 32 41 36 39 44 C37 50 34 54 31 51 C27 47 28 38 32 26 Z" fill="#f2d06b"/>
+  </g>
+</svg>

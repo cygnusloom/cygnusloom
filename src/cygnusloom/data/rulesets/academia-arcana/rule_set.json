@@ -102,6 +102,18 @@
           "training": 3
         }
       ]
+    },
+    "quick_actions": {
+      "tag_icons": {
+        "Charms": "mind",
+        "Transfiguration": "anvil",
+        "Warding": "shield",
+        "Divination": "eye",
+        "Healing": "heal",
+        "Illusion": "mask",
+        "Elemental": "elemental",
+        "Forbidden": "shadow"
+      }
     }
   }
 ]

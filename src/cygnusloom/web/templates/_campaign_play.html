@@ -227,10 +227,11 @@
           {% set action_sheet = scene.action_sheet %}
           {% if action_sheet and action_sheet.quick_actions and not (pending or advancement_due or composer_blocked or credits_blocked) %}
           <div class="quick-actions-row">
-            <div class="quick-actions" role="toolbar" aria-label="Quick actions" aria-orientation="horizontal" data-quick-actions data-campaign="{{ campaign.id }}" data-character="{{ action_sheet.name }}">
+            <div class="quick-actions" role="toolbar" aria-label="Quick actions" aria-orientation="horizontal" data-quick-actions data-campaign="{{ campaign.id }}" data-character="{{ action_sheet.name }}" data-quick-action-url="/campaigns/{{ campaign.id }}/quick-action">
               {% for action in action_sheet.quick_actions %}
-              <button type="button" class="quick-action" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ loop.index0 }}" title="{{ action.label }}" aria-label="{{ action.label }}">
+              <button type="button" class="quick-action" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ action.order }}" title="{{ action.label }}" aria-label="{{ action.label }}">
                 <img src="{{ icon_path(action.icon) }}" alt="" aria-hidden="true">
+                <span class="quick-action-short" aria-hidden="true">{{ action.short }}</span>
               </button>
               {% endfor %}
             </div>
