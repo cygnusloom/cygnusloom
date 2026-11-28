@@ -469,6 +469,9 @@ class Feature:
     defense_floor: DefenseFloor | None = None
     # A flat Armor Class bonus this feature gives while it is held, such as a fighting style.
     defense_bonus: int = 0
+    # Armor Class this feature adds when it is used, such as the Shield spell's, until the start
+    # of the character's next turn or the end of the encounter.
+    temporary_defense_bonus: int = 0
     # A feature that may be taken again as a distinct choice.
     repeatable: bool = False
     # Extra maximum hit points this feature adds for every character level, such as Die Hard's 2.
@@ -2188,6 +2191,15 @@ def load_feature(
     defense_bonus = data.get("defense_bonus", 0)
     if isinstance(defense_bonus, bool) or not isinstance(defense_bonus, int) or defense_bonus < 0:
         raise ContentError(f"{label}: 'defense_bonus' must be a whole number, 0 or more")
+    temporary_defense_bonus = data.get("temporary_defense_bonus", 0)
+    if (
+        isinstance(temporary_defense_bonus, bool)
+        or not isinstance(temporary_defense_bonus, int)
+        or temporary_defense_bonus < 0
+    ):
+        raise ContentError(
+            f"{label}: 'temporary_defense_bonus' must be a whole number, 0 or more"
+        )
     icon = data.get("icon")
     if icon is not None and (not isinstance(icon, str) or not icon.strip()):
         raise ContentError(f"{label}: 'icon' must be the name of an icon")
@@ -2239,6 +2251,7 @@ def load_feature(
         reactions=_feature_reactions(data.get("reactions", []), label),
         defense_floor=_defense_floor(data.get("defense_floor"), counters, stats, label),
         defense_bonus=defense_bonus,
+        temporary_defense_bonus=temporary_defense_bonus,
         repeatable=repeatable,
         level_hp_bonus=level_hp_bonus,
         stabilizes=stabilizes,

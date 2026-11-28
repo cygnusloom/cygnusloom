@@ -2933,9 +2933,56 @@ async def _answer_reaction(
     prompt: Ask,
     answer: RollAnswer | TextAnswer | ChoiceAnswer | DeclineAnswer | None,
 ) -> AsyncIterator[TurnEvent]:
-    """Finish a check or save reaction with the player's own decision and roll."""
+    """Finish a reaction with the player's own decision. A check or save reaction waits for the
+    player's roll; a reaction a tool would spend waits for Use or Keep, and only then runs the
+    tool again, so a kept reaction spends nothing."""
     pending = dict(prompt.reaction or {})
     request = turn.queue[0]
+    if str(pending.get("kind", "")) == "reaction":
+        who = str(pending.get("character", "") or "") or "The player"
+        cause = str(pending.get("cause", "") or "") or "the action"
+        if isinstance(answer, ChoiceAnswer) and answer.choice == "use":
+            result = await run_tool(
+                run.tool_calls, request, ctx=run.ctx, reaction_confirmed=True
+            )
+            if isinstance(result, Ask):
+                _record(run.engine, run.campaign_id, _prompt_shown(result))
+                for entry in _flush(run):
+                    yield entry
+                yield Prompt(result.text, result.dice, result.details)
+                return
+            _record(run.engine, run.campaign_id, _tool_ran(turn.rounds, request, result))
+            for entry in _flush(run):
+                yield entry
+        elif (isinstance(answer, ChoiceAnswer) and answer.choice == "decline") or isinstance(
+            answer, DeclineAnswer
+        ):
+            message = (
+                f"{who} kept their reaction: {cause} did not happen, nothing was spent, and "
+                "the reaction is still available."
+            )
+            result = ToolRun(
+                json.dumps(
+                    {
+                        "declined": True,
+                        "reaction": "reaction",
+                        "tool": request.name,
+                        "character": who,
+                        "message": message,
+                    },
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ),
+                None,
+            )
+            _record(run.engine, run.campaign_id, _tool_ran(turn.rounds, request, result))
+            for entry in _flush(run):
+                yield entry
+        else:
+            raise InvalidInput("choose whether to use the reaction")
+        async for event in _carry_on(run):
+            yield event
+        return
     if isinstance(answer, ChoiceAnswer):
         if answer.choice == "decline":
             initial = dict(pending.get("initial") or {})

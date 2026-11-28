@@ -260,7 +260,7 @@
     "id": "cast_spell",
     "python_module": "dnd_srd_2024",
     "function": "cast_spell",
-    "description": "Cast a prepared spell, spending a slot of its level or higher; pass every creature it affects in targets, and for an area the middle point in center, so the engine checks the range and area before anything is spent. A target beyond the spell's range or outside its area refuses the whole cast: nothing is spent, and the player is told before you roll or apply anything. Leave targets out for a spell that affects no creature. Cantrips cost no slot and need no preparation. Pass slot_level when upcasting. Pass ritual true for a prepared spell with the Ritual tag: it takes 10 minutes and spends no slot. The result gives the spell save DC, spell attack bonus, concentration, and the spell's text for its effect.",
+    "description": "Cast a prepared spell, spending a slot of its level or higher and, for a reaction spell such as Shield, the caster's reaction; a player character's reaction is that player's choice, and the engine asks before anything is spent. Pass every creature it affects in targets, and for an area the middle point in center, so the engine checks the range and area before anything is spent. A target beyond the spell's range or outside its area refuses the whole cast: nothing is spent, and the player is told before you roll or apply anything. Leave targets out for a spell that affects no creature. Cantrips cost no slot and need no preparation. Pass slot_level when upcasting. Pass ritual true for a prepared spell with the Ritual tag: it takes 10 minutes and spends no slot. The result gives the spell save DC, spell attack bonus, concentration, and the spell's text for its effect.",
     "parameters": {
       "properties": {
         "name": {
@@ -486,7 +486,7 @@
     "id": "use_feature",
     "python_module": "dnd_srd_2024",
     "function": "use_feature",
-    "description": "Use a class or species feature such as Rage, Second Wind, Channel Divinity, Wild Shape, Bardic Inspiration, Lay On Hands, Flurry of Blows, or a Goliath ancestry boon. This spends the feature's resource and its Action, Bonus Action, or Reaction automatically.",
+    "description": "Use a class or species feature such as Rage, Second Wind, Channel Divinity, Wild Shape, Bardic Inspiration, Lay On Hands, Flurry of Blows, or a Goliath ancestry boon. This spends the feature's resource and its Action, Bonus Action, or Reaction automatically; a player character's reaction is that player's choice, and the engine asks before anything is spent.",
     "parameters": {
       "properties": {
         "character": {
@@ -919,7 +919,7 @@
     "type": "tool_call",
     "id": "use_turn_resource",
     "extends": "core:tool_call/use_turn_resource",
-    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Pass disengage true when the action is Disengage: it spends the action and makes the character's movement provoke no opportunity attacks until their next turn begins. Refuse quietly when the resource is gone unless the story forces an exception.",
+    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Pass disengage true when the action is Disengage: it spends the action and makes the character's movement provoke no opportunity attacks until their next turn begins. A player character's reaction is that player's choice, and the engine asks before anything is spent. Refuse quietly when the resource is gone unless the story forces an exception.",
     "parameters": {
       "properties": {
         "disengage": {

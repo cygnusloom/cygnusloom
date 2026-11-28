@@ -437,6 +437,9 @@ class Character:
     practice_scene: dict[str, str] = field(default_factory=dict)
     # What an NPC wants next, in the GM's words. Empty for characters that do not need one.
     agenda: str = ""
+    # Armor added by a feature used for a short time, such as the Shield spell. It is removed
+    # when the character's next turn begins, when the encounter ends, or after a rest.
+    temporary_defense: int = 0
 
     @property
     def out_of_play(self) -> bool:

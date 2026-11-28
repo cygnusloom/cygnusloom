@@ -2695,6 +2695,14 @@ def _carry_cells_to_map(
     state.maps[name_key(entry.name)] = replace(entry, tokens=tokens)
 
 
+def _restore_temporary_defense(character: Character) -> None:
+    """Remove a feature's short-term armor bonus when its duration ends."""
+    if not character.temporary_defense:
+        return
+    character.armor = max(0, character.armor - character.temporary_defense)
+    character.temporary_defense = 0
+
+
 @dataclass(frozen=True)
 class EncounterEnded(GameEvent):
     """The encounter is over. `reason` says why it ended early, such as a side being down.
@@ -2755,6 +2763,7 @@ class EncounterEnded(GameEvent):
                 character.armor = character.total_defense_armor
                 character.total_defense = False
                 character.total_defense_armor = 0
+            _restore_temporary_defense(character)
             character.grappling = ""
             character.grappled_by = ""
             if "grappled" in character.conditions:
@@ -3157,6 +3166,7 @@ class EncounterTurnBegun(GameEvent):
                 character.armor = character.total_defense_armor
                 character.total_defense = False
                 character.total_defense_armor = 0
+            _restore_temporary_defense(character)
             key = name_key(character.name)
             # A new turn starts the character's movement afresh, and gives back the reaction
             # they spent since then.
@@ -3740,6 +3750,31 @@ class TotalDefenseTaken(GameEvent):
 
     def render(self) -> str:
         return f"{self.name} takes total defense; armor rises by {self.bonus} until the next turn."
+
+
+@dataclass(frozen=True)
+class TemporaryDefenseTaken(GameEvent):
+    """A feature added its bonus to the character's armor for a short time, such as the Shield
+    spell. The bonus lasts until the character's next turn begins, when EncounterTurnBegun
+    removes it, or until the encounter ends. A rest also removes it."""
+
+    kind: ClassVar[str] = "combat.temporary_defense_taken"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    bonus: int
+    source: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        character = state.characters[name_key(self.name)]
+        if self.bonus <= 0:
+            return
+        character.temporary_defense += self.bonus
+        character.armor += self.bonus
+
+    def render(self) -> str:
+        source = f" from {self.source}" if self.source else ""
+        return f"{self.name} gains {self.bonus} armor{source} until their next turn."
 
 
 @dataclass(frozen=True)
@@ -5616,6 +5651,14 @@ class RestTaken(GameEvent):
                 name=self.name,
             )
         )
+        # A short-lived armor bonus never outlasts a rest.
+        resting = (
+            [state.characters[name_key(self.name)]]
+            if self.name and name_key(self.name) in state.characters
+            else list(state.characters.values())
+        )
+        for character in resting:
+            _restore_temporary_defense(character)
 
     def render(self) -> str:
         interrupted = ", interrupted" if self.interrupted else ""

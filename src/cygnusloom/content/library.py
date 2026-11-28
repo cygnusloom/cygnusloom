@@ -4464,6 +4464,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "reactions",
             "defense_floor",
             "defense_bonus",
+            "temporary_defense_bonus",
             "picks",
             "repeatable",
             "level_hp_bonus",

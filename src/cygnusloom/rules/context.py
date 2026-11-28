@@ -405,6 +405,12 @@ class CoreWorld(Protocol):
 
     def end_condition(self, name: str, condition: str, how: str) -> dict[str, Any]: ...
 
+    def apply_temporary_defense(
+        self, name: str, bonus: int, source: str = ""
+    ) -> dict[str, Any]:
+        """Add a feature's short-term armor bonus, such as the Shield spell's. The engine removes
+        it when the character's next turn begins, when the encounter ends, or after a rest."""
+
     def roll_check(
         self,
         check: str,
@@ -624,6 +630,20 @@ class World(CoreWorld, Protocol):
     def require_effect_turn(self, name: str, action: str = "affect", force: bool = False) -> None:
         """Refuse an effect on an NPC while no encounter turn is running."""
 
+    def use_turn_resource(
+        self,
+        name: str,
+        resource: str,
+        cause: str = "",
+        disengage: bool = False,
+        *,
+        ask_reaction: bool = False,
+        reaction_confirmed: bool = False,
+    ) -> dict[str, Any]:
+        """Spend an action, bonus action, or reaction. When `ask_reaction` is true and a player
+        controls the character, an unconfirmed reaction raises ReactionChoice so the player can
+        use it or keep it; `reaction_confirmed` says the player already chose to use it."""
+
     def retreat(self, name: str, safe: bool) -> dict[str, Any]: ...
 
     def player_retreat(self, safe: bool, roll: int) -> dict[str, Any]: ...
@@ -653,3 +673,9 @@ class ToolContext:
     # Checks a new place's name against the existing places before it is added. It raises when the
     # name repeats one. None when the rule set does not check.
     check_new_location: Callable[[str], Awaitable[None]] | None = None
+    # True when this call came from the GM's tool layer, which may ask a player to confirm a
+    # reaction. A direct rule-set call leaves it False so services never prompt a table that is
+    # not playing a turn.
+    ask_players: bool = False
+    # True when the player already chose to spend the reaction this call would spend.
+    reaction_confirmed: bool = False

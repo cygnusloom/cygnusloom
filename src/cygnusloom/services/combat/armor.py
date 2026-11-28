@@ -102,6 +102,8 @@ def recalculate_defense(
     if character is None:
         raise InvalidInput(f"there is no character named {name!r}")
     value = equipped_defense(character, spec, rules.defense_base, rules.defense_modifier)
+    # A feature's short-term bonus, such as the Shield spell, rides on top of the gear.
+    value += character.temporary_defense
     value = max(0, min(value, rules.armor_max or UNCAPPED_ARMOR))
     if value != character.armor:
         record(db, campaign_id, ArmorSet(name=character.name, armor=value))
