@@ -575,6 +575,25 @@
     });
   };
 
+  // The turn panel shows what is left this turn as an icon and its count, because the full
+  // sentences take too much room on a phone. Tapping one explains the resource. The dialog
+  // sits outside the region a turn replaces, so it survives a reply.
+  const turnResourceDialog = document.getElementById("dialog-turn-resource");
+  const bindTurnResourceButtons = (root) => {
+    if (!turnResourceDialog) return;
+    const title = turnResourceDialog.querySelector("h2");
+    const text = turnResourceDialog.querySelector("[data-turn-resource-text]");
+    root.querySelectorAll("[data-turn-resource]").forEach((button) => {
+      button.setAttribute("aria-haspopup", "dialog");
+      on(button, "turn-resource", "click", () => {
+        title.textContent = button.dataset.turnResourceTitle || "Turn resource";
+        text.textContent = button.dataset.turnResourceText || "";
+        dialogOpeners.set(turnResourceDialog, button);
+        turnResourceDialog.showModal();
+      });
+    });
+  };
+
   // A player can rewrite the details they own on a character they play. The sheet and the
   // Characters page both open the same dialog, which loads only the fields the server accepts:
   // a player character's flavor, or a hireling's mechanical fields.
@@ -678,6 +697,7 @@
     bindMessageEditButtons(root);
     bindTurnContextButtons(root);
     bindStatblockNames(root);
+    bindTurnResourceButtons(root);
     bindCharacterEditLinks(root);
     bindStartingLevel(root);
     bindComposer(root);

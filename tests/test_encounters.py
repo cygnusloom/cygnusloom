@@ -882,8 +882,12 @@ def test_npc_turn_is_played_out_and_ends_automatically(
     assert "End Pip&#39;s turn" not in page
     assert "Start Ada's turn" not in page
     assert "End your turn" in page
-    assert "Attacks left: 1 of 1." in page
-    assert "Movement left:" in page
+    # The turn panel shows the leftover resources as compact icon chips, not long sentences.
+    assert 'id="dialog-turn-resource"' in page
+    assert 'data-turn-resource-title="Attacks"' in page
+    assert 'aria-label="Attacks: 1 of 1 left"' in page
+    assert 'data-turn-resource-title="Movement"' in page
+    assert "then end the turn. Attacks left:" not in page
 
 
 def test_the_encounter_view_reports_the_turns_remaining_resources(
