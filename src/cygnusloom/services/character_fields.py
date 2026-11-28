@@ -27,6 +27,52 @@ from cygnusloom.services.state import CampaignState
 
 # A field's text, matching the length a GM's set_character_field allows.
 MAX_FIELD_TEXT = 2000
+# Pronouns are a short label, not prose; the same cap the creation form and NPC tools use.
+MAX_PRONOUNS = 120
+
+# Character details the engine stores and draws itself. A forced story-only field may not
+# shadow one: the sheet would then show the new value in its identity chips while the engine
+# kept drawing the old value where that detail belongs. Pronouns are the exception, because
+# they are a detail a character may change during play; they route through their own event.
+RESERVED_DETAILS: dict[str, str] = {
+    "name": "a character cannot be renamed",
+    "description": (
+        "a character's description is set when they are made; update_npc changes an NPC's or "
+        "hireling's"
+    ),
+    "summary": "set the player-facing summary with describe_character",
+    "personality": "update_npc changes an NPC's or hireling's personality",
+    "accent": "update_npc changes an NPC's or hireling's accent",
+    "quirks": "update_npc changes an NPC's or hireling's quirks",
+    "species": (
+        "a character's people is set when they are made; update_npc changes an NPC's or "
+        "hireling's"
+    ),
+    "location": "move a character with move_actor",
+    "employer": "a hireling's employer is set when they are hired",
+    "wage": "a hireling's wage is set when they are hired",
+    "hireling": "the engine tracks whether a character is a hireling",
+    "dead": "the engine tracks whether a character is dead",
+    "defeated": "the engine tracks whether a character is defeated",
+    "retired": "the engine tracks whether a character has left the story",
+    "out_of_play": "the engine tracks whether a character is in play",
+}
+
+
+def is_pronouns_detail(field_id: str, label: str) -> bool:
+    """Whether a submitted field names the character's pronouns, whose one stored value the
+    name line, the Characters page, and the GM's orientation all draw."""
+    return any(value.strip().casefold() == "pronouns" for value in (field_id, label))
+
+
+def reserved_detail(field_id: str, label: str) -> str:
+    """The built-in character detail a submitted field names, or "" for a story-only label.
+    Matching ignores case and treats spaces as underscores, so "Out of play" is refused."""
+    for value in (field_id, label):
+        key = value.strip().casefold().replace(" ", "_")
+        if key in RESERVED_DETAILS:
+            return key
+    return ""
 
 
 def editable_fields(spec: CharacterSpec, character: Character) -> tuple[Field, ...]:
