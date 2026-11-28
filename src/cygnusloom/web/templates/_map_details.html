@@ -11,6 +11,7 @@
 <ul class="encounter-roster" aria-label="Turn order">
   {% for participant in encounter.participants %}
   <li{% if participant.acting %} class="acting"{% endif %}{% if participant.side_color %} style="--side-color: {{ participant.side_color }}"{% endif %}>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
@@ -39,6 +40,7 @@
 <ul class="encounter-roster" aria-label="Party on the map">
   {% for participant in party if not participant.is_hireling %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     <span class="muted">(you)</span>
@@ -48,6 +50,7 @@
   {% endfor %}
   {% for participant in party if participant.is_hireling %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     <span class="muted">(hireling)</span>
@@ -62,6 +65,7 @@
 <ul class="encounter-roster" aria-label="Living characters on the map">
   {% for participant in living_foes %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
@@ -76,6 +80,7 @@
 <ul class="encounter-roster" aria-label="Fallen characters on the map">
   {% for participant in fallen_foes %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     <span class="tag tag-dead">{{ "Dead" if participant.dead else "Fallen" }}</span>
@@ -89,6 +94,7 @@
 <ul class="encounter-roster" aria-label="Props on the map">
   {% for participant in props %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong>{{ participant.name }}</strong>
     {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}

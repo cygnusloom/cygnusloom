@@ -1,4 +1,41 @@
 {% from "macros.html" import character_actions %}
+{% macro turn_resource_icon(kind) -%}
+{%- if kind == "action" -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
+{%- elif kind == "bonus" -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+{%- elif kind == "reaction" -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5A5.5 5.5 0 0 1 20 14.5V17"/></svg>
+{%- elif kind == "attack" -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15.5 8v6h-7V8z"/><path d="M7 14h10"/><path d="M12 14v7"/></svg>
+{%- else -%}
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/></svg>
+{%- endif -%}
+{%- endmacro %}
+{% macro turn_resource(label, left, total, text, kind, unit="") -%}
+<button type="button" class="turn-resource{% if left == 0 %} spent{% endif %}" data-turn-resource data-turn-resource-title="{{ label }}" data-turn-resource-text="{{ text }}" aria-label="{{ label }}: {{ left }} of {{ total }}{% if unit %} {{ unit }}{% endif %} left" title="{{ text }}">{{ turn_resource_icon(kind) }}<span class="turn-resource-count">{{ left }}/{{ total }}</span></button>
+{%- endmacro %}
+{% macro turn_resources(encounter) -%}
+{%- if encounter.actions_left is not none or encounter.bonus_actions_left is not none or encounter.reactions_left is not none or encounter.attacks_left is not none or encounter.moves_left is not none -%}
+<div class="turn-resources" role="group" aria-label="Resources left this turn">
+{%- if encounter.actions_left is not none %}
+{{ turn_resource("Actions", encounter.actions_left, encounter.actions_per_turn, "Actions left: " ~ encounter.actions_left ~ " of " ~ encounter.actions_per_turn ~ ". Each turn gives you " ~ encounter.actions_per_turn ~ (" action" if encounter.actions_per_turn == 1 else " actions") ~ " for attacking, casting a spell, dashing, dodging, hiding, or another main deed.", "action") }}
+{%- endif %}
+{%- if encounter.bonus_actions_left is not none %}
+{{ turn_resource("Bonus actions", encounter.bonus_actions_left, encounter.bonus_actions_per_turn, "Bonus actions left: " ~ encounter.bonus_actions_left ~ " of " ~ encounter.bonus_actions_per_turn ~ ". A bonus action is a quick extra deed taken alongside your action, such as an off-hand strike or a class feature.", "bonus") }}
+{%- endif %}
+{%- if encounter.reactions_left is not none %}
+{{ turn_resource("Reactions", encounter.reactions_left, encounter.reactions_per_round, "Reactions left: " ~ encounter.reactions_left ~ " of " ~ encounter.reactions_per_round ~ ". A reaction is spent in response to something else, such as an opportunity attack, and you regain reactions each round.", "reaction") }}
+{%- endif %}
+{%- if encounter.attacks_left is not none %}
+{{ turn_resource("Attacks", encounter.attacks_left, encounter.attacks_per_turn, "Attacks left: " ~ encounter.attacks_left ~ " of " ~ encounter.attacks_per_turn ~ ". An attack action strikes with a weapon or an unarmed strike. Some characters can attack more than once in the same attack action.", "attack") }}
+{%- endif %}
+{%- if encounter.moves_left is not none %}
+{{ turn_resource("Movement", encounter.moves_left, encounter.move_cells, "Movement left: " ~ encounter.moves_left ~ " of " ~ encounter.move_cells ~ " cells. Moving into a cell costs one cell of movement, and difficult ground costs more.", "movement", "cells") }}
+{%- endif %}
+</div>
+{%- endif -%}
+{%- endmacro %}
     <div class="workspace" data-view="play" data-live-url="/campaigns/{{ campaign.id }}/live" data-status-url="/campaigns/{{ campaign.id }}/turn-status" data-events-url="/campaigns/{{ campaign.id }}/events" data-map-url="/campaigns/{{ campaign.id }}/map" data-music-mood="{{ music.mood }}" data-music-source="{{ music.source }}" data-music-manifest="/static/music/manifest.json" data-music-default-enabled="{{ '1' if music_default_enabled else '0' }}">
       <section class="chat" aria-label="Chat">
           <div class="chat-heading">
@@ -155,10 +192,11 @@
           <div class="encounter-turn">
             {% if encounter_control == "end" and actor %}
               {% if actor.is_pc and not encounter.gm_played and (player_name == actor.name or is_owner) %}
-              <p>{{ "It is your turn." if player_name == actor.name else "End " ~ actor.name ~ "'s turn when the table is ready to move on." }} Send a message to act, then end the turn.{% if encounter.actions_left is not none %} Actions left: {{ encounter.actions_left }} of {{ encounter.actions_per_turn }}.{% endif %}{% if encounter.bonus_actions_left is not none %} Bonus actions left: {{ encounter.bonus_actions_left }} of {{ encounter.bonus_actions_per_turn }}.{% endif %}{% if encounter.reactions_left is not none %} Reactions left: {{ encounter.reactions_left }} of {{ encounter.reactions_per_round }}.{% endif %}{% if encounter.attacks_left is not none %} Attacks left: {{ encounter.attacks_left }} of {{ encounter.attacks_per_turn }}.{% endif %}{% if encounter.moves_left is not none %} Movement left: {{ encounter.moves_left }} of {{ encounter.move_cells }} cells.{% endif %}</p>
+              <p>{{ "It is your turn." if player_name == actor.name else "End " ~ actor.name ~ "'s turn when the table is ready to move on." }} Send a message to act, then end the turn.</p>
               {% else %}
-              <p class="muted">{{ actor.name }} is taking their turn.{% if encounter.actions_left is not none %} Actions left: {{ encounter.actions_left }} of {{ encounter.actions_per_turn }}.{% endif %}{% if encounter.bonus_actions_left is not none %} Bonus actions left: {{ encounter.bonus_actions_left }} of {{ encounter.bonus_actions_per_turn }}.{% endif %}{% if encounter.reactions_left is not none %} Reactions left: {{ encounter.reactions_left }} of {{ encounter.reactions_per_round }}.{% endif %}{% if encounter.attacks_left is not none %} Attacks left: {{ encounter.attacks_left }} of {{ encounter.attacks_per_turn }}.{% endif %}{% if encounter.moves_left is not none %} Movement left: {{ encounter.moves_left }} of {{ encounter.move_cells }} cells.{% endif %}</p>
+              <p class="muted">{{ actor.name }} is taking their turn.</p>
               {% endif %}
+              {{ turn_resources(encounter) }}
               <form method="post" action="/campaigns/{{ campaign.id }}/encounter/turn/end" data-encounter-end data-busy-label="Ending turn…">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="name" value="{{ actor.name }}">
@@ -240,13 +278,13 @@
                 <p><strong>Party</strong></p>
                 <ul>
                   {% if scene.pc %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ scene.pc.name }}">{{ scene.pc.name }}</a></strong> <span class="muted">(you)</span>{% if scene.pc.dead %} <span class="tag tag-dead">Dead</span>{% elif scene.pc.retired %} <span class="muted">(left the story)</span>{% endif %}</li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(scene.pc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ scene.pc.name }}">{{ scene.pc.name }}</a></strong> <span class="muted">(you)</span>{% if scene.pc.dead %} <span class="tag tag-dead">Dead</span>{% elif scene.pc.retired %} <span class="muted">(left the story)</span>{% endif %}</li>
                   {% endif %}
                   {% for hireling in party_hirelings %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span></li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(hireling) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span></li>
                   {% endfor %}
                   {% for hireling in fallen_hirelings %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span> <span class="tag tag-dead">{{ "Dead" if hireling.dead else "Fallen" }}</span></li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(hireling) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span> <span class="tag tag-dead">{{ "Dead" if hireling.dead else "Fallen" }}</span></li>
                   {% endfor %}
                   {% if not scene.pc and not scene.hirelings %}<li class="muted">No one in the party is here.</li>{% endif %}
                 </ul>
@@ -255,10 +293,10 @@
                 <ul>
                   {% for npc in living_npcs %}
                   {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}</li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(npc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}</li>
                   {% endfor %}
                   {% for threat in living_threats %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %}</li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(threat) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %}</li>
                   {% endfor %}
                 </ul>
                 {% endif %}
@@ -267,10 +305,10 @@
                 <ul>
                   {% for npc in fallen_npcs %}
                   {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}{% if npc.defeated %} <span class="muted">(body)</span>{% endif %} <span class="tag tag-dead">{{ "Dead" if npc.dead else "Fallen" }}</span></li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(npc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}{% if npc.defeated %} <span class="muted">(body)</span>{% endif %} <span class="tag tag-dead">{{ "Dead" if npc.dead else "Fallen" }}</span></li>
                   {% endfor %}
                   {% for threat in broken_threats %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %} <span class="muted">(broken)</span></li>
+                  <li><img class="actor-icon" src="{{ actor_icon_path(threat) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %} <span class="muted">(broken)</span></li>
                   {% endfor %}
                 </ul>
                 {% endif %}

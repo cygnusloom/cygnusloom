@@ -808,6 +808,15 @@ def test_dnd_turn_resources_include_actions_bonus_actions_and_reactions(
     assert _state(app, campaign_id).encounter.bonus_actions_used == 1
     tools.use_turn_resource("Rook", "reaction", "an opportunity attack")
     assert _state(app, campaign_id).encounter.reactions_used == {"rook": 1}
+    # The turn panel shows every resource as a compact icon chip, with the spent ones at 0.
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert 'data-turn-resource-title="Actions"' in page
+    assert 'aria-label="Actions: 0 of 1 left"' in page
+    assert 'data-turn-resource-title="Bonus actions"' in page
+    assert 'data-turn-resource-title="Reactions"' in page
+    assert 'data-turn-resource-title="Attacks"' in page
+    assert 'data-turn-resource-title="Movement"' in page
+    assert "then end the turn. Actions left:" not in page
 
 
 def test_a_reaction_is_spent_on_another_creatures_turn(

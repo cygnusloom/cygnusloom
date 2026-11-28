@@ -71,6 +71,7 @@ from cygnusloom.services.events import (
     record,
     token_labels,
 )
+from cygnusloom.services.state import TOKEN_ICON_NEUTRAL, token_icon
 
 # Given the entries (name, passed the initiative save, or None for an NPC), the order of round one.
 InitiativeOrder = Callable[[Sequence[tuple[str, bool | None]]], list[str]]
@@ -2039,6 +2040,7 @@ def encounter_view(
             {
                 "number": number,
                 "label": labels[character.name],
+                "icon": token_icon(character),
                 "name": character.name,
                 "is_pc": character.kind == PC_KIND,
                 "is_hireling": character.hireling,
@@ -2164,6 +2166,7 @@ def local_map_view(
                 "is_pc": False,
                 "is_hireling": False,
                 "kind": "prop",
+                "icon": TOKEN_ICON_NEUTRAL,
                 "placed": True,
                 "creature": "",
                 "status": "",
@@ -2177,6 +2180,7 @@ def local_map_view(
                 "is_pc": character.kind == PC_KIND,
                 "is_hireling": character.hireling,
                 "kind": "player character" if character.kind == PC_KIND else "npc",
+                "icon": token_icon(character),
                 "placed": True,
                 "creature": _creature_label(character),
                 "status": _status(character, None),
@@ -2196,6 +2200,7 @@ def local_map_view(
             "name": character.name,
             "cell": None,
             "is_pc": character.kind == PC_KIND,
+            "icon": token_icon(character),
             "is_hireling": character.hireling,
             "kind": "player character" if character.kind == PC_KIND else "npc",
             "placed": False,

@@ -5,14 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from cygnusloom.content.icons import ICON_DIR, REGISTRY_PATH, icon_registry
+from cygnusloom.services.state import Character, Threat, token_icon
 
 __all__ = [
     "ICON_DIR",
     "REGISTRY_PATH",
+    "actor_icon_path",
     "icon_path",
     "item_icon_id",
     "place_icon_path",
     "threat_icon_path",
+    "token_icon_path",
 ]
 
 ICON_URL_PREFIX = "/static/icons/"
@@ -47,6 +50,19 @@ THREAT_FALLBACK_ICON = "skull"
 def threat_icon_path(icon_id: str | None) -> str:
     """The icon for a threat on the map, falling back to a skull for threats without one."""
     return icon_path(icon_id or THREAT_FALLBACK_ICON)
+
+
+TOKEN_FALLBACK_ICON = "neutral"
+
+
+def token_icon_path(icon_id: str | None) -> str:
+    """The icon for a map token or an actor-list entry, falling back to a neutral token."""
+    return icon_path(icon_id or TOKEN_FALLBACK_ICON)
+
+
+def actor_icon_path(actor: Character | Threat) -> str:
+    """The icon for a character or threat in an actor list, such as a map roster."""
+    return icon_path(token_icon(actor))
 
 
 def item_icon_id(kind: str, damage: str, kind_icons: Mapping[str, str] | None = None) -> str | None:
