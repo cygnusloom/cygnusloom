@@ -56,6 +56,14 @@ RESERVED_DETAILS: dict[str, str] = {
     "defeated": "the engine tracks whether a character is defeated",
     "retired": "the engine tracks whether a character has left the story",
     "out_of_play": "the engine tracks whether a character is in play",
+    "armor": "the engine tracks armor; use the rule set's armor and equipment tools",
+    "defense": "the engine tracks defense; use the rule set's armor and equipment tools",
+    "ac": "the engine tracks armor class; use the rule set's armor and equipment tools",
+    "stats": "the sheet draws its own Stats section; choose another label",
+    "skills": "the sheet draws its own Skills section; choose another label",
+    "conditions": "the sheet draws its own Conditions line; use add_condition and end_condition",
+    "current": "the sheet draws its own Current line; choose another label",
+    "features": "the sheet draws its own Features section; choose another label",
 }
 
 
@@ -65,13 +73,38 @@ def is_pronouns_detail(field_id: str, label: str) -> bool:
     return any(value.strip().casefold() == "pronouns" for value in (field_id, label))
 
 
-def reserved_detail(field_id: str, label: str) -> str:
-    """The built-in character detail a submitted field names, or "" for a story-only label.
-    Matching ignores case and treats spaces as underscores, so "Out of play" is refused."""
-    for value in (field_id, label):
-        key = value.strip().casefold().replace(" ", "_")
+def _detail_key(value: str) -> str:
+    """A field name reduced to the key the engine's own details are compared under."""
+    return value.strip().casefold().replace(" ", "_")
+
+
+def reserved_detail(spec: CharacterSpec, field_id: str, label: str) -> str:
+    """Why a forced field would shadow a detail the engine tracks, or "" for a story-only
+    label. Matching ignores case and treats spaces as underscores, so "Out of play" and
+    "Hit Points" are caught. The built-in character details come first, then the rule set's
+    counters, stats, and skills, whose values the sheet draws from the character record."""
+    keys = {_detail_key(value) for value in (field_id, label)}
+    for key in keys:
         if key in RESERVED_DETAILS:
-            return key
+            return RESERVED_DETAILS[key]
+    for counter_id, counter in spec.counters.items():
+        if keys & {_detail_key(counter_id), _detail_key(counter.label)}:
+            return (
+                f"{counter.label} is a counter the engine tracks; change it with the rule "
+                "set's own tool"
+            )
+    for stat_id, stat in spec.stats.items():
+        if keys & {_detail_key(stat_id), _detail_key(stat.name)}:
+            return (
+                f"{stat.name} is a stat the sheet tracks; change it through creation, "
+                "advancement, or the rule set's tools"
+            )
+    for skill_id, skill in spec.skills.items():
+        if keys & {_detail_key(skill_id), _detail_key(skill.name)}:
+            return (
+                f"{skill.name} is a skill the sheet tracks; change it through creation or "
+                "advancement"
+            )
     return ""
 
 
