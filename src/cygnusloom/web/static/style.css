@@ -954,6 +954,14 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 }
 .roster-hp { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .roster-hp.empty { color: var(--danger); }
+/* A small actor icon ties a roster row to its token on the board, and marks who is here in
+   the Location tab. */
+.actor-icon {
+  width: 1.15rem; height: 1.15rem; flex: none;
+  border-radius: 50%; vertical-align: -0.2em;
+}
+.encounter-roster .actor-icon { align-self: center; }
+.location-details .actor-icon { margin-right: 0.35rem; }
 
 
 .shell { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; }
@@ -1484,6 +1492,7 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   --token-ring-width: 0px;
   --token-ring: transparent;
   --token-side: var(--map-accent, var(--accent));
+  position: relative;
   display: grid; place-items: center;
   width: min(2rem, 90%); aspect-ratio: 1; box-sizing: border-box;
   padding: 0; border-radius: 50%;
@@ -1502,6 +1511,20 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
     inset 0 1px 1px color-mix(in srgb, white 30%, transparent),
     inset 0 -2px 4px rgba(0, 0, 0, 0.42);
   transform: scale(calc(1 / var(--zoom, 1)));
+}
+/* The actor's icon fills the base, so the token reads as a figure at a glance. The initial
+   label stays on a small plate at the base, because two tokens of the same kind still need
+   telling apart. */
+.map-token-icon {
+  width: 94%; height: 94%; border-radius: 50%; object-fit: contain;
+}
+.map-token-label {
+  position: absolute; left: 50%; bottom: 1%;
+  transform: translateX(-50%); max-width: 96%;
+  padding: 0 0.22em; border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  color: var(--text); font-size: 1em; line-height: 1.1;
+  text-shadow: none; overflow: hidden; text-overflow: ellipsis;
 }
 /* An encounter token carries its side's colour, so the board reads at a glance while the
    roster names each side in the same colour. */

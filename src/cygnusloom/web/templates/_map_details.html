@@ -11,6 +11,7 @@
 <ul class="encounter-roster" aria-label="Turn order">
   {% for participant in encounter.participants %}
   <li{% if participant.acting %} class="acting"{% endif %}{% if participant.side_color %} style="--side-color: {{ participant.side_color }}"{% endif %}>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
     {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
@@ -33,6 +34,7 @@
 <ul class="encounter-roster" aria-label="People and props here">
   {% for participant in local_map.participants %}
   <li>
+    <img class="actor-icon" src="{{ token_icon_path(participant.icon) }}" alt="">
     <span class="muted">{{ participant.number }}.</span>
     {% if participant.kind == "prop" %}<strong>{{ participant.name }}</strong>{% else %}<strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>{% endif %}
     {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
