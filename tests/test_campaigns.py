@@ -628,9 +628,12 @@ def test_history_is_sent_to_the_model(client_factory: Callable[[], TestClient], 
         "assistant",
         "user",
         "system",
+        "system",
     ]
     assert last[2]["content"] == "first"
     assert last[4]["content"] == "second"
+    # What the record says happened before this turn comes before the narration instruction.
+    assert last[-2]["content"].startswith("Before this turn, by the record")
     assert last[-1]["content"] == NARRATE_TEXT
 
 

@@ -838,25 +838,6 @@ class RestRecord:
     name: str = ""
 
 
-# How many services the engine remembers, so one already paid for is not charged twice.
-MAX_SERVICE_PURCHASES = 20
-
-
-@dataclass(frozen=True)
-class ServicePurchase:
-    """A service a character paid for: who paid, who it was for, what it was called, what it
-    cost, and when. The engine keeps the last few so a repeat of what the party has just bought
-    is noticed instead of charged again."""
-
-    payer: str
-    names: tuple[str, ...]
-    service: str
-    price: int
-    day: int
-    part: int
-    hour: int
-
-
 @dataclass(frozen=True)
 class MusicCue:
     """The GM's latest background-music choice. `scene` ties the cue to the encounter, place, and
@@ -997,9 +978,6 @@ class CampaignState:
     # The GM's latest background-music cue, if any. A cue belongs to the scene it was chosen in.
     music: MusicCue | None = None
     rests: list[RestRecord] = field(default_factory=list)
-    # Services paid for recently, newest last, so a service bought twice without time passing is
-    # refused rather than charged twice.
-    service_purchases: list[ServicePurchase] = field(default_factory=list)
     # Travel minutes not yet a whole hour on the clock. They carry over to the next move.
     travel_minutes: int = 0
     # The day of the last weather roll, and how many catastrophe weather results in a row came before it.
