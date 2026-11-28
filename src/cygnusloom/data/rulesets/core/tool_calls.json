@@ -1184,7 +1184,7 @@
     "type": "tool_call",
     "id": "update_npc",
     "character_options": true,
-    "description": "Change an NPC's details. Only the fields you give change; the rest stay as they are. Giving quirks replaces the whole list. Use it when an NPC changes, for example after a shift in attitude or appearance. The description is your own record and may hold secrets the player has not learned; the player never sees it. The personality, accent, and quirks are what the player sees on meeting them. To record what the player has learned, use update_npc_knowledge. The player character cannot be changed this way. A story-only NPC has no stats until you give them with character, armor, and attacks; this works once. An NPC who already has stats keeps them, but attacks and armor can still be changed, such as when they pick up a weapon before a fight.",
+    "description": "Change an NPC's or hireling's details. Only the fields you give change; the rest stay as they are. Giving quirks replaces the whole list. Use it when an NPC changes, for example after a shift in attitude, appearance, or pronouns. The description is your own record and may hold secrets the player has not learned; the player never sees it. The personality, accent, quirks, and pronouns are what the player sees on meeting them. To record what the player has learned, use update_npc_knowledge. The player character cannot be changed this way. A hireling's sheet belongs to its player, so a hireling's description, manner, species, and pronouns can change but not its stats. A story-only NPC has no stats until you give them with character, armor, and attacks; this works once. An NPC who already has stats keeps them, but attacks and armor can still be changed, such as when they pick up a weapon before a fight.",
     "parameters": {
       "properties": {
         "name": {
@@ -1213,6 +1213,10 @@
         "species": {
           "type": "string",
           "description": "Optional. The NPC's people, from the peoples in the world state. Use it to correct a recorded people or to name one the NPC was created without. Leave it out to keep the recorded one."
+        },
+        "pronouns": {
+          "type": "string",
+          "description": "Optional. How the character is referred to, such as \"she/her\", \"he/him\", or \"they/them\", or another form. Use it when the character's pronouns change during play; an empty string clears them. The name line, Characters page, and world state all show the new value."
         },
         "armor": {
           "type": "integer",
@@ -1347,7 +1351,7 @@
   {
     "type": "tool_call",
     "id": "set_character_field",
-    "description": "Set or clear one of the rule set's character fields, such as a student's College after the school's colleges are known. Use the field's name or id. The value appears on the character sheet and in the world state immediately. Set force true only for a story-only field the rule set does not define.",
+    "description": "Set a rule-set field like a student's College, or a character's pronouns. Use the field's name or id; pronouns are the built-in field 'pronouns', so the name line, Characters page, and world state change together. The value appears immediately. Built-in details such as description, location, and the summary are set with their own tools: update_npc, move_actor, and describe_character. Set force true only for a story-only field the rule set does not define.",
     "parameters": {
       "properties": {
         "name": {

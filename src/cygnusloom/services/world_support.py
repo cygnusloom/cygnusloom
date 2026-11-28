@@ -75,6 +75,7 @@ from cygnusloom.services.events import (
     CampaignOptionsChosen,
     CampaignState,
     Character,
+    CharacterPronounsSet,
     CharacterSummarized,
     CurrencyChanged,
     HirelingAdded,
@@ -2090,20 +2091,30 @@ def update_npc(
     defense_base: int = 0,
     plus: str,
     species: str | None = None,
+    pronouns: str | None = None,
 ) -> dict[str, Any]:
     """Change the NPC's details. Only the given fields change; quirks, if given, replace the list.
     A story-only NPC can be given its stats once, with character, armor, and attacks. An NPC who
-    already has stats keeps them, but their attacks and armor can still change: a GM arming a
-    hireling's guard picks up a weapon without rebuilding the sheet."""
+    already has stats keeps them, but their attacks and armor can still change: a GM arming an
+    NPC picks up a weapon without rebuilding the sheet. A hireling's description, manner, people,
+    and pronouns can change this way, but its sheet belongs to the player."""
     state = load_state(db, campaign_id)
-    npc = _npc_named(state, name)
+    npc = _character_named(state, name)
+    if npc.kind != NPC_KIND and not npc.hireling:
+        raise InvalidInput(f"{npc.name} is the player character, not an NPC")
     text_given = any(
-        value is not None for value in (description, personality, accent, quirks, species)
+        value is not None for value in (description, personality, accent, quirks, species, pronouns)
     )
     stats_given = any(value is not None for value in (character, armor, attacks))
     if not text_given and not stats_given:
         raise InvalidInput(
-            "give at least one of description, personality, accent, quirks, species, or stats"
+            "give at least one of description, personality, accent, quirks, species, "
+            "pronouns, or stats"
+        )
+    if npc.hireling and stats_given:
+        raise InvalidInput(
+            f"{npc.name} is a hireling; its sheet belongs to its player, so only its "
+            "description, manner, and pronouns can change"
         )
     statted: NpcStatted | None = None
     armed: NpcArmed | None = None
@@ -2170,6 +2181,14 @@ def update_npc(
                 species_changed=species is not None,
             ),
         )
+    if pronouns is not None:
+        record(
+            db,
+            campaign_id,
+            CharacterPronounsSet(
+                name=npc.name, pronouns=_optional_text(pronouns, "pronouns") or ""
+            ),
+        )
     if statted is not None:
         record(db, campaign_id, statted)
     if armed is not None:
@@ -2181,6 +2200,8 @@ def update_npc(
     }
     if species is not None:
         result["species"] = species
+    if pronouns is not None:
+        result["pronouns"] = _optional_text(pronouns, "pronouns")
     if armed is not None:
         result["armed"] = True
     return result

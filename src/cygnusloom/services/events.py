@@ -1510,15 +1510,65 @@ class CharacterFieldSet(GameEvent):
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
+        # An earlier build let the GM record pronouns as a forced field. The sheet then drew
+        # the new value as an identity chip while the name line kept the old one, so older
+        # logs fold a pronoun field into the character's own pronouns rather than the fields.
+        # BACKWARDS-COMPATIBILITY: 5
+        if _names_pronouns(self.field, self.label):
+            _set_pronouns(state, character, self.value)
+            return
         if self.value:
             character.fields[self.field] = self.value
         else:
             character.fields.pop(self.field, None)
 
     def render(self) -> str:
+        if _names_pronouns(self.field, self.label):
+            if not self.value:
+                return f"{self.name}'s pronouns are cleared."
+            return f"{self.name}'s pronouns are now {self.value}."
         if not self.value:
             return f"{self.name}'s {self.label} is cleared."
         return f"{self.name}'s {self.label} is now {self.value}."
+
+
+@dataclass(frozen=True)
+class CharacterPronounsSet(GameEvent):
+    """A character's pronouns changed after creation, such as when the player or the GM picks a
+    different set. The narration carries any in-story reveal; the character's name line, card,
+    and the GM's orientation all read the same stored value."""
+
+    kind: ClassVar[str] = "character.pronouns"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    pronouns: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        character = state.characters[name_key(self.name)]
+        _set_pronouns(state, character, self.pronouns)
+
+    def render(self) -> str:
+        if not self.pronouns.strip():
+            return f"{self.name}'s pronouns are cleared."
+        return f"{self.name}'s pronouns are now {self.pronouns.strip()}."
+
+
+def _names_pronouns(field_id: str, label: str) -> bool:
+    """Whether a character-field event is really about the character's pronouns."""
+    return any(value.strip().casefold() == "pronouns" for value in (field_id, label))
+
+
+def _set_pronouns(state: CampaignState, character: Character, pronouns: str) -> None:
+    """Set a character's pronouns everywhere they are read. An NPC the player has met keeps a
+    snapshot of what the player knows; its pronouns follow so the Characters page card and the
+    sheet never disagree."""
+    value = pronouns.strip()
+    character.pronouns = value or None
+    key = name_key(character.name)
+    known = state.known.get(key)
+    if known is not None:
+        state.known[key] = replace(known, pronouns=character.pronouns)
 
 
 @dataclass(frozen=True)
