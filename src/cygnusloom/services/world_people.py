@@ -9,6 +9,13 @@ from cygnusloom.content.character import (
     choice_options,
 )
 from cygnusloom.services import hireling_levels
+from cygnusloom.services.character_fields import (
+    MAX_FIELD_TEXT,
+    MAX_PRONOUNS,
+    RESERVED_DETAILS,
+    is_pronouns_detail,
+    reserved_detail,
+)
 from cygnusloom.services.common import (
     InvalidInput,
     bounded_text,
@@ -16,6 +23,7 @@ from cygnusloom.services.common import (
 )
 from cygnusloom.services.events import (
     CharacterFieldSet,
+    CharacterPronounsSet,
     load_state,
     name_key,
     record,
@@ -190,6 +198,7 @@ class PeopleMixin:
         armor: int | None = None,
         attacks: Sequence[Mapping[str, Any]] | None = None,
         species: str | None = None,
+        pronouns: str | None = None,
     ) -> dict[str, Any]:
         people = None if species is None else npc_species(self.species, species)
         with session_scope(self.engine) as db:
@@ -210,6 +219,7 @@ class PeopleMixin:
                 defense_base=self.combat.defense_base if self.combat else 0,
                 plus=self.plus,
                 species=people,
+                pronouns=pronouns,
             )
             if result["statted"] and armor is None:
                 self._initialize_generated_defense(db, name)
@@ -248,8 +258,9 @@ class PeopleMixin:
     def set_character_field(
         self, name: str, field: str, value: str, force: bool = False
     ) -> dict[str, Any]:
-        """Set one of the rule set's character fields, such as a student's College. `force`
-        allows a field the rule set does not define, for a story-only label."""
+        """Set one of the rule set's character fields, such as a student's College, or the
+        character's pronouns. `force` allows a field the rule set does not define, for a
+        story-only label; it never lets a label shadow a detail the engine stores itself."""
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             character = state.characters.get(name_key(name))
@@ -266,14 +277,32 @@ class PeopleMixin:
                     ),
                     None,
                 )
-            if found is None and not force:
-                raise InvalidInput(
-                    f"there is no character field named {field!r}; use one of "
-                    f"{sorted(self.character.fields)}"
-                )
             field_id = found.id if found is not None else wanted
             label = found.name if found is not None else wanted
-            text = bounded_text(value, "value", 2000).strip() if value else ""
+            text = bounded_text(value, "value", MAX_FIELD_TEXT).strip() if value else ""
+            if is_pronouns_detail(field_id, label):
+                text = bounded_text(text, "pronouns", MAX_PRONOUNS) if text else ""
+                record(
+                    db,
+                    self.campaign_id,
+                    CharacterPronounsSet(name=character.name, pronouns=text),
+                )
+                db.commit()
+                return {"character": character.name, "field": "pronouns", "value": text}
+            if found is None:
+                reserved = reserved_detail(field_id, label)
+                if reserved:
+                    # A story-only label may not shadow an engine detail such as the
+                    # description or the Characters page summary: the sheet would draw the
+                    # label while the engine kept the old value where that detail belongs.
+                    raise InvalidInput(
+                        f"{label!r} is not a character field; {RESERVED_DETAILS[reserved]}"
+                    )
+                if not force:
+                    raise InvalidInput(
+                        f"there is no character field named {field!r}; use one of "
+                        f"{sorted(self.character.fields)}"
+                    )
             record(
                 db,
                 self.campaign_id,
