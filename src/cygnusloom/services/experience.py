@@ -14,11 +14,18 @@ from collections.abc import Mapping, Sequence
 from itertools import zip_longest
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from cygnusloom.content.library import CounterRules, LevelUpRules, MonsterTemplate
+from cygnusloom.db.models import Event
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import ExperienceAwarded, load_state, name_key, record
+from cygnusloom.services.events import (
+    ExperienceAwarded,
+    decode,
+    load_state,
+    name_key,
+    record,
+)
 from cygnusloom.services.state import (
     PC_KIND,
     CampaignState,
@@ -28,6 +35,7 @@ from cygnusloom.services.state import (
 
 MAX_CAUSE = 200
 MAX_AWARD_KEY = 120
+MAX_HISTORY = 50
 
 
 def ending_roster(state: CampaignState) -> dict[str, Any]:
@@ -113,6 +121,64 @@ def unpaid_pool(state: CampaignState) -> EncounterExperience | None:
     return None
 
 
+def history(
+    db: Session,
+    campaign_id: int,
+    *,
+    rules: LevelUpRules,
+    query: str = "",
+    character: str = "",
+    limit: int = 10,
+) -> dict[str, Any]:
+    """The experience awards recorded for a campaign, newest first. `query` matches words in
+    the cause, character, or award key; `character` keeps one character's awards. `limit` is
+    clamped to 1-50 so a lookup stays small."""
+    count = max(1, min(int(limit), MAX_HISTORY))
+    words = " ".join(query.split()).casefold()
+    wanted = name_key(character) if character.strip() else ""
+    rows = db.exec(
+        select(Event)
+        .where(Event.campaign_id == campaign_id, Event.kind == ExperienceAwarded.kind)
+        .order_by(Event.seq.desc())
+    ).all()
+    awards: list[dict[str, Any]] = []
+    matched = 0
+    total = 0
+    for row in rows:
+        event = decode(row)
+        if not isinstance(event, ExperienceAwarded) or event.counter != rules.xp_counter:
+            continue
+        total += 1
+        if wanted and name_key(event.name) != wanted:
+            continue
+        text = f"{event.name} {event.cause} {event.award} {event.encounter}".casefold()
+        if words and not all(word in text for word in words.split()):
+            continue
+        matched += 1
+        if len(awards) >= count:
+            continue
+        awards.append(
+            {
+                "character": event.name,
+                "amount": event.amount,
+                "xp_after": event.after,
+                "cause": event.cause,
+                "day": event.day or None,
+                "award": event.award,
+                "encounter": event.encounter,
+            }
+        )
+    result: dict[str, Any] = {
+        "awards": awards,
+        "matched": matched,
+        "total": total,
+        "limit": count,
+    }
+    if matched > len(awards):
+        result["more"] = matched - len(awards)
+    return result
+
+
 def award_experience(
     db: Session,
     campaign_id: int,
@@ -190,6 +256,7 @@ def award_experience(
             cause=reason,
             award=key,
             encounter=encounter,
+            day=state.clock.day,
         ),
     )
     db.commit()

@@ -119,6 +119,31 @@
   },
   {
     "type": "tool_call",
+    "id": "experience_history",
+    "lookup": true,
+    "description": "Read the experience awards already recorded for this campaign, newest first, to confirm a session or achievement was not already paid. Search with words from the cause or the award key, or name a character; limit is 1-50 and defaults to 10.",
+    "parameters": {
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words to match in the cause, character, or award key, such as 'session 1' or 'Kettle Bridge'."
+        },
+        "character": {
+          "type": "string",
+          "description": "Keep only this character's awards."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "How many of the newest matching awards to return, from 1 to 50; the default is 10."
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "type": "tool_call",
     "id": "gain_growth",
     "python_module": "wwn",
     "function": "gain_growth",

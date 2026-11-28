@@ -2017,6 +2017,25 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 force=force,
             )
 
+    def experience_history(
+        self,
+        query: str = "",
+        character: str = "",
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """The experience awards already recorded, newest first: the campaign's answer to
+        whether a challenge was already paid."""
+        rules = self._level_rules()
+        with session_scope(self.engine) as db:
+            return experience_service.history(
+                db,
+                self.campaign_id,
+                rules=rules,
+                query=query,
+                character=character,
+                limit=limit,
+            )
+
     def take_advancement(
         self,
         character: str,

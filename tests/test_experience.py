@@ -9,6 +9,8 @@ experience (or the adventure's stated total) to the party once.
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -18,12 +20,14 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from cygnusloom.db.models import Event
+from cygnusloom.llm.base import ToolRequest
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import EncounterEnded, ExperienceAwarded, decode, load_state
 from cygnusloom.services.experience import party_shares
 from cygnusloom.services.state import CampaignState
+from cygnusloom.services.tools import run_tool
 from cygnusloom.services.views import world_state_text
 from cygnusloom.services.world_support import set_campaign_options
 
@@ -236,6 +240,79 @@ def test_the_award_log_names_what_was_paid_and_the_gm_sees_it(
         ]
     assert isinstance(events[0], ExperienceAwarded)
     assert events[0].award == "ambush"
+
+
+def test_the_gm_can_read_the_award_history_newest_first(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, ctx = _campaign(client_factory)
+    dnd_srd_2024.award_xp("Rook", 50, ctx, "the briar blind", award="briar-blind")
+    dnd_srd_2024.award_xp("Rook", 100, ctx, "delivering the wagon", award="wagon")
+    tools = tools_for(client.app, campaign_id, rule_set=DND)
+
+    result = tools.experience_history()
+
+    assert result["matched"] == 2
+    assert result["total"] == 2
+    assert [entry["amount"] for entry in result["awards"]] == [100, 50]
+    assert result["awards"][0] == {
+        "character": "Rook",
+        "amount": 100,
+        "xp_after": 150,
+        "cause": "delivering the wagon",
+        "day": 1,
+        "award": "wagon",
+        "encounter": "",
+    }
+    assert tools.experience_history(query="briar")["awards"][0]["award"] == "briar-blind"
+    limited = tools.experience_history(limit=1)
+    assert len(limited["awards"]) == 1
+    assert limited["more"] == 1
+    assert tools.experience_history(character="Someone")["matched"] == 0
+
+
+def test_the_history_tool_is_offered_and_binds_to_the_world(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, _campaign_id, ctx = _campaign(client_factory)
+    dnd_srd_2024.award_xp("Rook", 50, ctx, "the briar blind", award="briar-blind")
+    tool_calls = rules_for(DND).tool_calls
+    assert "experience_history" in tool_calls
+
+    run = asyncio.run(
+        run_tool(
+            tool_calls,
+            ToolRequest(id="1", name="experience_history", arguments='{"query": "briar"}'),
+            ctx=ctx,
+        )
+    )
+
+    payload = json.loads(run.output)
+    assert payload["matched"] == 1
+    assert payload["awards"][0]["award"] == "briar-blind"
+
+
+def test_milestone_levels_are_levels_not_experience_awards(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, ctx = _campaign(client_factory)
+    with Session(client.app.state.engine) as db:
+        set_campaign_options(
+            db,
+            campaign_id,
+            rules_for(DND).campaign,
+            {"xp_rate": "Standard", "leveling": "Milestone"},
+            replace=True,
+        )
+        db.commit()
+    dnd_srd_2024.milestone_level("Rook", ctx, "closing the chapter")
+    tools = tools_for(client.app, campaign_id, rule_set=DND)
+
+    result = tools.experience_history()
+
+    assert result["awards"] == []
+    assert result["total"] == 0
+    assert _campaign_state(app, campaign_id).characters["rook"].counters["xp"] == 300
 
 
 def test_wwn_experience_records_its_cause_and_award_key(
