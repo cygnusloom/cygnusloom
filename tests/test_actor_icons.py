@@ -79,6 +79,9 @@ def test_the_local_map_board_and_roster_show_actor_icons(
 
     # Three tokens on the board, and the same actors again in the roster and location list.
     assert page.count('class="map-token-icon"') == 3
+    # The short label is a caption under the icon's base, so the figure stays uncovered.
+    assert page.count('class="map-token-base"><img class="map-token-icon"') == 3
+    assert page.count('</span><span class="map-token-label"') == 3
     assert page.count('class="actor-icon"') >= 3
     for icon in (TOKEN_ICON_PC, TOKEN_ICON_NPC, TOKEN_ICON_NEUTRAL):
         assert f'src="{icon_path(icon)}"' in page
