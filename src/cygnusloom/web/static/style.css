@@ -550,7 +550,6 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 }
 .encounter-cell .cell-solid { position: absolute; inset: 0; pointer-events: none; }
 .encounter-cell .cell-object { inset: 4%; width: 92%; height: 92%; }
-.encounter-cell .map-token { position: relative; z-index: 1; }
 .encounter-cell.difficult { box-shadow: inset 0 0 0 2px rgba(180, 120, 40, 0.6); }
 .encounter-cell.blocked { box-shadow: inset 0 0 0 2px rgba(180, 40, 40, 0.7); }
 .encounter-cell.occupied { background: color-mix(in srgb, var(--panel) 70%, transparent); }
@@ -1500,22 +1499,31 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .encounter-cell { border-color: color-mix(in srgb, var(--map-grid) 75%, transparent); }
 .encounter-cell .cell-object { z-index: 1; }
 .encounter-cell .map-token { z-index: 2; }
-/* A miniature-style token: the short label sits on a painted, round base with a raised rim.
-   The base is sized to the cell and the label scales with the cell (via the board's container
-   width), so a token reads at the fitted zoom without covering the rest of the cell. */
+/* A miniature-style token: the icon sits on a painted, round base, and the short label reads
+   as a caption underneath it. The base and caption share the cell, so the label never covers
+   the figure, and both scale with the cell as the board is fitted to its panel. */
 .map-token {
   --token-ring-width: 0px;
   --token-ring: transparent;
   --token-side: var(--map-accent, var(--accent));
-  position: relative;
-  display: grid; place-items: center;
-  width: min(2rem, 90%); aspect-ratio: 1; box-sizing: border-box;
-  padding: 0; border-radius: 50%;
-  /* Keep three-letter labels on one line and legible on the widest fitted grids. */
-  font-size: clamp(0.48rem, calc(30cqw / var(--columns, 10)), 0.62rem);
-  font-weight: 700; line-height: 1.05; letter-spacing: 0.01em;
-  text-align: center; white-space: nowrap;
+  --token-label-size: clamp(0.36rem, calc(24cqw / var(--columns, 10)), 0.66rem);
+  --token-label-box: calc(var(--token-label-size) * 1.12);
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-sizing: border-box; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none;
+  font-size: var(--token-label-size); font-weight: 700; line-height: 1.05;
+  letter-spacing: 0.01em; text-align: center; white-space: nowrap;
   color: var(--text); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
+  transform: scale(calc(1 / var(--zoom, 1)));
+}
+/* The base takes whatever height the caption leaves. It is capped so a sparsely gridded board
+   still reads as miniatures rather than slabs. */
+.map-token-base {
+  flex: none; display: grid; place-items: center;
+  height: min(calc(100% - var(--token-label-box) + 0.4em), 2.6rem);
+  aspect-ratio: 1; max-width: 100%; box-sizing: border-box;
+  border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--map-frame, var(--border)) 45%, white 55%);
   background:
     radial-gradient(circle at 32% 24%, color-mix(in srgb, white 38%, transparent) 0 10%, transparent 42%),
@@ -1525,25 +1533,25 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
     0 1px 3px rgba(16, 12, 8, 0.5),
     inset 0 1px 1px color-mix(in srgb, white 30%, transparent),
     inset 0 -2px 4px rgba(0, 0, 0, 0.42);
-  transform: scale(calc(1 / var(--zoom, 1)));
 }
-/* The actor's icon fills the base, so the token reads as a figure at a glance. The initial
-   label stays on a small plate at the base, because two tokens of the same kind still need
-   telling apart. */
+/* The actor's icon fills the base, so the token reads as a figure at a glance. */
 .map-token-icon {
   width: 94%; height: 94%; border-radius: 50%; object-fit: contain;
 }
+/* The caption tucks under the base's lower rim: close enough to read as the token's name,
+   clear of the figure itself, and inside the cell so neighbouring tokens stay separate. */
 .map-token-label {
-  position: absolute; left: 50%; bottom: 1%;
-  transform: translateX(-50%); max-width: 96%;
-  padding: 0 0.22em; border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  color: var(--text); font-size: 1em; line-height: 1.1;
+  position: relative; z-index: 1;
+  margin-top: -0.4em; max-width: 100%; box-sizing: border-box;
+  padding: 0.02em 0.14em; border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--map-frame, var(--border)) 55%, transparent);
+  color: var(--text); font-size: var(--token-label-size); line-height: 1.05;
   text-shadow: none; overflow: hidden; text-overflow: ellipsis;
 }
 /* An encounter token carries its side's colour, so the board reads at a glance while the
    roster names each side in the same colour. */
-.map-token[data-side] {
+.map-token[data-side] .map-token-base {
   border-color: color-mix(in srgb, var(--token-side) 55%, white 45%);
   background:
     radial-gradient(circle at 32% 24%, color-mix(in srgb, white 38%, transparent) 0 10%, transparent 42%),
@@ -1616,12 +1624,12 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .encounter-board.style-plan .encounter-cell {
   border-color: color-mix(in srgb, var(--map-frame) 24%, transparent);
 }
-.encounter-board.style-plan .map-token {
+.encounter-board.style-plan .map-token-base {
   border-radius: 0.3rem; border: 1px solid color-mix(in srgb, black 25%, transparent);
   color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
   background: var(--token-side, var(--map-accent)); box-shadow: 0 1px 2px rgba(16, 12, 8, 0.35);
 }
-.encounter-board.style-plan .map-token[data-side] { background: var(--token-side); }
+.encounter-board.style-plan .map-token[data-side] .map-token-base { background: var(--token-side); }
 .encounter-board.style-plan .encounter-cell.blocked,
 .encounter-board.style-plan .encounter-cell.difficult {
   box-shadow: inset 0 0 0 1px rgba(150, 60, 45, 0.45);
@@ -1636,12 +1644,12 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .encounter-board.style-blueprint .encounter-cell {
   border-color: rgba(120, 190, 230, 0.22);
 }
-.encounter-board.style-blueprint .map-token {
+.encounter-board.style-blueprint .map-token-base {
   border-radius: 0; border: 1px solid var(--map-accent);
   color: var(--map-accent); background: rgba(10, 30, 48, 0.7);
   box-shadow: none; text-shadow: none; font-weight: 600;
 }
-.encounter-board.style-blueprint .map-token[data-side] {
+.encounter-board.style-blueprint .map-token[data-side] .map-token-base {
   border-color: var(--token-side); color: var(--token-side); background: rgba(10, 30, 48, 0.7);
 }
 .encounter-board.style-blueprint .cell-object { filter: invert(0.85) sepia(0.2) hue-rotate(160deg); }
