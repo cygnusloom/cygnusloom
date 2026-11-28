@@ -789,8 +789,15 @@ class Encounter:
     pending_attacks: dict[str, int] = field(default_factory=dict)
     # Reactions each participant spent this round, by name_key. A reaction may be spent on any
     # creature's turn, so it is counted per creature rather than for the encounter; every count
-    # clears when a new round begins.
+    # clears when a new round begins, and a creature's own count clears when their turn begins.
     reactions_used: dict[str, int] = field(default_factory=dict)
+    # Where each participant's movement this turn began, by name_key, with the round it moved.
+    # A reaction attack needs it to know that the target left the attacker's reach.
+    move_origins: dict[str, tuple[int, int]] = field(default_factory=dict)
+    move_rounds: dict[str, int] = field(default_factory=dict)
+    # Each participant who took the Disengage action this round, by name_key, so their movement
+    # provokes no opportunity attacks until their next turn begins.
+    disengaged: dict[str, int] = field(default_factory=dict)
     # The side each participant fights on, as given when they joined. Keys are name_key.
     sides: dict[str, str] = field(default_factory=dict)
     # Whether round one starts with each player character rolling initiative.

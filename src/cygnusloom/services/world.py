@@ -2544,8 +2544,10 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
         force: bool = False,
         nonlethal: bool = False,
         roll_mode: str = "normal",
+        reaction: bool = False,
     ) -> dict[str, Any]:
-        attacks = count or self.attacks_per_action(attacker)
+        # A reaction attack is one melee strike; a statblock's multiattack is an attack action.
+        attacks = 1 if reaction else count or self.attacks_per_action(attacker)
         if attacks > 1 and targets is None:
             entries = [
                 {
@@ -2581,6 +2583,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 cell_feet=self._cell_feet(),
                 nonlethal=nonlethal,
                 roll_mode=roll_mode,
+                reaction=reaction,
             )
 
     def _cell_feet(self) -> int | None:
@@ -2652,6 +2655,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
         extra: str = "",
         extra_from: str = "",
         gm_played: bool = False,
+        reaction: bool = False,
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return combat.player_attack(
@@ -2683,6 +2687,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 extra=extra,
                 extra_from=extra_from,
                 gm_played=gm_played,
+                reaction=reaction,
             )
 
     def attack_dice(self, weapon: str, modifier: str = "", two_handed: bool = False) -> str:
@@ -2709,10 +2714,12 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
         mastery: str = "",
         extra: str = "",
         extra_from: str = "",
+        reaction: bool = False,
     ) -> None:
         """Refuse a player attack before its roll prompt is shown. It makes the same checks the
         attack itself does, so the GM hears about an attack outside the character's turn, or
-        one out of reach, instead of the player being asked to roll for it."""
+        one out of reach, instead of the player being asked to roll for it. A `reaction` prompt
+        checks the opportunity attack instead of the turn's attack budget."""
         with session_scope(self.engine) as db:
             combat.player_attack_check(
                 db,
@@ -2731,6 +2738,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 mastery=mastery,
                 extra=extra,
                 extra_from=extra_from,
+                reaction=reaction,
             )
 
     def gm_plays(self, character: str) -> bool:
@@ -2915,10 +2923,13 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
         mastery: str = "",
         extra: str = "",
         extra_from: str = "",
+        reaction: bool = False,
     ) -> dict[str, Any]:
         """Play a hireling's attack for the GM, when the campaign gives hireling turns to the GM.
         The engine rolls the d20 and the damage, as it does for an NPC's attack. Refused when the
-        hirelings' turns are the player's, which keeps this path from acting for them."""
+        hirelings' turns are the player's, which keeps this path from acting for them. A
+        `reaction` strike is the hireling's opportunity attack: it waits for no turn of its own
+        and spends the hireling's reaction."""
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             hired = state.characters.get(name_key(character))
@@ -2935,7 +2946,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                     "with player_attack"
                 )
             encounter = state.encounter
-            if (
+            if not reaction and (
                 encounter is None
                 or not encounter.gm_played
                 or name_key(encounter.acting or "") != name_key(hired.name)
@@ -2959,6 +2970,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
             extra=extra,
             extra_from=extra_from,
             gm_played=True,
+            reaction=reaction,
         )
 
     def resolve_group_break(self, name: str, outcome: str) -> dict[str, Any]:
@@ -3461,12 +3473,18 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 .armor,
             }
 
-    def use_turn_resource(self, name: str, resource: str, cause: str = "") -> dict[str, Any]:
+    def use_turn_resource(
+        self, name: str, resource: str, cause: str = "", disengage: bool = False
+    ) -> dict[str, Any]:
         """Spend one of the encounter's turn resources for the acting character. Rule sets
-        without a configured budget do not expose this tool."""
+        without a configured budget do not expose this tool. `disengage` marks the action as
+        the Disengage action, so the character's movement provokes no opportunity attacks until
+        their next turn begins."""
         rules = self._rules()
         if resource not in ("action", "bonus_action", "reaction"):
             raise InvalidInput("resource must be action, bonus_action, or reaction")
+        if disengage and resource != "action":
+            raise InvalidInput("only the Disengage action marks the character as disengaged")
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             character = state.characters.get(name_key(name))
@@ -3518,15 +3536,18 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
             record(
                 db,
                 self.campaign_id,
-                EncounterResourceUsed(name=character.name, resource=resource),
+                EncounterResourceUsed(name=character.name, resource=resource, disengage=disengage),
             )
             db.commit()
-            return {
+            result = {
                 "character": character.name,
                 "resource": resource,
                 "remaining": limit - used - 1,
                 "cause": cause or f"spending a {resource.replace('_', ' ')}",
             }
+            if disengage:
+                result["disengage"] = True
+            return result
 
     def recalculate_defense(self, name: str) -> dict[str, Any]:
         rules = self.combat

@@ -52,6 +52,7 @@ from cygnusloom.services.events import (
     Character,
     ConditionAdded,
     EncounterAttacked,
+    EncounterResourceUsed,
     MarkSet,
     ParticipantPlaced,
     ShieldBashed,
@@ -173,6 +174,18 @@ def _is_light_weapon(feature: ItemTemplate | None) -> bool:
     if feature is None:
         return False
     return "light" in feature.flags or "light" in feature.weapon_properties
+
+
+def _melee_capable(feature: ItemTemplate | None) -> bool:
+    """Whether a weapon can make a melee attack, so it can make an opportunity attack. A weapon
+    whose groups or properties mark it as ranged and not melee, such as a bow or sling, cannot."""
+    if feature is None:
+        return True
+    groups = {group.casefold() for group in feature.groups}
+    properties = {prop.casefold() for prop in feature.weapon_properties}
+    if "ranged" in groups and "melee" not in groups:
+        return False
+    return "melee" in groups or "ammunition" not in properties
 
 
 def _check_extra_attack(
@@ -459,6 +472,7 @@ def _strike(
     mastery: str = "",
     graze_ability: int = 0,
     mastery_dc: int = 0,
+    reaction: bool = False,
 ) -> dict[str, Any]:
     """Apply a hit through the rule set's damage steps. A target that owes a save takes no more
     hits. An NPC saves at once; a player character saves when the player rolls. A hit on an NPC
@@ -574,6 +588,7 @@ def _strike(
                     mastery=mastery,
                     graze=graze_taken,
                     critical=critical,
+                    reaction=reaction,
                 ),
             )
             _record_shield_bash(db, campaign_id, attacker, weapon)
@@ -634,6 +649,7 @@ def _strike(
             hit_breakdown=hit_breakdown,
             damage_breakdown=damage_breakdown,
             critical=critical,
+            reaction=reaction,
             mastery=mastery,
         ),
     )
@@ -770,6 +786,7 @@ def attack(
     cell_feet: int | None = None,
     nonlethal: bool = False,
     roll_mode: str = "normal",
+    reaction: bool = False,
 ) -> dict[str, Any]:
     """An NPC's attack. Under the auto hit mode it always hits, so the attack's damage is the roll.
     A modifier rolls its own dice instead of the attack's. An attack with Blast hits every target in
@@ -777,12 +794,22 @@ def attack(
     attacker may only strike on their own turn unless `force` overrides that; the turn order's
     Start and End buttons are what hand out turns.
 
+    `reaction` makes the strike an opportunity attack: it answers a creature that just left the
+    attacker's reach, spends the attacker's reaction instead of an attack action, and works on
+    any creature's turn. The rule set must allow opportunity attacks.
+
     `cell_feet` turns on the rule set's distance limits: when both the attacker and target have a
     cell, the attack must be within its reach or a ranged band, with a clear line of sight."""
     state = load_state(db, campaign_id)
     _no_initiative_pending(state)
     source = _participant(state, attacker)
-    _require_attack(state, source, combat, force)
+    if reaction:
+        if targets:
+            raise InvalidInput(
+                "an opportunity attack is one melee attack; leave targets out and name one target"
+            )
+    else:
+        _require_attack(state, source, combat, force)
     if source.grappled_by and name_key(attack_name) not in combat.unarmed_names:
         raise InvalidInput(f"{source.name} is grappled and can only make unarmed attacks")
     if source.surprised_turns > 0:
@@ -794,15 +821,30 @@ def attack(
     _living(struck, combat)
     roll_mode = _attack_roll_mode(source, struck, conditions, roll_mode)
     name = _attack_named(source, attack_name)
-    distance = ranges.check_attack(
-        state,
-        combat,
-        cell_feet=cell_feet,
-        attacker=source,
-        target=struck,
-        profile=ranges.AttackRange.for_attack(source, name, combat),
-    )
+    profile = ranges.AttackRange.for_attack(source, name, combat)
+    if reaction and profile.bands:
+        raise InvalidInput(
+            f"an opportunity attack must be a melee attack; {name} is a ranged attack"
+        )
+    if reaction:
+        distance = _reaction_target(
+            state, combat, source, struck, profile, cell_feet=cell_feet
+        ).distance
+    else:
+        distance = ranges.check_attack(
+            state,
+            combat,
+            cell_feet=cell_feet,
+            attacker=source,
+            target=struck,
+            profile=profile,
+        )
     placement = {"range": distance.as_dict()} if distance.cells else {}
+    if reaction and source.large_group:
+        raise InvalidInput(
+            f"an opportunity attack is one melee attack; {source.name} is a group that strikes "
+            "as a Blast, which is not one"
+        )
     if source.large_group:
         if targets:
             raise InvalidInput(
@@ -829,6 +871,10 @@ def attack(
             _mark_attack(db, campaign_id, source.name, weapon=name)
         return {**result, **placement}
     flags = AttackFlags.of(source.attack_flags.get(name, ()))
+    if reaction and flags.hits_all_targets:
+        raise InvalidInput(
+            f"an opportunity attack is one melee attack; {name} hits every target in an area"
+        )
     if flags.hits_all_targets:
         result = _blast_attack(
             db,
@@ -853,6 +899,8 @@ def attack(
     if targets:
         raise InvalidInput(f"{name} has no Blast, so it hits one target; leave targets out")
     _require_impaired(struck, modifier_name(modifier), combat)
+    if reaction:
+        _mark_reaction(db, campaign_id, source.name)
     dice = modifier_dice(combat.modifiers, modifier) or source.attacks[name]
     lucky = spec is not None and reactions.has_trigger(source, spec, None, "damage")
     damage_rolls, rolled = roll_values(dice, rng, plus=plus)
@@ -976,8 +1024,9 @@ def attack(
         shock_breakdown=shock_breakdown,
         roll_mode=roll_mode,
         critical=critical,
+        reaction=reaction,
     )
-    if state.encounter is not None:
+    if state.encounter is not None and not reaction:
         _mark_attack(
             db,
             campaign_id,
@@ -1430,6 +1479,7 @@ def player_attack(
     extra: str = "",
     extra_from: str = "",
     gm_played: bool = False,
+    reaction: bool = False,
 ) -> dict[str, Any]:
     """A player character's hit. The engine rolls the damage unless the player's roll is passed as
     `damage_roll`. The hit mode decides whether it lands. A group takes only impaired attacks.
@@ -1478,9 +1528,12 @@ def player_attack(
         extra=extra,
         extra_from=extra_from,
         gm_played=gm_played,
+        reaction=reaction,
     )
     state, pc, struck = prepared.state, prepared.pc, prepared.struck
     mastery = prepared.mastery
+    if reaction:
+        _mark_reaction(db, campaign_id, pc.name)
     if "heavy" in (weapon_feature.flags if weapon_feature is not None else ()):
         stat = "dex" if weapon_feature is not None and weapon_feature.ranges else "str"
         if int(pc.stats.get(stat, 10)) < 13:
@@ -1612,8 +1665,9 @@ def player_attack(
         mastery=mastery,
         graze_ability=prepared.bonuses.attribute,
         mastery_dc=8 + int(pc.stats.get("attack_bonus", 2)) + prepared.bonuses.attribute,
+        reaction=reaction,
     )
-    if state.encounter is not None:
+    if state.encounter is not None and not reaction:
         _mark_attack(
             db,
             campaign_id,
@@ -1646,11 +1700,13 @@ def player_attack_check(
     mastery: str = "",
     extra: str = "",
     extra_from: str = "",
+    reaction: bool = False,
 ) -> None:
     """Refuse a player attack the same way `player_attack` would, without rolling or recording
     anything. The engine calls it before showing the player's roll prompt, so an attack outside
     the character's turn, at a spent budget, out of reach, or with a weapon they cannot use is
-    refused to the GM instead of being offered to the player as a roll that would fail."""
+    refused to the GM instead of being offered to the player as a roll that would fail. A
+    `reaction` prompt checks the opportunity attack instead of the turn's budget."""
     _prepare_player_attack(
         db,
         campaign_id,
@@ -1668,6 +1724,7 @@ def player_attack_check(
         mastery=mastery,
         extra=extra,
         extra_from=extra_from,
+        reaction=reaction,
     )
 
 
@@ -1724,10 +1781,12 @@ def _prepare_player_attack(
     extra: str = "",
     extra_from: str = "",
     gm_played: bool = False,
+    reaction: bool = False,
 ) -> _PreparedAttack:
     """Every check `player_attack` makes before it rolls: the attacker may act now, carries the
     weapon, and can reach the target. Both the attack and its prompt check share it, so the
-    player is only asked to roll for an attack that can happen."""
+    player is only asked to roll for an attack that can happen. `reaction` checks an opportunity
+    attack instead of the turn's action budget, measuring it where the target left reach."""
     state = load_state(db, campaign_id)
     _no_initiative_pending(state)
     pc = _player_character(state, character)
@@ -1748,9 +1807,17 @@ def _prepare_player_attack(
         # until the GM asks for it rather than letting the character act while reeling.
         raise InvalidInput(f"{pc.name} must make their {pc.save_due} save first; call player_save")
     gm_hireling = bool(pc.hireling and gm_plays_hirelings(db, campaign_id))
-    _require_attack(
-        state, pc, combat, force, extra=extra, player_control=not (gm_played or gm_hireling)
-    )
+    if reaction:
+        if extra.strip():
+            raise InvalidInput("an opportunity attack is a single melee attack; leave extra out")
+        if dual_wield:
+            raise InvalidInput(
+                "an opportunity attack is a single melee attack; leave dual_wield out"
+            )
+    else:
+        _require_attack(
+            state, pc, combat, force, extra=extra, player_control=not (gm_played or gm_hireling)
+        )
     if pc.grappled_by and name_key(weapon) not in combat.unarmed_names:
         raise InvalidInput(f"{pc.name} is grappled and can only make unarmed attacks")
     if pc.surprised_turns > 0:
@@ -1761,6 +1828,23 @@ def _prepare_player_attack(
     struck = _participant(state, target)
     _living(struck, combat)
     name = _weapon_name(weapon)
+    reaction_target: _ReactionTarget | None = None
+    if reaction:
+        if range_band:
+            raise InvalidInput("an opportunity attack is a melee attack; leave range_band out")
+        if not _melee_capable(weapon_feature):
+            raise InvalidInput(
+                "an opportunity attack must be a melee attack; "
+                f"{pc.name} cannot strike with {name} as a melee weapon"
+            )
+        reaction_target = _reaction_target(
+            state,
+            combat,
+            pc,
+            struck,
+            ranges.AttackRange.for_feature(weapon_feature, combat),
+            cell_feet=cell_feet,
+        )
     dice = _attack_dice(pc, name, modifier, combat, two_handed=two_handed, spec=spec)
     mastered = _mastered_property(spec, pc, weapon_feature, override=override)
     extra_kind = extra.strip().casefold()
@@ -1800,15 +1884,18 @@ def _prepare_player_attack(
         weapon_feature,
         omit_attribute_damage=bool(extra_kind),
     )
-    distance = ranges.check_attack(
-        state,
-        combat,
-        cell_feet=cell_feet,
-        attacker=pc,
-        target=struck,
-        profile=ranges.AttackRange.for_feature(weapon_feature, combat),
-        band=range_band,
-    )
+    if reaction_target is not None:
+        distance = reaction_target.distance
+    else:
+        distance = ranges.check_attack(
+            state,
+            combat,
+            cell_feet=cell_feet,
+            attacker=pc,
+            target=struck,
+            profile=ranges.AttackRange.for_feature(weapon_feature, combat),
+            band=range_band,
+        )
     range_penalty = distance.penalty
     if not distance.cells and range_band:
         # Without placed positions there is no distance to check, so a named band keeps its old
@@ -1967,6 +2054,13 @@ def _mark_attacks(db: Session, campaign_id: int, attackers: Sequence[str]) -> No
     db.commit()
 
 
+def _mark_reaction(db: Session, campaign_id: int, attacker: str) -> None:
+    """Spend the reaction a reaction attack costs. It is not an attack action, so it never
+    touches the turn's attack budget or its attack-action count."""
+    record(db, campaign_id, EncounterResourceUsed(name=attacker, resource="reaction"))
+    db.commit()
+
+
 def _require_attack(
     state: CampaignState,
     actor: Character,
@@ -2025,6 +2119,96 @@ def _require_turn(
     error = acting_error(state, actor.name, player_control=player_control, action="attack")
     if error is not None:
         raise InvalidInput(error)
+
+
+# How many rounds after a move an opportunity attack may still answer it. A move late in one
+# round can be answered at the start of the next, but not long after.
+REACTION_MOVE_ROUNDS = 1
+
+
+@dataclass(frozen=True)
+class _ReactionTarget:
+    """A reaction attack's target, checked: the cell it moved from, and the distance the blow is
+    measured at, which is where the target stood before it left the attacker's reach."""
+
+    origin: tuple[int, int]
+    distance: ranges.AttackDistance
+
+
+def _reaction_target(
+    state: CampaignState,
+    combat: CombatRules,
+    attacker: Character,
+    target: Character,
+    profile: ranges.AttackRange,
+    *,
+    cell_feet: int | None,
+) -> _ReactionTarget:
+    """Check a reaction attack against a creature that left the attacker's reach, and measure it
+    from the cell the creature left. The rule set turns these on with `opportunity_attacks`; the
+    attacker must have a reaction left, and the target must have moved out of the attacker's
+    melee reach on its own turn without taking the Disengage action. The strike spends the
+    attacker's reaction, never their turn's attack action, so it resolves on any creature's
+    turn."""
+    if not combat.opportunity_attacks:
+        raise InvalidInput(
+            "this rule set has no opportunity attacks; strike on the attacker's own turn"
+        )
+    encounter = state.encounter
+    if encounter is None:
+        raise InvalidInput("a reaction attack needs an encounter in progress")
+    limit = combat.reactions_per_round
+    if limit <= 0:
+        raise InvalidInput("this rule set does not track reactions")
+    if encounter.reactions_used.get(name_key(attacker.name), 0) >= limit:
+        raise InvalidInput(f"{attacker.name} has no reaction left this round")
+    if name_key(target.name) in encounter.disengaged:
+        raise InvalidInput(
+            f"{target.name} took the Disengage action, so moving away from {attacker.name} "
+            "provokes no opportunity attack"
+        )
+    origin = encounter.move_origins.get(name_key(target.name))
+    moved_round = encounter.move_rounds.get(name_key(target.name))
+    if origin is None:
+        raise InvalidInput(
+            f"{target.name} has not moved out of reach on its own turn, so nothing provoked an "
+            "opportunity attack; move it with place_participant first"
+        )
+    if moved_round is not None and encounter.round - moved_round > REACTION_MOVE_ROUNDS:
+        raise InvalidInput(
+            f"{target.name} left reach in round {moved_round}; an opportunity attack must answer "
+            "the move at once"
+        )
+    if target.save_due is not None:
+        raise InvalidInput(f"{target.name} must make their {target.save_due} save first")
+    measured = combat.ranges is not None and cell_feet is not None
+    if measured:
+        start = encounter.cells.get(name_key(attacker.name))
+        current = encounter.cells.get(name_key(target.name))
+        if start is None or current is None:
+            raise InvalidInput(
+                "an opportunity attack needs both characters placed on the encounter map"
+            )
+        if ranges.within_reach(profile, cell_feet, start, current):
+            raise InvalidInput(
+                f"{target.name} is still within {attacker.name}'s reach, so leaving it did not "
+                "provoke an opportunity attack"
+            )
+    distance = ranges.check_attack(
+        state,
+        combat,
+        cell_feet=cell_feet,
+        attacker=attacker,
+        target=target,
+        profile=profile,
+        target_cell=origin,
+    )
+    if measured and not distance.melee:
+        raise InvalidInput(
+            f"an opportunity attack must be a melee attack; {attacker.name}'s attack does not "
+            f"reach {target.name} where it stood"
+        )
+    return _ReactionTarget(origin=origin, distance=distance)
 
 
 def _weapon_name(weapon: str) -> str:
