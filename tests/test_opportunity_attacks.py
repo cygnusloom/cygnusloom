@@ -37,14 +37,17 @@ def _placed_fight(
     client_factory: Callable[[], TestClient],
     *,
     monster: str = "monster-ogre",
+    foe_first: bool = False,
 ) -> tuple[TestClient, int, object, object]:
-    """A fight with both combatants on the map, Rook winning initiative and nobody acting yet."""
+    """A fight with both combatants on the map and nobody acting yet. Rook wins initiative
+    unless `foe_first` asks for the foe's turn to come first."""
     client, campaign_id, ctx = _campaign(client_factory)
     tools, _ = _fight(client, campaign_id, monster=monster)
     tools.place_participant(ROOK, 5, 5)
     tools.place_participant(FOE, 6, 5)
-    initiative = replace(ctx, world=replace(ctx.world, rng=Rolls(20, 1)))
-    assert dnd_srd_2024.roll_initiative(initiative)["order"][0] == ROOK
+    rolls = Rolls(1, 20) if foe_first else Rolls(20, 1)
+    initiative = replace(ctx, world=replace(ctx.world, rng=rolls))
+    assert dnd_srd_2024.roll_initiative(initiative)["order"][0] == (FOE if foe_first else ROOK)
     return client, campaign_id, ctx, tools
 
 
@@ -117,6 +120,8 @@ def test_a_player_rolls_their_opportunity_attack_on_an_npcs_turn(
     assert isinstance(ask, Ask)
     assert ask.character == ROOK
     assert ask.dice == "1d20"
+    assert ask.decline == "Hold your reaction"
+    assert "keep your reaction" in ask.decline_text
 
     run = asyncio.run(run_tool(rules.tool_calls, request, RollAnswer(total=18), ctx))
     assert isinstance(run, ToolRun)
@@ -132,6 +137,93 @@ def test_a_player_rolls_their_opportunity_attack_on_an_npcs_turn(
     again = asyncio.run(run_tool(rules.tool_calls, request, None, ctx))
     assert isinstance(again, ToolRun)
     assert "no reaction left" in again.output
+
+
+def test_a_normal_attack_prompt_does_not_offer_to_decline(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _client, _campaign_id, ctx, tools = _placed_fight(client_factory)
+    take_turn(tools, ROOK)
+    rules = rules_for("dnd-srd-2024")
+    request = ToolRequest(
+        id="call-1",
+        name="player_attack",
+        arguments=json.dumps(
+            {
+                "prompt": "Strike the ogre.",
+                "character": ROOK,
+                "target": FOE,
+                "weapon": "Greatsword",
+            }
+        ),
+    )
+    ask = asyncio.run(run_tool(rules.tool_calls, request, None, ctx))
+    assert isinstance(ask, Ask)
+    assert ask.decline == ""
+    assert ask.decline_text == ""
+
+
+def test_a_player_can_hold_their_reaction_instead(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    """The player answers an opportunity-attack prompt with Hold your reaction: nothing is
+    rolled or spent, and the GM is told the strike did not happen."""
+    from .factories import answer, send_message
+    from .test_encounters import _npc_turn_stream
+    from .test_tools import _recording_provider, _script
+
+    client, campaign_id, _ctx, _tools = _placed_fight(
+        client_factory, monster="monster-goblin-warrior", foe_first=True
+    )
+    app = client.app
+    recorder = _recording_provider()
+    app.state.providers = lambda model_id: (recorder, model_id)
+    script = _script(
+        {"text": "Rook watches Grik over her blade."},
+        {
+            "rounds": [
+                [
+                    {
+                        "name": "place_participant",
+                        "arguments": {"name": FOE, "column": 9, "row": 5},
+                    },
+                    {
+                        "name": "player_attack",
+                        "arguments": {
+                            "prompt": "Grik turns to run. Strike as he leaves?",
+                            "character": ROOK,
+                            "target": FOE,
+                            "weapon": "Greatsword",
+                            "reaction": True,
+                        },
+                    },
+                ]
+            ],
+            "text": "Grik turns to run.",
+        },
+    )
+    assert send_message(client, campaign_id, script).status_code == 303
+    lines = _npc_turn_stream(client, campaign_id, FOE)
+    assert lines[-1]["type"] == "prompt"
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "Hold your reaction" in page
+    assert 'name="kind" value="decline"' in page
+
+    events = answer(client, campaign_id, "decline")
+
+    assert events[-1]["type"] == "saved"
+    state = _state(app, campaign_id)
+    assert state.encounter is not None
+    assert state.encounter.reactions_used == {}
+    assert not _struck_events(app, campaign_id)
+    declined = [
+        str(message.get("content"))
+        for call in recorder.calls
+        for message in call["messages"]
+        if message.get("role") == "tool" and '"declined"' in str(message.get("content"))
+    ]
+    assert declined and "reaction is kept" in declined[-1]
 
 
 def test_a_gm_played_hireling_makes_its_opportunity_attack(

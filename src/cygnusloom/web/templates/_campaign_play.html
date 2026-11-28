@@ -130,6 +130,14 @@
                       <button type="submit">Roll {{ pending.prompt.dice }}</button>
                     </form>
                     {% endif %}
+                    {% if pending.prompt.decline %}
+                    <form method="post" action="/campaigns/{{ campaign.id }}/pending/stream" data-pending-action data-busy-label="Declining…">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <input type="hidden" name="kind" value="decline">
+                      <button type="submit">{{ pending.prompt.decline }}</button>
+                      {% if pending.prompt.decline_text %}<p class="muted">{{ pending.prompt.decline_text }}</p>{% endif %}
+                    </form>
+                    {% endif %}
                     {% if not pending.prompt.reaction %}
                     <form method="post" action="/campaigns/{{ campaign.id }}/pending/stream" data-pending-action data-busy-label="Sending…">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

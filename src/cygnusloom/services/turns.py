@@ -108,6 +108,7 @@ from cygnusloom.services.tools import (
     TOOL_GROUPS,
     Ask,
     ChoiceAnswer,
+    DeclineAnswer,
     RollAnswer,
     TextAnswer,
     ToolRun,
@@ -558,6 +559,8 @@ def _prompt_shown(ask: Ask) -> PromptShown:
         band=ask.band,
         roll=ask.roll,
         total=ask.total,
+        decline=ask.decline,
+        decline_text=ask.decline_text,
         character=ask.character,
         target=ask.target,
         skill=ask.skill,
@@ -2840,17 +2843,41 @@ async def _carry_on(run: _Run) -> AsyncIterator[TurnEvent]:
 
 
 async def _answer(
-    run: _Run, answer: RollAnswer | TextAnswer | ChoiceAnswer | None
+    run: _Run, answer: RollAnswer | TextAnswer | ChoiceAnswer | DeclineAnswer | None
 ) -> AsyncIterator[TurnEvent]:
     """Give the waiting tool the player's answer, record its result, then carry the reply on. A
     choice runs the move band's chosen effects instead of the tool again, since the roll already
-    happened. A tool that answers with a band's choices pauses here for the player to pick one."""
+    happened. A tool that answers with a band's choices pauses here for the player to pick one.
+    A declined action records that the player chose not to take it, and nothing is spent."""
     turn = _turn(_state(run.engine, run.campaign_id))
     if turn.prompt is not None and turn.prompt.reaction:
         async for event in _answer_reaction(run, turn, turn.prompt, answer):
             yield event
         return
-    if isinstance(answer, ChoiceAnswer):
+    if isinstance(answer, DeclineAnswer):
+        request = turn.queue[0]
+        prompt = turn.prompt
+        who = (prompt.character if prompt is not None else "") or "The player"
+        result = ToolRun(
+            json.dumps(
+                {
+                    "declined": True,
+                    "tool": request.name,
+                    "character": prompt.character if prompt is not None else "",
+                    "message": (
+                        f"{who} chose not to take the action: nothing was rolled or spent, "
+                        "and the reaction is kept."
+                    ),
+                },
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ),
+            None,
+        )
+        _record(run.engine, run.campaign_id, _tool_ran(turn.rounds, request, result))
+        for entry in _flush(run):
+            yield entry
+    elif isinstance(answer, ChoiceAnswer):
         request = turn.queue[0]
         prompt = turn.prompt
         if prompt is None or not prompt.choices:
@@ -2901,7 +2928,10 @@ async def _answer(
 
 
 async def _answer_reaction(
-    run: _Run, turn: Turn, prompt: Ask, answer: RollAnswer | TextAnswer | ChoiceAnswer | None
+    run: _Run,
+    turn: Turn,
+    prompt: Ask,
+    answer: RollAnswer | TextAnswer | ChoiceAnswer | DeclineAnswer | None,
 ) -> AsyncIterator[TurnEvent]:
     """Finish a check or save reaction with the player's own decision and roll."""
     pending = dict(prompt.reaction or {})
@@ -3097,9 +3127,10 @@ async def resume_turn(
     """Continue an open reply with the player's answer, using the campaign's current model.
 
     `action` is "roll" to roll the prompt's dice, "choice" to pick one of the move band choices
-    the prompt offers, "text" to answer with free-form `text`, or "continue" to retry a reply
-    that stopped on an error or was interrupted. The answer is recorded before the reply
-    continues, so a failure later does not roll again."""
+    the prompt offers, "decline" to take none of the prompted action (such as holding a
+    reaction), "text" to answer with free-form `text`, or "continue" to retry a reply that
+    stopped on an error or was interrupted. The answer is recorded before the reply continues,
+    so a failure later does not roll again."""
     campaign = _campaigns().get_campaign(engine, owner_id, campaign_id)
     if campaign.model not in allowed_models:
         raise InvalidInput("that model is not available")
@@ -3115,7 +3146,7 @@ async def resume_turn(
         rule_set = library.rule_sets.get(campaign.rule_set)
         if rule_set is None:
             raise InvalidInput("that campaign's rule set is no longer available")
-        answer: RollAnswer | TextAnswer | ChoiceAnswer | None = None
+        answer: RollAnswer | TextAnswer | ChoiceAnswer | DeclineAnswer | None = None
         if action == "continue":
             if turn.prompt is not None:
                 raise InvalidInput("answer the GM's prompt first")
@@ -3148,6 +3179,10 @@ async def resume_turn(
             if len(clean) > MAX_MESSAGE:
                 raise InvalidInput(f"the reply must be at most {MAX_MESSAGE} characters")
             answer = TextAnswer(clean)
+        elif action == "decline":
+            if turn.prompt is None or not turn.prompt.decline:
+                raise InvalidInput("there is nothing to decline")
+            answer = DeclineAnswer()
         else:
             raise InvalidInput("that action is not available")
 

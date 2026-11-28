@@ -2305,6 +2305,10 @@ class PromptShown(GameEvent):
     band: str = ""
     roll: int = 0
     total: int = 0
+    # A choice to decline the action without answering, such as holding a reaction, and its
+    # help text. Empty when the prompt offers no such choice.
+    decline: str = ""
+    decline_text: str = ""
     # The character the prompt is for; its player answers it. Empty in older logs, which keeps
     # the prompt with the turn's opener.
     character: str = ""
@@ -2325,6 +2329,8 @@ class PromptShown(GameEvent):
             total=self.total,
             optional=tuple(self.optional),
             reaction=self.reaction or None,
+            decline=self.decline,
+            decline_text=self.decline_text,
             character=self.character,
             target=self.target,
             skill=self.skill,
