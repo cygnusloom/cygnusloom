@@ -899,6 +899,7 @@ def _world_text(run: _Run, state: CampaignState) -> str:
         inventory=rule_set.inventory,
         hooks=rule_set.hooks,
         counters=rule_set.counters,
+        levels=rule_set.level_ups,
         tallies=rule_set.tallies,
         unwritten_world=run.world is not None and not run.world.has_setting,
         track_inventory=run.tracks_inventory,

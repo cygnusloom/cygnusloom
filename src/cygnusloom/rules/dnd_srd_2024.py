@@ -2160,19 +2160,22 @@ def choose_land(character: str, land: str, ctx: ToolContext) -> dict[str, Any]:
     }
 
 
-def award_xp(character: str, amount: int, ctx: ToolContext, cause: str = "") -> dict[str, Any]:
+def award_xp(
+    character: str,
+    amount: int,
+    ctx: ToolContext,
+    cause: str = "",
+    *,
+    award: str = "",
+    force: bool = False,
+) -> dict[str, Any]:
     """Award experience for a challenge overcome: a defeated encounter, a completed quest, or
-    any other goal. Levels are taken on the advancement page once the total reaches the next
-    threshold. A campaign that levels by milestone does not count experience; milestone_level
-    is used instead."""
+    any other goal. A challenge is paid once: give every award a unique key, and an identical
+    amount already paid that day needs `force`. Levels are taken on the advancement page once
+    the total reaches the next threshold. A campaign that levels by milestone does not count
+    experience; milestone_level is used instead."""
     found = _read_character(character, ctx)
     gained = whole_number(amount, "amount", 1, 1_000_000)
-    if found.hireling:
-        employer = found.employer or "their employer"
-        raise InvalidInput(
-            f"{found.name} is a hireling and levels with {employer}; "
-            f"award experience to {employer} instead, but do not double-award if you have already done so."
-        )
     rules = next(iter(ctx.world.level_ups.values()), None)
     if rules is not None and rules.leveling_option:
         progress = rules.progress(ctx.world.campaign_options(), found.counters, ctx.world.counters)
@@ -2180,14 +2183,39 @@ def award_xp(character: str, amount: int, ctx: ToolContext, cause: str = "") -> 
             raise InvalidInput(
                 "this campaign uses milestone leveling; call milestone_level instead"
             )
-    reason = cause or "experience awarded"
-    result = ctx.world.adjust_counter(character, "xp", gained, reason)
-    return {
-        "character": found.name,
-        "gained": gained,
-        "xp": result["value"],
-        "cause": reason,
-    }
+    reason = " ".join(cause.split())
+    if not reason:
+        raise InvalidInput("say what earned the experience, in a few words")
+    return ctx.world.award_experience(
+        found.name,
+        gained,
+        reason,
+        award=award,
+        force=force,
+        daily_guard=True,
+    )
+
+
+def award_encounter_xp(
+    ctx: ToolContext,
+    *,
+    amount: int = 0,
+    cause: str = "",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Pay the experience for an encounter that just ended. With no amount, the fallen foes'
+    printed bestiary experience is the total; pass the total the adventure states when it gives
+    one. The engine divides it evenly among the party's player characters, records the award so
+    the encounter cannot be paid twice, and leaves hirelings out because they level with their
+    employer."""
+    rules = next(iter(ctx.world.level_ups.values()), None)
+    if rules is not None and rules.leveling_option:
+        options = ctx.world.campaign_options()
+        if options.get(rules.leveling_option) == rules.milestone_value:
+            raise InvalidInput(
+                "this campaign uses milestone leveling; call milestone_level instead"
+            )
+    return ctx.world.award_encounter_experience(amount=amount, cause=cause, force=force)
 
 
 def milestone_level(character: str, ctx: ToolContext, cause: str = "") -> dict[str, Any]:

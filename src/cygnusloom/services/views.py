@@ -46,6 +46,7 @@ from cygnusloom.content.library import (
     WorldTerrain,
 )
 from cygnusloom.services import custom_features, encounters
+from cygnusloom.services import experience as experience_service
 from cygnusloom.services import housekeeping as housekeeping_service
 from cygnusloom.services import inventory as inventory_service
 from cygnusloom.services import quick_actions as quick_actions_service
@@ -765,6 +766,78 @@ def _status_lines(
     return lines
 
 
+def _experience_lines(
+    state: CampaignState,
+    pcs: Sequence[Character],
+    levels: Mapping[str, LevelUpRules] | None,
+    counters: Mapping[str, CounterRules] | None,
+    monsters: Mapping[str, MonsterTemplate] | None,
+) -> list[str]:
+    """The GM's picture of experience: how far each player character is from the next level,
+    what was already paid, and any encounter experience waiting. A fresh campaign and a rule set
+    without levels show nothing, so the common case costs no prompt space."""
+    rules = next(iter(levels.values()), None) if levels else None
+    if rules is None or counters is None or rules.xp_counter not in counters:
+        return []
+    progressed: list[tuple[Character, Any]] = []
+    for character in pcs:
+        if character.retired:
+            continue
+        progress = rules.progress(state.options, character.counters, counters)
+        if progress.milestone:
+            return []
+        progressed.append((character, progress))
+    lines: list[str] = []
+    for character, progress in progressed:
+        if progress.xp <= 0 and progress.to_next != 0:
+            continue
+        if progress.next_xp is None:
+            lines.append(f"{character.name} has {progress.xp} experience, at the highest level.")
+        elif progress.to_next == 0:
+            lines.append(
+                f"{character.name} has {progress.xp} of {progress.next_xp} experience, enough "
+                f"for level {progress.level + 1}; the player takes it on the advancement page."
+            )
+        else:
+            lines.append(
+                f"{character.name} has {progress.xp} of {progress.next_xp} experience "
+                f"(level {progress.level}, {progress.to_next} to go)."
+            )
+    recent = state.experience_awards[-3:]
+    if recent:
+        paid = "; ".join(
+            f"{award.name} +{award.amount} for {_short_cause(award.cause)} (day {award.day})"
+            for award in recent
+        )
+        lines.append(f"Experience already paid: {paid}. Never pay the same challenge again.")
+    pool = experience_service.unpaid_pool(state)
+    if pool is not None:
+        foes = ", ".join(pool.defeated[:4])
+        if len(pool.defeated) > 4:
+            foes += f", and {len(pool.defeated) - 4} more"
+        if monsters is not None:
+            total, _priced, unpriced = experience_service.price_pool(pool, monsters)
+        else:
+            total, unpriced = 0, list(pool.defeated)
+        if total > 0:
+            lines.append(
+                f"Encounter experience waiting: the party defeated {foes}, worth {total} XP "
+                "from their statblocks; call award_encounter_xp once to divide it."
+            )
+        elif unpriced:
+            lines.append(
+                f"Encounter experience waiting: the party defeated {foes}, but none has a "
+                "bestiary value; if the adventure states an award for the encounter, call "
+                "award_encounter_xp with that total."
+            )
+    return lines
+
+
+def _short_cause(cause: str, limit: int = 60) -> str:
+    text = " ".join(cause.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def speaker_profile(state: CampaignState, name: str, spec: CharacterSpec) -> str:
     """The NPC details a speech step needs."""
     npc = _character_named(state, name)
@@ -1398,6 +1471,7 @@ def world_state_text(
     encounter_objects: Mapping[str, EncounterObject] | None = None,
     hooks: Hooks | None = None,
     counters: Mapping[str, CounterRules] | None = None,
+    levels: Mapping[str, LevelUpRules] | None = None,
     tallies: Mapping[str, TallyRules] | None = None,
     unwritten_world: bool = False,
     track_inventory: bool = True,
@@ -1597,6 +1671,7 @@ def world_state_text(
         lines.extend(
             _status_lines(pc, conditions, inventory, hooks, counters, track_inventory, currency)
         )
+    lines.extend(_experience_lines(state, pcs, levels, counters, monsters))
     if inventory is not None and not track_inventory:
         lines.append(
             "Inventory space is not tracked in this campaign; characters may carry anything "

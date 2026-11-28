@@ -15,7 +15,7 @@ from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     CampaignOptionsChosen,
-    CounterChanged,
+    ExperienceAwarded,
     decode,
     record,
 )
@@ -132,7 +132,7 @@ def test_an_older_campaign_without_the_option_counts_experience(
 
     assert identity["Experience"] == "75 / 300 (225 to go)"
     assert "Campaign leveling: Experience." in world_state_text(state, rules.campaign)
-    dnd_srd_2024.award_xp("Rook", 25, _dnd_context(client.app, campaign_id))
+    dnd_srd_2024.award_xp("Rook", 25, _dnd_context(client.app, campaign_id), "a live test")
     assert open_campaign(client.app, campaign_id).characters["rook"].counters["xp"] == 100
 
 
@@ -214,17 +214,40 @@ def test_experience_is_awarded_for_anything_the_gm_counts_as_a_challenge(
     client, campaign_id = _dnd_campaign(client_factory)
     ctx = _dnd_context(client.app, campaign_id)
 
-    result = dnd_srd_2024.award_xp("Rook", 50, ctx, "talking the reeve into opening the gate")
+    result = dnd_srd_2024.award_xp(
+        "Rook", 50, ctx, "talking the reeve into opening the gate", award="the gate"
+    )
 
     assert result["gained"] == 50
     assert open_campaign(client.app, campaign_id).characters["rook"].counters["xp"] == 50
     with Session(client.app.state.engine) as db:
         rows = db.exec(select(Event).where(Event.campaign_id == campaign_id)).all()
-    changes = [e for row in rows if (e := decode(row)).kind == "counter.changed"]
+    changes = [e for row in rows if (e := decode(row)).kind == "experience.awarded"]
     awarded = [
-        e for e in changes if isinstance(e, CounterChanged) and e.counter == "xp" and e.after == 50
+        e
+        for e in changes
+        if isinstance(e, ExperienceAwarded) and e.counter == "xp" and e.after == 50
     ]
     assert awarded[0].cause == "talking the reeve into opening the gate"
+    assert awarded[0].award == "the gate"
+
+
+def test_one_challenge_is_never_paid_twice(
+    client_factory: Callable[[], TestClient],
+):
+    client, campaign_id = _dnd_campaign(client_factory)
+    ctx = _dnd_context(client.app, campaign_id)
+    dnd_srd_2024.award_xp("Rook", 50, ctx, "the briar blind", award="briar blind")
+
+    with pytest.raises(InvalidInput, match="already been paid"):
+        dnd_srd_2024.award_xp("Rook", 50, ctx, "the briar blind again", award="briar blind")
+
+    # An identical amount the same day is a likely repeat, but a different challenge may
+    # pass force to pay it.
+    with pytest.raises(InvalidInput, match="already gained 50 experience"):
+        dnd_srd_2024.award_xp("Rook", 50, ctx, "a second patrol")
+    paid = dnd_srd_2024.award_xp("Rook", 50, ctx, "a second patrol", force=True)
+    assert paid["xp"] == 100
 
 
 def test_a_hireling_cannot_take_a_milestone_level(

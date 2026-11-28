@@ -357,7 +357,33 @@ class CoreWorld(Protocol):
         """Pick one of the choices a move band offered for a roll already made this turn, and
         run that choice's effects. `move` is the move's id or label."""
 
-    def adjust_counter(self, character: str, counter: str, change: int) -> dict[str, Any]: ...
+    def adjust_counter(
+        self, character: str, counter: str, change: int, reason: str = ""
+    ) -> dict[str, Any]: ...
+
+    def award_experience(
+        self,
+        character: str,
+        amount: int,
+        cause: str,
+        *,
+        award: str = "",
+        encounter: str = "",
+        force: bool = False,
+        daily_guard: bool = False,
+    ) -> dict[str, Any]:
+        """Pay one experience award to a player character, recording what it was for. A repeated
+        `award` key is refused, so a challenge is never paid twice. Hirelings are refused."""
+
+    def award_encounter_experience(
+        self,
+        *,
+        amount: int = 0,
+        cause: str = "",
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Pay the newest unpaid encounter: the adventure's stated `amount`, or the fallen foes'
+        bestiary experience, divided evenly among the party characters still unpaid."""
 
     def add_condition(
         self,

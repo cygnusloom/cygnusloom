@@ -46,7 +46,9 @@ from cygnusloom.services.state import (  # noqa: F401
     CustomFeature,
     DebugInjection,
     Encounter,
+    EncounterExperience,
     EncounterMap,
+    ExperienceAward,
     Faction,
     FactionAsset,
     Item,
@@ -2687,11 +2689,19 @@ def _carry_cells_to_map(
 
 @dataclass(frozen=True)
 class EncounterEnded(GameEvent):
-    """The encounter is over. `reason` says why it ended early, such as a side being down."""
+    """The encounter is over. `reason` says why it ended early, such as a side being down.
+    `defeated`, `creatures`, and `party` record who fell on the foe side, the bestiary creature
+    each was built from, and the player characters who fought, so their experience can be priced
+    and paid once. They are empty on a log recorded before the encounter kept them
+    (BACKWARDS-COMPATIBILITY: 5)."""
 
     kind: ClassVar[str] = "encounter.ended"
 
     reason: str = ""
+    defeated: tuple[str, ...] = ()
+    creatures: tuple[str, ...] = ()
+    party: tuple[str, ...] = ()
+    location: str = ""
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         encounter = state.encounter
@@ -2710,6 +2720,17 @@ class EncounterEnded(GameEvent):
             fight_map = state.maps.get(name_key(encounter.map))
             if fight_map is not None and fight_map is not visible:
                 _carry_cells_to_map(state, fight_map, encounter.cells)
+        if self.defeated and self.party:
+            state.encounter_experience_count += 1
+            pool_key = f"encounter:{state.encounter_experience_count}"
+            state.encounter_experience[pool_key] = EncounterExperience(
+                key=pool_key,
+                day=state.clock.day,
+                location=self.location,
+                party=tuple(self.party),
+                defeated=tuple(self.defeated),
+                creatures=tuple(self.creatures),
+            )
         for character in state.characters.values():
             character.fled = False
             character.surrendered = False
@@ -4427,6 +4448,63 @@ class CounterChanged(GameEvent):
     def render(self) -> str:
         text = f"{self.name}'s {self.label} goes from {self.before} to {self.after}"
         return f"{text} ({self.cause})." if self.cause else f"{text}."
+
+
+# How many recent awards the state keeps for the GM's orientation. The award keys are kept
+# separately, so trimming the display list never lets an old award be paid again.
+MAX_EXPERIENCE_AWARDS = 40
+
+
+@dataclass(frozen=True)
+class ExperienceAwarded(GameEvent):
+    """A character gained experience for a challenge the GM paid out. `counter` is the rule set's
+    experience counter, `award` is the unique key that keeps one challenge from being paid twice,
+    and `encounter` names the encounter pool the award settles, if it settles one."""
+
+    kind: ClassVar[str] = "experience.awarded"
+
+    name: str
+    counter: str
+    label: str
+    before: int
+    after: int
+    amount: int
+    cause: str = ""
+    award: str = ""
+    encounter: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        key = name_key(self.name)
+        character = state.characters[key]
+        character.counters[self.counter] = self.after
+        if self.award:
+            state.experience_award_keys.setdefault(key, set()).add(self.award)
+        day = state.clock.day
+        state.experience_amounts.setdefault(key, {}).setdefault(day, set()).add(self.amount)
+        state.experience_awards.append(
+            ExperienceAward(
+                name=character.name,
+                amount=self.amount,
+                cause=self.cause,
+                day=day,
+                counter=self.counter,
+                award=self.award,
+                encounter=self.encounter,
+            )
+        )
+        if len(state.experience_awards) > MAX_EXPERIENCE_AWARDS:
+            del state.experience_awards[:-MAX_EXPERIENCE_AWARDS]
+        pool = state.encounter_experience.get(self.encounter) if self.encounter else None
+        if pool is not None:
+            pool.awarded.add(key)
+            if not pool.unpaid():
+                state.encounter_experience.pop(self.encounter, None)
+
+    def render(self) -> str:
+        text = f"{self.name} gains {self.amount} {self.label.lower()}"
+        if self.cause:
+            text += f" for {self.cause}"
+        return f"{text} ({self.label} now {self.after})."
 
 
 @dataclass(frozen=True)

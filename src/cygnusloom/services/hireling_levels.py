@@ -66,7 +66,7 @@ def sync_employer(world: Any, employer_name: str) -> list[str]:
             if xp < target_xp:
                 raised.append((character.name, target_xp - xp))
     for name, amount in raised:
-        world.adjust_counter(name, rules.xp_counter, amount)
+        world.adjust_counter(name, rules.xp_counter, amount, f"keeping up with {employer.name}")
     return [name for name, _ in raised]
 
 
