@@ -59,6 +59,9 @@
       "serious": 9,
       "elite": 13,
       "heroic": 18
+    },
+    "quick_actions": {
+      "ability_tags": ["high", "healer", "necromancer", "elementalist", "vowed"]
     }
   },
   {

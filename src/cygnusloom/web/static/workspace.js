@@ -661,6 +661,180 @@
     });
   };
 
+  // The quick-action strip above the message box shows icons only; its menu opens the
+  // labelled list. Tapping either kind of button inserts the phrase at the cursor and
+  // remembers the action for this character on this device, so the strip sorts by most
+  // recently used.
+  const QUICK_ACTION_STORE = "cygnus.quickActions";
+  const QUICK_ACTION_SORT = "cygnus.quickActions.sort";
+  const quickActionKey = (bar) =>
+    `${QUICK_ACTION_STORE}.${bar.dataset.campaign || ""}.${(
+      bar.dataset.character || ""
+    ).toLowerCase()}`;
+  const quickActionOrder = (bar) => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(quickActionKey(bar)) || "[]");
+      return Array.isArray(stored)
+        ? stored.filter((id) => typeof id === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  const quickActionSortMode = () => {
+    try {
+      return localStorage.getItem(QUICK_ACTION_SORT) || "recent";
+    } catch {
+      return "recent";
+    }
+  };
+  const quickActionRank = (bar) => {
+    const recent = quickActionOrder(bar);
+    return {
+      recent,
+      rank: new Map(recent.map((id, index) => [id, index])),
+    };
+  };
+  const sortQuickActionButtons = (bar) => {
+    const { recent, rank } = quickActionRank(bar);
+    const buttons = Array.from(bar.querySelectorAll("[data-quick-id]"));
+    buttons.sort(
+      (left, right) =>
+        (rank.get(left.dataset.quickId) ?? recent.length) -
+          (rank.get(right.dataset.quickId) ?? recent.length) ||
+        Number(left.dataset.quickOrder || 0) - Number(right.dataset.quickOrder || 0),
+    );
+    for (const button of buttons) bar.append(button);
+    return buttons;
+  };
+  const rememberQuickAction = (bar, id) => {
+    const recent = [
+      id,
+      ...quickActionOrder(bar).filter((other) => other !== id),
+    ].slice(0, 100);
+    try {
+      localStorage.setItem(quickActionKey(bar), JSON.stringify(recent));
+    } catch {
+      // A browser that refuses storage still gets the strip; only the order is lost.
+    }
+  };
+  const insertQuickAction = (button) => {
+    const textarea = document.querySelector("#composer textarea");
+    if (!textarea || textarea.disabled) return;
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? start;
+    const text = button.dataset.quickText || "";
+    textarea.setRangeText(text, start, end, "end");
+    const caret = start + text.length + Number(button.dataset.quickCaret || 0);
+    textarea.selectionStart = caret;
+    textarea.selectionEnd = caret;
+    textarea.focus();
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const quickActionDialog = document.getElementById("dialog-quick-actions");
+  const quickActionList = quickActionDialog?.querySelector(
+    "[data-quick-action-list]",
+  );
+  const renderQuickActionList = (bar) => {
+    if (!quickActionList) return;
+    const mode = quickActionSortMode();
+    const { recent, rank } = quickActionRank(bar);
+    const buttons = Array.from(bar.querySelectorAll("[data-quick-id]"));
+    if (mode === "name") {
+      buttons.sort((left, right) =>
+        (left.dataset.quickLabel || "").localeCompare(
+          right.dataset.quickLabel || "",
+        ),
+      );
+    } else if (mode === "recent") {
+      buttons.sort(
+        (left, right) =>
+          (rank.get(left.dataset.quickId) ?? recent.length) -
+            (rank.get(right.dataset.quickId) ?? recent.length) ||
+          Number(left.dataset.quickOrder || 0) -
+            Number(right.dataset.quickOrder || 0),
+      );
+    } else {
+      buttons.sort(
+        (left, right) =>
+          Number(left.dataset.quickOrder || 0) -
+          Number(right.dataset.quickOrder || 0),
+      );
+    }
+    quickActionList.replaceChildren(
+      ...buttons.map((source) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "quick-action-row";
+        row.dataset.quickId = source.dataset.quickId || "";
+        row.dataset.quickText = source.dataset.quickText || "";
+        row.dataset.quickCaret = source.dataset.quickCaret || "0";
+        const image = document.createElement("img");
+        const sourceImage = source.querySelector("img");
+        if (sourceImage) image.src = sourceImage.src;
+        image.alt = "";
+        image.setAttribute("aria-hidden", "true");
+        const label = document.createElement("span");
+        label.textContent =
+          source.dataset.quickLabel || source.getAttribute("aria-label") || "";
+        row.append(image, label);
+        return row;
+      }),
+    );
+  };
+  const bindQuickActions = (root) => {
+    const bar = root.querySelector("[data-quick-actions]");
+    if (bar) {
+      on(bar, "quick-action-click", "click", (event) => {
+        const button = event.target.closest("[data-quick-id]");
+        if (!button || !bar.contains(button)) return;
+        insertQuickAction(button);
+        rememberQuickAction(bar, button.dataset.quickId || "");
+        sortQuickActionButtons(bar);
+        renderQuickActionList(bar);
+        button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+      sortQuickActionButtons(bar);
+      bindWheelScroll(bar);
+      renderQuickActionList(bar);
+    }
+    if (!quickActionDialog) return;
+    const sortSelect = quickActionDialog.querySelector("[data-quick-sort]");
+    if (sortSelect) {
+      sortSelect.value = quickActionSortMode();
+      on(sortSelect, "quick-sort", "change", () => {
+        try {
+          localStorage.setItem(QUICK_ACTION_SORT, sortSelect.value);
+        } catch {
+          // The order still changes for this open page.
+        }
+        if (bar) renderQuickActionList(bar);
+      });
+    }
+    quickActionDialog.querySelectorAll("[data-dialog-close]").forEach((button) =>
+      on(button, "quick-actions-close", "click", () =>
+        quickActionDialog.close(),
+      ),
+    );
+    if (quickActionList) {
+      on(quickActionList, "quick-list-click", "click", (event) => {
+        const row = event.target.closest("[data-quick-id]");
+        if (!row) return;
+        quickActionDialog.close();
+        if (!bar) return;
+        insertQuickAction(row);
+        rememberQuickAction(bar, row.dataset.quickId || "");
+        sortQuickActionButtons(bar);
+        renderQuickActionList(bar);
+        // Closing the dialog restores focus to the menu button; put it back in the box.
+        requestAnimationFrame(() => {
+          const textarea = document.querySelector("#composer textarea");
+          if (textarea && !textarea.disabled) textarea.focus();
+        });
+      });
+    }
+  };
+
   // One observer watches the toolbars that are in the live page. A live update replaces a
   // view's contents; a fresh observer for every update would keep the replaced toolbar (and
   // its subtree) alive forever, because an observation holds its target. Re-observing the
@@ -701,6 +875,7 @@
     bindCharacterEditLinks(root);
     bindStartingLevel(root);
     bindComposer(root);
+    bindQuickActions(root);
     measureCompendiumToolbars(root);
     observeCompendiumToolbars();
   };

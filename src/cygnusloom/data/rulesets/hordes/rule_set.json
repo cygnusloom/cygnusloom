@@ -95,6 +95,9 @@
         "factions",
         "projects"
       ]
+    },
+    "quick_actions": {
+      "ability_types": ["trait"]
     }
   }
 ]
