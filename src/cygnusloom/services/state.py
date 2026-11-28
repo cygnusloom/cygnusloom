@@ -1303,3 +1303,32 @@ def token_labels(names: Iterable[str]) -> dict[str, str]:
         for name in grown:
             widths[name] += 1
             labels[name] = compact[name][: widths[name]]
+
+
+# The icon ids for map tokens and actor lists. The set is drawn in static/icons/tokens.
+TOKEN_ICON_PC = "pc"
+TOKEN_ICON_NPC = "npc"
+TOKEN_ICON_HIRELING = "hireling"
+TOKEN_ICON_MONSTER = "monster"
+TOKEN_ICON_GROUP = "group"
+TOKEN_ICON_NEUTRAL = "neutral"
+
+
+def token_icon(actor: Character | Threat) -> str:
+    """The icon for a character or threat on a map token or in an actor list. A hireling is
+    checked before the player character kind because a hireling shares that kind. An NPC built
+    from a bestiary statblock is a monster, and a large group is a group; any other NPC is an
+    NPC. A scale threat, such as a horde, is a group, and a single-monster threat is a monster.
+    A token with no character behind it, such as a prop, uses the neutral icon at its call
+    site."""
+    if isinstance(actor, Threat):
+        return TOKEN_ICON_GROUP if actor.magnitude >= 1 else TOKEN_ICON_MONSTER
+    if actor.hireling:
+        return TOKEN_ICON_HIRELING
+    if actor.kind == PC_KIND:
+        return TOKEN_ICON_PC
+    if actor.large_group:
+        return TOKEN_ICON_GROUP
+    if actor.creature:
+        return TOKEN_ICON_MONSTER
+    return TOKEN_ICON_NPC
