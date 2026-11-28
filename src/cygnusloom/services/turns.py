@@ -2173,12 +2173,14 @@ async def _run_journal_calls(
     return failed, succeeded, exchange
 
 
-_REVIEW_REPAIR_EXCLUDED = frozenset({"speak", "ooc", "set_music"})
+_REVIEW_REPAIR_EXCLUDED = frozenset({"speak", "ooc", "set_music", "buy_item", "buy_service"})
 
 
 def _review_repair_tools(run: _Run) -> list[dict[str, Any]] | None:
     """The record tools the review may use after an undo, to fix the fault it named. Speech and
-    the out-of-character step are left out, as they do not repair a record."""
+    the out-of-character step are left out, as they do not repair a record, and so are purchases:
+    the player asked for nothing in the review, and a charge made there is never a repair. A
+    wrong charge is handed back with change_currency."""
     tools = wire_tool_specs(run.tool_calls, mode=run.tool_schema_mode)
     if tools is None:
         return None

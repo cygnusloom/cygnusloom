@@ -32,6 +32,7 @@ from cygnusloom.services.state import (  # noqa: F401
     CHARS_PER_TOKEN,
     DEFAULT_DIMENSION,
     FOES_SIDE,
+    MAX_SERVICE_PURCHASES,
     MORALE_LABELS,
     NPC_KIND,
     PARTY_SIDE,
@@ -59,6 +60,7 @@ from cygnusloom.services.state import (  # noqa: F401
     Region,
     RestRecord,
     Road,
+    ServicePurchase,
     SiteImprovement,
     Storyline,
     Threat,
@@ -5557,6 +5559,41 @@ class CurrencyChanged(GameEvent):
         if self.amount < 0:
             return f"{self.name} pays {-self.amount} {unit} for {self.cause}."
         return f"{self.name} gains {self.amount} {unit} from {self.cause}."
+
+
+@dataclass(frozen=True)
+class ServiceBought(GameEvent):
+    """A character paid for a service. The matching `CurrencyChanged` is the Log line; this is
+    the engine's own note of what was bought, for whom, at what price, and when the clock stood,
+    so the same service is not charged a second time without time passing in between."""
+
+    kind: ClassVar[str] = "service.bought"
+    hidden: ClassVar[bool] = True
+
+    payer: str
+    names: list[str]
+    service: str
+    price: int
+    day: int
+    part: int
+    hour: int
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.service_purchases.append(
+            ServicePurchase(
+                payer=self.payer,
+                names=tuple(self.names),
+                service=self.service,
+                price=self.price,
+                day=self.day,
+                part=self.part,
+                hour=self.hour,
+            )
+        )
+        del state.service_purchases[:-MAX_SERVICE_PURCHASES]
+
+    def render(self) -> None:
+        return None
 
 
 # The quick actions a character remembers for ordering. The list only affects the strip.
