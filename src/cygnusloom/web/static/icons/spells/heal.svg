@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Heal</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 56 C10 42 8 26 16 18 C24 10 32 16 32 24 C32 16 40 10 48 18 C56 26 54 42 32 56 Z" fill="#c0503a"/>
+    <path d="M27 31 H37 M32 26 V36" stroke="#f5f0e4" stroke-width="4"/>
+  </g>
+</svg>

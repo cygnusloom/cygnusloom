@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Mask</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 14 C20 8 44 8 52 14 C54 30 48 48 32 56 C16 48 10 30 12 14 Z" fill="#f5f0e4"/>
+    <path d="M20 26 C24 22 30 22 32 26 C30 30 24 30 20 26 Z" fill="#2e2620"/>
+    <path d="M44 26 C40 22 34 22 32 26 C34 30 40 30 44 26 Z" fill="#2e2620"/>
+    <path d="M22 40 C28 46 36 46 42 40"/>
+  </g>
+</svg>

@@ -61,7 +61,14 @@
       "heroic": 18
     },
     "quick_actions": {
-      "ability_tags": ["high", "healer", "necromancer", "elementalist", "vowed"]
+      "ability_tags": ["high", "healer", "necromancer", "elementalist", "vowed"],
+      "tag_icons": {
+        "high": "rune-circle",
+        "healer": "heal",
+        "necromancer": "skull",
+        "elementalist": "elemental",
+        "vowed": "radiant"
+      }
     }
   },
   {

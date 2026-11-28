@@ -46,6 +46,7 @@ from cygnusloom.services import character_fields as character_field_service
 from cygnusloom.services import credits as credit_service
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services import level_up as level_up_service
+from cygnusloom.services import quick_actions as quick_actions_service
 from cygnusloom.services.accounts import public_name, set_show_internal_thinking
 from cygnusloom.services.campaign_switches import gm_plays_hirelings
 from cygnusloom.services.campaigns import (
@@ -1108,6 +1109,29 @@ async def typing_heartbeat(request: Request, campaign_id: int) -> Response:
         name = form_text(form, "name").strip() or public_name(user)
         request.app.state.typing.note(campaign.id, user.id, name)
     return Response(status_code=204)
+
+
+@router.post("/{campaign_id}/quick-action")
+async def record_quick_action(request: Request, campaign_id: int) -> Response:
+    """Remember that a player tapped a quick action, so the strip orders by recent use
+    on every device."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    engine = request.app.state.engine
+    get_campaign(engine, user.id, campaign_id)
+    try:
+        with session_scope(engine) as db:
+            result = quick_actions_service.record_quick_action(
+                db,
+                campaign_id,
+                user.id,
+                form_text(form, "character"),
+                form_text(form, "action"),
+            )
+    except InvalidInput as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse(result)
 
 
 def _newest_event(engine: Any, campaign_id: int) -> int:

@@ -5482,6 +5482,32 @@ class CurrencyChanged(GameEvent):
         return f"{self.name} gains {self.amount} {unit} from {self.cause}."
 
 
+# The quick actions a character remembers for ordering. The list only affects the strip.
+MAX_QUICK_ACTIONS = 30
+
+
+@dataclass(frozen=True)
+class QuickActionUsed(GameEvent):
+    """A player tapped one of the character's quick actions. The newest-first order is kept on
+    the campaign so every device shows the same strip; the tap changes no game state."""
+
+    kind: ClassVar[str] = "character.quick_action_used"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    action: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        character = state.characters.get(name_key(self.name))
+        if character is None:
+            return
+        rest = [entry for entry in character.quick_actions if entry != self.action]
+        character.quick_actions = [self.action, *rest][:MAX_QUICK_ACTIONS]
+
+    def render(self) -> None:
+        return None
+
+
 @dataclass(frozen=True)
 class MarkSet(GameEvent):
     """A rule set's hook sets or clears a mark on a character. `value` is any JSON value, and None

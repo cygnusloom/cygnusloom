@@ -63,7 +63,19 @@
     },
     "recommended_worlds": [
       "unwritten-world"
-    ]
+    ],
+    "quick_actions": {
+      "tag_icons": {
+        "abjuration": "shield",
+        "conjuration": "portal",
+        "divination": "eye",
+        "enchantment": "mind",
+        "evocation": "force",
+        "illusion": "mask",
+        "necromancy": "skull",
+        "transmutation": "anvil"
+      }
+    }
   },
   {
     "type": "encounter_grid",

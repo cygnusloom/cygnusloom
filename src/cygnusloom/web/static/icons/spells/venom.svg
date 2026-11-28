@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Venom</title>
+  <g fill="none" stroke="#2e2620" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 6 C42 21 52 31 52 41 C52 51 44 58 32 58 C20 58 12 51 12 41 C12 31 22 21 32 6 Z" fill="#6b9a4a"/>
+    <circle cx="26" cy="43" r="3" fill="#d9e8c5"/>
+    <circle cx="38" cy="37" r="2" fill="#d9e8c5"/>
+  </g>
+</svg>

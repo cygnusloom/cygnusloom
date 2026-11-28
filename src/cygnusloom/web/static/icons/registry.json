@@ -1453,5 +1453,60 @@
     "category": "items",
     "path": "items/crafting.svg",
     "label": "Crafting"
+  },
+  "fire": {
+    "category": "spells",
+    "path": "spells/fire.svg",
+    "label": "Fire"
+  },
+  "frost": {
+    "category": "spells",
+    "path": "spells/frost.svg",
+    "label": "Frost"
+  },
+  "bolt": {
+    "category": "spells",
+    "path": "spells/bolt.svg",
+    "label": "Bolt"
+  },
+  "venom": {
+    "category": "spells",
+    "path": "spells/venom.svg",
+    "label": "Venom"
+  },
+  "heal": {
+    "category": "spells",
+    "path": "spells/heal.svg",
+    "label": "Heal"
+  },
+  "radiant": {
+    "category": "spells",
+    "path": "spells/radiant.svg",
+    "label": "Radiant"
+  },
+  "shadow": {
+    "category": "spells",
+    "path": "spells/shadow.svg",
+    "label": "Shadow"
+  },
+  "storm": {
+    "category": "spells",
+    "path": "spells/storm.svg",
+    "label": "Storm"
+  },
+  "mind": {
+    "category": "spells",
+    "path": "spells/mind.svg",
+    "label": "Mind"
+  },
+  "mask": {
+    "category": "spells",
+    "path": "spells/mask.svg",
+    "label": "Mask"
+  },
+  "force": {
+    "category": "spells",
+    "path": "spells/force.svg",
+    "label": "Force"
   }
 }

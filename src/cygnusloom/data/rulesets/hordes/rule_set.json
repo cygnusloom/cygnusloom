@@ -97,7 +97,10 @@
       ]
     },
     "quick_actions": {
-      "ability_types": ["trait"]
+      "ability_types": ["trait"],
+      "tag_icons": {
+        "knowledge": "book"
+      }
     }
   }
 ]

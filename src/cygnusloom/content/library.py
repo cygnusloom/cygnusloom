@@ -2586,6 +2586,9 @@ class QuickActionRules:
     # Feature tags offered as abilities even when the sheet marks them passive, such as
     # Worlds Without Number arts.
     ability_tags: tuple[str, ...] = ()
+    # Icons for features by their tag, such as a spell school or an art tradition. A
+    # feature's own icon still wins, and a keyword icon is tried before the tag.
+    tag_icons: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -5049,9 +5052,28 @@ def _load_quick_actions(data: Mapping[str, Any], label: str) -> QuickActionRules
     block_label = f"{label}: quick_actions"
     block = check_object_keys(
         data["quick_actions"],
-        {"attack", "unarmed", "spell", "ability", "item", "ability_types", "ability_tags"},
+        {
+            "attack",
+            "unarmed",
+            "spell",
+            "ability",
+            "item",
+            "ability_types",
+            "ability_tags",
+            "tag_icons",
+        },
         block_label,
     )
+    raw_icons = block.get("tag_icons", {})
+    if not isinstance(raw_icons, Mapping):
+        raise ContentError(f"{block_label}: 'tag_icons' must map tags to icon ids")
+    tag_icons: dict[str, str] = {}
+    for tag, icon in raw_icons.items():
+        if not isinstance(tag, str) or not tag.strip():
+            raise ContentError(f"{block_label}: 'tag_icons' tags must be non-empty text")
+        if not isinstance(icon, str) or not icon.strip():
+            raise ContentError(f"{block_label}: 'tag_icons' values must be icon ids")
+        tag_icons[tag] = check_icon(icon, f"{block_label}: tag_icons {tag!r}")
     defaults = QuickActionRules()
 
     def phrase(key: str) -> str:
@@ -5074,6 +5096,7 @@ def _load_quick_actions(data: Mapping[str, Any], label: str) -> QuickActionRules
         item=phrase("item"),
         ability_types=_optional_text_list(block, "ability_types", block_label),
         ability_tags=_optional_text_list(block, "ability_tags", block_label),
+        tag_icons=tag_icons,
     )
 
 
@@ -5387,6 +5410,11 @@ def _build_rule_set(
     unknown_tags = sorted(set(quick_actions.ability_tags) - known_tags)
     if unknown_tags:
         raise ContentError(f"{label}: quick_actions names unknown feature tags {unknown_tags}")
+    unknown_icon_tags = sorted(set(quick_actions.tag_icons) - known_tags)
+    if unknown_icon_tags:
+        raise ContentError(
+            f"{label}: quick_actions tag_icons names unknown feature tags {unknown_icon_tags}"
+        )
     if npc_hp and npc_hp_stat is None:
         raise ContentError(f"{label}: 'npc_hp' needs 'npc_hp_stat', the stat its tiers set")
     if npc_hp_stat is not None and npc_hp_stat not in character.stats:
