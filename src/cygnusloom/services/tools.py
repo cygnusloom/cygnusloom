@@ -202,6 +202,10 @@ class Ask:
     optional: tuple[str, ...] = ()
     # A reaction waiting on the player's choice or reroll, with the first roll's details.
     reaction: Mapping[str, Any] | None = None
+    # A choice to decline the action without answering the prompt, such as holding a reaction
+    # instead of making an opportunity attack, with a short help text. Empty when none is offered.
+    decline: str = ""
+    decline_text: str = ""
     # The character the prompt is for, when its tool names one. Its player answers the prompt;
     # empty keeps the prompt with the player whose message opened the turn.
     character: str = ""
@@ -223,6 +227,12 @@ class RollAnswer:
 @dataclass(frozen=True)
 class TextAnswer:
     text: str
+
+
+@dataclass(frozen=True)
+class DeclineAnswer:
+    """The player chose not to take the prompted action, such as keeping a reaction instead
+    of making an opportunity attack. Nothing is rolled and nothing is spent."""
 
 
 @dataclass(frozen=True)
@@ -661,12 +671,21 @@ async def run_tool(
                     str(arguments.get("cause", "")),
                 )
             )
+        # A reaction attack is the player's own choice, so the prompt offers to keep the
+        # reaction unsent as well as to roll.
+        decline = ""
+        decline_text = ""
+        if arguments.get("reaction") is True:
+            decline = "Hold your reaction"
+            decline_text = "Take no opportunity attack and keep your reaction."
         return Ask(
             text=arguments[PROMPT_ARGUMENT],
             dice=dice,
             details=_details(tool, shown),
             optional=optional,
             character=character,
+            decline=decline,
+            decline_text=decline_text,
             target=str(arguments.get("target", "") or ""),
             skill=str(arguments.get("skill", "") or ""),
             weapon=str(arguments.get("weapon", "") or ""),
