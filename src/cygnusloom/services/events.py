@@ -3064,11 +3064,19 @@ class ParticipantPlaced(GameEvent):
             return
         key = name_key(self.name)
         cell = (self.column, self.row)
+        previous = encounter.cells.get(key)
         encounter.cells[key] = cell
-        if name_key(encounter.acting or "") == key or (
+        moving = name_key(encounter.acting or "") == key or (
             encounter.acting is None and _is_up_next(encounter, self.name)
-        ):
+        )
+        if moving:
             encounter.moved += self.cost
+            # The cell a move began from is where an opportunity attack is measured from. Only
+            # a move the character makes on their own turn records it; a forced placement of
+            # someone else, or a story move, does not provoke.
+            if previous is not None and previous != cell and key not in encounter.move_origins:
+                encounter.move_origins[key] = previous
+                encounter.move_rounds[key] = encounter.round
         # Keep the map's token with the fight, so the board and statblocks agree and a fight
         # that ends on this map leaves everyone where they actually stood.
         entry = state.maps.get(name_key(encounter.map))
@@ -3120,6 +3128,16 @@ class EncounterTurnBegun(GameEvent):
                 character.armor = character.total_defense_armor
                 character.total_defense = False
                 character.total_defense_armor = 0
+            key = name_key(character.name)
+            # A new turn starts the character's movement afresh, and gives back the reaction
+            # they spent since then.
+            encounter.move_origins.pop(key, None)
+            encounter.move_rounds.pop(key, None)
+            encounter.reactions_used.pop(key, None)
+            # Disengage lasts until the start of the character's next turn. A Disengage taken in
+            # the reply that opens their own turn still protects that turn's movement.
+            if encounter.disengaged.get(key, encounter.round) != encounter.round:
+                encounter.disengaged.pop(key, None)
         encounter.acting = character.name
         encounter.gm_played = self.gm_played or character.kind == NPC_KIND
         if previous is not None and not self.resume:
@@ -3203,13 +3221,16 @@ class EncounterAttacked(GameEvent):
 
 @dataclass(frozen=True)
 class EncounterResourceUsed(GameEvent):
-    """A combatant spent a turn resource: an action, a bonus action, or a reaction."""
+    """A combatant spent a turn resource: an action, a bonus action, or a reaction. `disengage`
+    marks an action spent on the Disengage action, so the character's movement provokes no
+    opportunity attacks until their next turn begins."""
 
     kind: ClassVar[str] = "encounter.resource_used"
     hidden: ClassVar[bool] = True
 
     name: str
     resource: str
+    disengage: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         encounter = state.encounter
@@ -3227,6 +3248,8 @@ class EncounterResourceUsed(GameEvent):
             encounter.actions_used += 1
         elif self.resource == "bonus_action":
             encounter.bonus_actions_used += 1
+        if self.disengage:
+            encounter.disengaged[name_key(self.name)] = encounter.round
 
     def render(self) -> str:
         return f"{self.name} spends a {self.resource.replace('_', ' ')}."
@@ -3727,6 +3750,8 @@ class Struck(GameEvent):
     damage_breakdown: dict[str, Any] | None = None
     shock_breakdown: dict[str, Any] | None = None
     critical: bool = False
+    # True when the blow was struck as a reaction, such as an opportunity attack.
+    reaction: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
@@ -3744,6 +3769,8 @@ class Struck(GameEvent):
     def render(self) -> str:
         taken = sum(self.harm.values())
         weapon = f"{self.weapon} ({self.modifier})" if self.modifier else self.weapon
+        if self.reaction:
+            weapon = f"{weapon} (opportunity attack)"
         strike = f"{self.attacker}'s {weapon}"
         if not self.hit:
             text = f"{strike} misses {self.name}"

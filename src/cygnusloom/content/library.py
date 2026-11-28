@@ -1753,6 +1753,9 @@ class CombatRules:
     actions_per_turn: int = 0
     bonus_actions_per_turn: int = 0
     reactions_per_round: int = 0
+    # Whether a creature may spend its reaction to strike one that leaves its reach, the common
+    # opportunity attack. Rule sets without it refuse a reaction attack.
+    opportunity_attacks: bool = False
     # Whether a natural maximum on the attack die doubles the damage dice, as D&D's critical hit
     # does. Flat modifiers are never doubled.
     critical_dice: bool = False
@@ -6100,6 +6103,7 @@ def _load_combat(
             "actions_per_turn",
             "bonus_actions_per_turn",
             "reactions_per_round",
+            "opportunity_attacks",
             "critical_dice",
             "heal_clears_defeat",
             "rest_requires_positive_hp",
@@ -6264,6 +6268,7 @@ def _load_combat(
         reactions_per_round=(
             _whole(data, "reactions_per_round", label, 0) if "reactions_per_round" in data else 0
         ),
+        opportunity_attacks=_flag_default(data, "opportunity_attacks", label, False),
         critical_dice=bool(data.get("critical_dice", False)),
         heal_clears_defeat=bool(data.get("heal_clears_defeat", False)),
         rest_requires_positive_hp=bool(data.get("rest_requires_positive_hp", False)),

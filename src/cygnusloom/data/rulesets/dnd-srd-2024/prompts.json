@@ -77,6 +77,11 @@
   },
   {
     "type": "prompt",
+    "id": "opportunity_attacks",
+    "text": "When a creature moves out of another creature's reach, the other may spend its reaction to make one melee attack against it right before it leaves: call attack with reaction true for an NPC, and player_attack with reaction true for a player character, who rolls their own d20. Resolve an opportunity attack in the same state step as the move, before you narrate it, and never invent one the engine did not record. The engine refuses it when the reaction was already spent, when the target did not just move out of reach, when the strike would not be melee, or when the target took the Disengage action. A character who takes the Disengage action spends it with use_turn_resource and disengage true, and provokes no opportunity attacks until their next turn begins."
+  },
+  {
+    "type": "prompt",
     "id": "feature_text",
     "text": "Before you resolve a spell, class feature, species trait, or feat, read it with lookup_feature. The statblock names the character's features and prints their short notes; the full text is the rule. Never invent an effect a feature does not state, and never add a bonus the feature does not give."
   },

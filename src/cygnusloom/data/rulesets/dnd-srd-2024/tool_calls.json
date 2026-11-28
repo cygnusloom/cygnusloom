@@ -694,7 +694,7 @@
     "type": "tool_call",
     "id": "player_attack",
     "extends": "core:tool_call/player_attack",
-    "description": "Ask the player to roll a player character's attack against a target, then resolve the hit. The player rolls the d20 only; the engine adds the proficiency bonus, the weapon's ability modifier, and any situational modifier, then rolls the weapon's damage. Use it when the player says what they attack with, the target is in the encounter, and it is that player character's turn; an attack outside their turn, or after the character has used the turn's attacks, is refused unless force is true. When the player orders a different character to attack, such as a hireling, and it is not that character's turn, do not call this tool for them: say plainly that they hold until their turn. On an encounter map, the weapon's reach or range and a clear line of sight are enforced; move the character with place_participant first when the attack is refused for distance.",
+    "description": "Ask the player to roll a player character's attack against a target, then resolve the hit, or set reaction true to ask for their opportunity attack against a creature that just left their reach. The player rolls the d20 only; the engine adds the proficiency bonus, the weapon's ability modifier, and any situational modifier, then rolls the weapon's damage. Use it when the player says what they attack with, the target is in the encounter, and it is that player character's turn; an attack outside their turn, or after the character has used the turn's attacks, is refused unless force or reaction is true. A reaction attack is one melee strike that spends the character's reaction instead of an attack action and works on any creature's turn; the engine refuses it when the target did not just move out of reach or the reaction is spent. When the player orders a different character to attack, such as a hireling, and it is not that character's turn, do not call this tool for them: say plainly that they hold until their turn. On an encounter map, the weapon's reach or range and a clear line of sight are enforced; move the character with place_participant first when the attack is refused for distance.",
     "player_input": {
       "dice": "1d20",
       "param": "attack_roll",
@@ -707,6 +707,11 @@
         "prompt": {
           "type": "string",
           "description": "What the player is asked to roll, such as 'Roll your longsword attack against the goblin.'"
+        },
+        "reaction": {
+          "type": "boolean",
+          "default": false,
+          "description": "Strike as an opportunity attack against a creature that just moved out of the character's reach. It spends the character's reaction instead of an attack action and works on any creature's turn; the player rolls their own d20. Resolve it right after the move that triggered it."
         }
       },
       "required": [
@@ -818,6 +823,51 @@
         "name",
         "item"
       ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "attack",
+    "extends": "core:tool_call/attack",
+    "description": "Make an NPC's attack against a character, or set reaction true for an opportunity attack against a creature that just left its reach. Use it only when the attacker is taking their turn, after the initiative is set; an attack by anyone else is refused unless force or reaction is true. The tool resolves the statblock's full attacks per action, and that is the NPC's one attack action for the turn: a second attack action in the same turn is refused unless force is true. A reaction attack is one melee strike that spends the attacker's reaction instead of an attack action and works on any creature's turn. Player characters attack with player_attack, not this tool. The engine resolves the attack by the rule set's combat rules and narrates the result. On an encounter map, the attack must be within its melee reach or ranged band, with a clear line of sight; move the attacker with place_participant first when it is refused for distance.",
+    "parameters": {
+      "properties": {
+        "reaction": {
+          "type": "boolean",
+          "default": false,
+          "description": "Strike as an opportunity attack against a creature that just moved out of the attacker's reach. It spends the attacker's reaction instead of an attack action and works on any creature's turn. Resolve it right after the move that triggered it."
+        }
+      }
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "hireling_attack",
+    "extends": "core:tool_call/hireling_attack",
+    "description": "Attack for a hireling whose turn the GM plays, when the campaign gives hireling turns to the GM, or set reaction true for that hireling's opportunity attack. The engine rolls the d20 and the damage, like an NPC's attack; it is refused when the player controls the hirelings or it is not that hireling's turn. A reaction attack is one melee strike that spends the hireling's reaction instead of an attack action and works on any creature's turn. Use player_attack instead when the player plays the hireling. On an encounter map, the weapon's reach or range and a clear line of sight are enforced; move the hireling with place_participant first when the attack is refused for distance.",
+    "parameters": {
+      "properties": {
+        "reaction": {
+          "type": "boolean",
+          "default": false,
+          "description": "Strike as an opportunity attack against a creature that just moved out of the hireling's reach. It spends the hireling's reaction instead of an attack action and works on any creature's turn; the engine rolls the dice."
+        }
+      }
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "use_turn_resource",
+    "extends": "core:tool_call/use_turn_resource",
+    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Pass disengage true when the action is Disengage: it spends the action and makes the character's movement provoke no opportunity attacks until their next turn begins. Refuse quietly when the resource is gone unless the story forces an exception.",
+    "parameters": {
+      "properties": {
+        "disengage": {
+          "type": "boolean",
+          "default": false,
+          "description": "Mark an action spent on Disengage: the character's movement provokes no opportunity attacks until their next turn begins. Only an action can disengage."
+        }
+      }
     }
   }
 ]

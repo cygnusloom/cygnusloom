@@ -97,6 +97,7 @@ def check_attack(
     target: Character,
     profile: AttackRange,
     band: str = "",
+    target_cell: tuple[int, int] | None = None,
 ) -> AttackDistance:
     """Measure an attack from the attacker's cell to the target's. An attack within the profile's
     reach is a melee attack, and a reach of None means one cell. One beyond it must fit a ranged
@@ -105,14 +106,16 @@ def check_attack(
     apply it. A rule set without `ranges`, a campaign without an encounter grid, and a participant
     with no cell are all unchecked.
 
-    Line of sight is checked for every measured attack. An intermediate cell whose object the rule
-    set lists as a sight blocker refuses the attack."""
+    `target_cell` measures to a cell other than the one the target stands on, such as where a
+    target stood before the move an opportunity attack answers. Line of sight is checked for every
+    measured attack. An intermediate cell whose object the rule set lists as a sight blocker
+    refuses the attack."""
     rules = combat.ranges
     encounter = state.encounter
     if rules is None or cell_feet is None or encounter is None:
         return AttackDistance(melee=True)
     start = _cell(encounter, attacker)
-    end = _cell(encounter, target)
+    end = target_cell if target_cell is not None else _cell(encounter, target)
     if start is None or end is None:
         return AttackDistance(melee=True)
     cells = max(abs(end[0] - start[0]), abs(end[1] - start[1]))
@@ -131,6 +134,18 @@ def check_attack(
         )
     _require_sight(state, encounter, start, end, rules.sight_blocked_by)
     return result
+
+
+def within_reach(
+    profile: AttackRange, cell_feet: int | None, start: tuple[int, int], end: tuple[int, int]
+) -> bool:
+    """Whether two cells are within an attack's melee reach, without measuring its bands. A
+    reach of None means one cell, and a rule set without a grid has no distance to check."""
+    if cell_feet is None:
+        return True
+    cells = max(abs(end[0] - start[0]), abs(end[1] - start[1]))
+    reach_cells = 1 if profile.reach is None else max(1, ceil(profile.reach / cell_feet))
+    return cells <= reach_cells
 
 
 def _band_for(

@@ -2060,6 +2060,8 @@ def _encounter_lines(
             gap = f", {cells} cells ({cells * grid.cell_feet} feet) from {view['acting']}"
         kind = "player character" if who["is_pc"] else "NPC"
         status = f", {who['status']}" if who["status"] else ""
+        if who.get("reactions_left") == 0:
+            status += ", reaction spent"
         lines.append(
             f"- {who['number']}. {who['name']} ({kind}, {who['side']} side{status}), {where}{gap}."
         )

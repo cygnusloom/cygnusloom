@@ -219,8 +219,19 @@ def _resource_left(
 ) -> int | None:
     """How many of one turn resource the acting participant has left, or None when the rule
     set does not track it or no turn is running. A reaction belongs to the creature that spends
-    it, so it is read from `acting` rather than shared with the encounter."""
-    if combat is None or encounter.acting is None:
+    it, so it is read from `acting` rather than shared with the encounter, and it can be read
+    for any participant even while nobody is taking a turn."""
+    if combat is None:
+        return None
+    if resource == "reaction":
+        if not combat.reactions_per_round:
+            return None
+        name = acting.name if acting is not None else encounter.acting
+        if name is None:
+            return None
+        used = encounter.reactions_used.get(name_key(name), 0)
+        return max(0, combat.reactions_per_round - used)
+    if encounter.acting is None:
         return None
     if resource == "action":
         return (
@@ -234,12 +245,6 @@ def _resource_left(
             if combat.bonus_actions_per_turn
             else None
         )
-    if resource == "reaction":
-        if not combat.reactions_per_round:
-            return None
-        name = acting.name if acting is not None else encounter.acting
-        used = encounter.reactions_used.get(name_key(name), 0)
-        return max(0, combat.reactions_per_round - used)
     return None
 
 
@@ -2058,6 +2063,7 @@ def encounter_view(
                 "defeated": character.defeated,
                 "fled": character.fled,
                 "status": _status(character, combat),
+                "reactions_left": _resource_left(encounter, combat, "reaction", character),
             }
         )
     return {

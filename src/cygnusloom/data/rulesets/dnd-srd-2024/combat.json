@@ -74,6 +74,7 @@
     "actions_per_turn": 1,
     "bonus_actions_per_turn": 1,
     "reactions_per_round": 1,
+    "opportunity_attacks": true,
     "critical_dice": true,
     "heal_clears_defeat": true,
     "rest_requires_positive_hp": true,
