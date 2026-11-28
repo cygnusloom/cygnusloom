@@ -17,6 +17,7 @@ from cygnusloom.content.character import (
     CampaignSpec,
     CharacterSpec,
     Feature,
+    ItemTemplate,
     Sheet,
     choice_value_name,
     describe,
@@ -36,6 +37,7 @@ from cygnusloom.content.library import (
     LevelProgress,
     LevelUpRules,
     MonsterTemplate,
+    QuickActionRules,
     RelationRules,
     RoadKind,
     Species,
@@ -70,10 +72,12 @@ from cygnusloom.services.objects import visible_objects
 from cygnusloom.services.peoples import MIXED_PEOPLES
 from cygnusloom.services.state import (
     CampaignClock,
+    Item,
     SiteImprovement,
     Threat,
     Vehicle,
 )
+from cygnusloom.web.icons import item_icon_id
 
 # The map always shows at least this many kilometers from its center, and leaves a margin.
 MIN_MAP_RADIUS_KM = 1.0
@@ -221,6 +225,29 @@ class SheetSpellGroup:
 
 
 @dataclass(frozen=True)
+class QuickAction:
+    """One button above the message box. Tapping it inserts `text` at the cursor; `caret` is
+    where the caret lands afterwards, counted from the end of the inserted text."""
+
+    id: str
+    label: str
+    text: str
+    icon: str
+    caret: int = 0
+
+
+@dataclass(frozen=True)
+class QuickActionContext:
+    """How a rule set's quick-action strip is built: its wording, whether the game has
+    unarmed attacks, whether leveled spells must be prepared, and the icons item kinds show."""
+
+    rules: QuickActionRules = field(default_factory=QuickActionRules)
+    unarmed: bool = False
+    prepared_magic: bool = False
+    item_kind_icons: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CharacterSheetView:
     """A character sheet the player can read: their own, or a hireling they play for."""
 
@@ -259,6 +286,9 @@ class CharacterSheetView:
     tools: tuple[str, ...] = ()
     conditions: str = ""
     notes: tuple[str, ...] = ()
+    # The buttons above the message box: this character's weapons, unarmed attack, spells,
+    # usable abilities, consumables, and Say.
+    quick_actions: tuple[QuickAction, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -289,6 +319,10 @@ class SceneView:
     # The controlled hireling whose encounter turn is running, if any. The Character and
     # Inventory panels open on that hireling's tab instead of the player character's.
     acting_hireling: str = ""
+    # Whether an encounter is running and who is acting in it, so the quick-action strip
+    # follows the turn and stays away when an NPC or another player acts.
+    in_encounter: bool = False
+    encounter_acting: str = ""
     # Campaign progress clocks, vehicles, and shelter improvements, when the rule set or the
     # campaign has them. Hidden entries stay out of the player's view.
     clocks: tuple[CampaignClock, ...] = ()
@@ -307,6 +341,26 @@ class SceneView:
     def currency(self) -> tuple[CurrencyView, ...]:
         """The coins the player character carries."""
         return self.inventory.currency if self.inventory is not None else ()
+
+    @property
+    def action_sheet(self) -> CharacterSheetView | None:
+        """The sheet whose turn it is, or the player character's in normal play. Between
+        turns, or while someone this player does not control acts, there is no sheet."""
+        if self.acting_hireling:
+            acting = name_key(self.acting_hireling)
+            for sheet in self.hireling_sheets:
+                if name_key(sheet.name) == acting:
+                    return sheet
+        if self.in_encounter:
+            pc = self.pc_sheet
+            if (
+                pc is not None
+                and self.encounter_acting
+                and name_key(self.encounter_acting) == name_key(pc.name)
+            ):
+                return pc
+            return None
+        return self.pc_sheet
 
 
 @dataclass(frozen=True)
@@ -1173,6 +1227,7 @@ def scene_view(
     hp_stat: str | None = None,
     hooks: Hooks | None = None,
     level_up: LevelUpRules | None = None,
+    quick_actions: QuickActionContext | None = None,
 ) -> SceneView:
     """The player's view. It shows only what is at the player character's location, including any
     hirelings there, and everyone the player has met. The pack shows the player character's items
@@ -1223,6 +1278,9 @@ def scene_view(
             location=pc.location or "",
             employer=pc.employer,
             sheet_links=sheet_entries,
+            quick_actions=(
+                _quick_actions(spec, pc, quick_actions) if quick_actions is not None else ()
+            ),
             **sections,
         )
     item_icons = _item_icons(spec)
@@ -1248,6 +1306,7 @@ def scene_view(
         hp_stat=hp_stat,
         level_up=level_up,
         options=state.options,
+        quick_actions=quick_actions,
     )
     # A hireling taking its encounter turn opens the Character and Inventory panels on its own
     # tab. Only a hireling this viewer plays for is eligible; an NPC turn leaves the PC's tab up.
@@ -1290,6 +1349,8 @@ def scene_view(
         pc_sheet=pc_sheet,
         hireling_sheets=hireling_sheets,
         acting_hireling=acting_hireling,
+        in_encounter=state.encounter is not None,
+        encounter_acting=(state.encounter.acting or "") if state.encounter is not None else "",
         clocks=tuple(clock for clock in state.campaign_clocks.values() if clock.visible),
         threats_here=tuple(
             sorted(
@@ -2427,6 +2488,7 @@ def _hireling_sheets(
     hp_stat: str | None = None,
     level_up: LevelUpRules | None = None,
     options: Mapping[str, Any] | None = None,
+    quick_actions: QuickActionContext | None = None,
 ) -> tuple[CharacterSheetView, ...]:
     """Every hireling's sheet, with the same detail as the player's own sheet."""
     sheets = []
@@ -2467,6 +2529,11 @@ def _hireling_sheets(
                     else f"{character.wage} a day"
                 ),
                 sheet_links=sheet_entries,
+                quick_actions=(
+                    _quick_actions(spec, character, quick_actions)
+                    if quick_actions is not None
+                    else ()
+                ),
                 **sections,
             )
         )
@@ -2476,6 +2543,126 @@ def _hireling_sheets(
 def _item_icons(spec: CharacterSpec) -> dict[str, str]:
     """The icon each item names, by that item's name key."""
     return {name_key(item.name): item.icon for item in spec.items.values() if item.icon}
+
+
+def _quick_actions(
+    spec: CharacterSpec,
+    character: Character,
+    context: QuickActionContext,
+) -> tuple[QuickAction, ...]:
+    """The buttons above the message box for one character: each carried weapon, an unarmed
+    attack when the rule set has one, the spells they can cast, the abilities they can use,
+    their consumables, and Say. The same data that fills the sheet decides what is offered, so
+    every rule set gets the strip; a rule set only changes the wording or names passive
+    features that still count as abilities."""
+    rules = context.rules
+    item_icons = _item_icons(spec)
+    templates = {name_key(entry.name): entry for entry in spec.items.values()}
+    actions: list[QuickAction] = []
+    seen: set[str] = set()
+
+    def add(action: QuickAction) -> None:
+        if action.id in seen:
+            return
+        seen.add(action.id)
+        actions.append(action)
+
+    def template(item: Item) -> ItemTemplate | None:
+        return templates.get(name_key(item.name))
+
+    def is_weapon(item: Item) -> bool:
+        """A carried weapon. A rule set that deals fixed harm, such as Hordes, keeps that
+        harm on its catalogue entry rather than on the carried item."""
+        entry = template(item)
+        return bool(item.damage or (entry is not None and (entry.damage or entry.harm)))
+
+    def item_icon(item: Item) -> str:
+        return (
+            item_icons.get(name_key(item.name))
+            or item_icon_id(item.kind, item.damage, context.item_kind_icons)
+            or "generic-item"
+        )
+
+    for item in character.items:
+        if item.condition == "broken":
+            continue
+        if is_weapon(item):
+            add(
+                QuickAction(
+                    id=f"weapon:{name_key(item.name)}",
+                    label=item.name,
+                    text=rules.attack.format(name=item.name),
+                    icon=item_icon(item),
+                )
+            )
+    if context.unarmed:
+        add(
+            QuickAction(
+                id="unarmed",
+                label="Fists",
+                text=rules.unarmed.format(name="fists"),
+                icon="fist",
+            )
+        )
+    prepared = character.marks.get("prepared")
+    prepared_ids = {str(entry) for entry in prepared} if isinstance(prepared, list) else None
+    always = character.marks.get("always_prepared")
+    always_ids = {str(entry) for entry in always} if isinstance(always, list) else set()
+    seen_names: set[str] = set()
+    for feature_id, feature in custom_features.merged_features(spec, character).items():
+        if feature_id not in character.features:
+            continue
+        if feature.feature_type == "spell":
+            if context.prepared_magic and feature.rank > 0:
+                is_always = feature.always_prepared or feature_id in always_ids
+                if prepared_ids is not None and feature_id not in prepared_ids and not is_always:
+                    continue
+            add(
+                QuickAction(
+                    id=f"spell:{feature_id}",
+                    label=feature.name,
+                    text=rules.spell.format(name=feature.name),
+                    icon=feature.icon or "rune-circle",
+                )
+            )
+            continue
+        if feature.name.endswith(": Ability Scores"):
+            continue
+        key = feature.name.casefold()
+        if key in seen_names:
+            continue
+        usable = bool(
+            feature.turn_resource
+            or _feature_counter_id(spec, feature)
+            or feature.reactions
+            or feature.feature_type in rules.ability_types
+            or feature.tag in rules.ability_tags
+        )
+        if not usable:
+            continue
+        seen_names.add(key)
+        add(
+            QuickAction(
+                id=f"ability:{feature_id}",
+                label=feature.name,
+                text=rules.ability.format(name=feature.name),
+                icon=feature.icon or "skill",
+            )
+        )
+    for item in character.items:
+        if item.condition == "broken" or item.max_uses < 1 or is_weapon(item):
+            continue
+        add(
+            QuickAction(
+                id=f"item:{name_key(item.name)}",
+                label=item.name,
+                text=rules.item.format(name=item.name),
+                icon=item_icon(item),
+            )
+        )
+    # The one always-offered action: quotes with the caret between them, ready for a line.
+    add(QuickAction(id="say", label="Say", text='""', icon="speech", caret=-1))
+    return tuple(actions)
 
 
 def _currency_views(spec: CharacterSpec, character: Character) -> tuple[CurrencyView, ...]:

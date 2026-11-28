@@ -2568,6 +2568,27 @@ class Capabilities:
 
 
 @dataclass(frozen=True)
+class QuickActionRules:
+    """How a rule set words the quick-action strip above the message box, and which
+    otherwise-passive features still count as usable abilities. Every phrase takes the
+    name it inserts through `{name}`; the strip is built from the character's sheet, so a
+    rule set needs no config to get one."""
+
+    attack: str = "I attack with my {name} "
+    # A fixed phrase, since fists are the same in every rule set that has an unarmed attack.
+    unarmed: str = "I attack with my fists "
+    spell: str = "I cast {name} "
+    ability: str = "I use {name} "
+    item: str = "I use {name} "
+    # Feature types offered as abilities even when the sheet marks them passive, such as
+    # Hordes' knowledge traits.
+    ability_types: tuple[str, ...] = ()
+    # Feature tags offered as abilities even when the sheet marks them passive, such as
+    # Worlds Without Number arts.
+    ability_tags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class DefaultCampaign:
     """The rule set and world the New Campaign form starts on, from core's head."""
 
@@ -2665,6 +2686,9 @@ class RuleSet:
     species: tuple[Species, ...] = ()
     # The looks this rule set gives the campaign's maps until the GM changes them.
     map_style: MapStyle = field(default_factory=MapStyle)
+    # How the quick-action strip above the message box is worded, and which passive
+    # features still count as usable abilities.
+    quick_actions: QuickActionRules = field(default_factory=QuickActionRules)
 
     @property
     def rules(self) -> Mapping[str, str]:
@@ -5016,6 +5040,43 @@ def _load_default_campaign(data: Mapping[str, Any], label: str) -> DefaultCampai
     )
 
 
+def _load_quick_actions(data: Mapping[str, Any], label: str) -> QuickActionRules:
+    """The optional `quick_actions` block on a rule set's head: the phrasing of the strip
+    above the message box, and the feature types and tags that count as usable abilities
+    even when their features are passive. Left out, the shared wording is used."""
+    if "quick_actions" not in data:
+        return QuickActionRules()
+    block_label = f"{label}: quick_actions"
+    block = check_object_keys(
+        data["quick_actions"],
+        {"attack", "unarmed", "spell", "ability", "item", "ability_types", "ability_tags"},
+        block_label,
+    )
+    defaults = QuickActionRules()
+
+    def phrase(key: str) -> str:
+        text = getattr(defaults, key)
+        if key in block:
+            text = required_text(block, key, block_label)
+        try:
+            text.format(name="a name")
+        except (IndexError, KeyError, ValueError):
+            raise ContentError(
+                f"{block_label}: '{key}' may only use the {{name}} placeholder"
+            ) from None
+        return text
+
+    return QuickActionRules(
+        attack=phrase("attack"),
+        unarmed=phrase("unarmed"),
+        spell=phrase("spell"),
+        ability=phrase("ability"),
+        item=phrase("item"),
+        ability_types=_optional_text_list(block, "ability_types", block_label),
+        ability_tags=_optional_text_list(block, "ability_tags", block_label),
+    )
+
+
 def _load_map_style(data: Mapping[str, Any], label: str) -> MapStyle:
     """The optional `map_style` block on a rule set's head: the world chart and the local map
     style the campaign's maps start in. Left out, the campaign keeps the core look."""
@@ -5144,6 +5205,7 @@ def _build_rule_set(
             "default_campaign",
             "recommended_worlds",
             "map_style",
+            "quick_actions",
             "icon",
         },
         label,
@@ -5315,6 +5377,16 @@ def _build_rule_set(
     world_terrain = _load_world_terrain(definitions, template)
     npc_hp = _npc_hp(head.data, label)
     npc_hp_stat = _optional_text(head.data, "npc_hp_stat", label)
+    quick_actions = _load_quick_actions(head.data, label)
+    unknown_types = sorted(set(quick_actions.ability_types) - set(character.feature_types))
+    if unknown_types:
+        raise ContentError(
+            f"{label}: quick_actions names unknown feature types {unknown_types}"
+        )
+    known_tags = {feature.tag for feature in character.features.values() if feature.tag}
+    unknown_tags = sorted(set(quick_actions.ability_tags) - known_tags)
+    if unknown_tags:
+        raise ContentError(f"{label}: quick_actions names unknown feature tags {unknown_tags}")
     if npc_hp and npc_hp_stat is None:
         raise ContentError(f"{label}: 'npc_hp' needs 'npc_hp_stat', the stat its tiers set")
     if npc_hp_stat is not None and npc_hp_stat not in character.stats:
@@ -5425,6 +5497,7 @@ def _build_rule_set(
         default_campaign=_load_default_campaign(head.data, label),
         recommended_worlds=_optional_text_list(head.data, "recommended_worlds", label),
         map_style=_load_map_style(head.data, label),
+        quick_actions=quick_actions,
         grid=grid,
         combat=combat,
         conditions=conditions,

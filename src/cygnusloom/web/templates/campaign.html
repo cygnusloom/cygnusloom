@@ -43,6 +43,22 @@
     </div>
   </form>
 </dialog>
+<dialog id="dialog-quick-actions" class="app-dialog quick-actions-dialog" aria-labelledby="dialog-quick-actions-title">
+  <div class="quick-actions-dialog-head">
+    <h2 id="dialog-quick-actions-title">Actions</h2>
+    <label class="quick-actions-sort">Sort
+      <select data-quick-sort>
+        <option value="recent">Recently used</option>
+        <option value="default">Default order</option>
+        <option value="name">Name</option>
+      </select>
+    </label>
+  </div>
+  <div class="quick-actions-list" data-quick-action-list></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" data-dialog-close>Close</button>
+  </div>
+</dialog>
 <dialog id="dialog-statblock" class="app-dialog statblock-dialog" aria-labelledby="dialog-statblock-title" data-statblock-url="/campaigns/{{ campaign.id }}/statblock">
   <form method="dialog">
     <h2 id="dialog-statblock-title">Statblock</h2>
