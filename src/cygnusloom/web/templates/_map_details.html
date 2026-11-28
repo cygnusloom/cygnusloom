@@ -29,18 +29,72 @@
   {% if local_map.description %}<p class="muted">{{ local_map.description }}</p>{% endif %}
 </div>
 {% if local_map.participants %}
-<p><strong>People and props here</strong></p>
-<ul class="encounter-roster" aria-label="People and props here">
-  {% for participant in local_map.participants %}
+{% set party = local_map.participants | selectattr("is_pc") | list %}
+{% set props = local_map.participants | selectattr("kind", "equalto", "prop") | list %}
+{% set foes = local_map.participants | selectattr("kind", "equalto", "npc") | list %}
+{% set living_foes = foes | rejectattr("defeated") | rejectattr("dead") | list %}
+{% set fallen_foes = (foes | rejectattr("dead") | selectattr("defeated") | list) + (foes | selectattr("dead") | list) %}
+{% if party %}
+<p><strong>Party</strong></p>
+<ul class="encounter-roster" aria-label="Party on the map">
+  {% for participant in party if not participant.is_hireling %}
   <li>
     <span class="muted">{{ participant.number }}.</span>
-    {% if participant.kind == "prop" %}<strong>{{ participant.name }}</strong>{% else %}<strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>{% endif %}
-    {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
-    {% if participant.is_hireling %}<span class="muted">(hireling)</span>{% elif participant.is_pc %}<span class="muted">(you)</span>{% endif %}
+    <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
+    <span class="muted">(you)</span>
+    {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}
+    {% if participant.status %}<span class="roster-status">{{ participant.status }}</span>{% endif %}
+  </li>
+  {% endfor %}
+  {% for participant in party if participant.is_hireling %}
+  <li>
+    <span class="muted">{{ participant.number }}.</span>
+    <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
+    <span class="muted">(hireling)</span>
     {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}
     {% if participant.status %}<span class="roster-status">{{ participant.status }}</span>{% endif %}
   </li>
   {% endfor %}
 </ul>
+{% endif %}
+{% if living_foes %}
+<p><strong>Alive</strong></p>
+<ul class="encounter-roster" aria-label="Living characters on the map">
+  {% for participant in living_foes %}
+  <li>
+    <span class="muted">{{ participant.number }}.</span>
+    <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
+    {% if participant.creature %}<span class="muted">{{ participant.creature }}</span>{% endif %}
+    {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}
+    {% if participant.status %}<span class="roster-status">{{ participant.status }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if fallen_foes %}
+<p><strong>Dead</strong></p>
+<ul class="encounter-roster" aria-label="Fallen characters on the map">
+  {% for participant in fallen_foes %}
+  <li>
+    <span class="muted">{{ participant.number }}.</span>
+    <strong><a href="#" class="statblock-name" data-statblock-name="{{ participant.name }}">{{ participant.name }}</a></strong>
+    <span class="tag tag-dead">{{ "Dead" if participant.dead else "Fallen" }}</span>
+    {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if props %}
+<p><strong>Props</strong></p>
+<ul class="encounter-roster" aria-label="Props on the map">
+  {% for participant in props %}
+  <li>
+    <span class="muted">{{ participant.number }}.</span>
+    <strong>{{ participant.name }}</strong>
+    {% if participant.cell %}<span class="muted">column {{ participant.cell[0] + 1 }}, row {{ participant.cell[1] + 1 }}</span>{% else %}<span class="muted">not yet placed</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
 {% endif %}
 {% endif %}

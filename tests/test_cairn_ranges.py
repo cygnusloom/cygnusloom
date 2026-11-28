@@ -40,7 +40,7 @@ def test_melee_needs_the_next_cell(client_factory):
     with pytest.raises(InvalidInput, match=f"10 feet away, beyond {PC}'s melee reach of one cell"):
         tools.player_attack(FOE, "Sword", attack_roll=20, damage_roll=2)
 
-    tools.place_participant(FOE, 0, 1)
+    tools.place_participant(FOE, 0, 1, force=True)
     result = tools.player_attack(FOE, "Sword", attack_roll=20, damage_roll=2)
     assert result["range"] == {
         "melee": True,

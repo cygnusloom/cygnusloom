@@ -41,6 +41,8 @@
     <h2 id="summary-title">Level {{ view.summary.new_level }}</h2>
     {% if view.summary.milestone %}
     <p>The GM has called a milestone: {{ view.character }} advances to level {{ view.summary.new_level }}.</p>
+    {% elif view.hireling %}
+    <p>{{ view.character }} is a hireling and levels with {% if view.employer %}{{ view.employer }}{% else %}their employer{% endif %}; they do not earn experience of their own.</p>
     {% else %}
     <p>{{ view.character }} has {{ view.summary.xp }} experience; level {{ view.summary.new_level }} needs {{ view.summary.threshold }} on the {{ view.summary.rate }} track.</p>
     {% endif %}

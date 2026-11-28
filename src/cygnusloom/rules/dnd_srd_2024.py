@@ -2167,6 +2167,12 @@ def award_xp(character: str, amount: int, ctx: ToolContext, cause: str = "") -> 
     is used instead."""
     found = _read_character(character, ctx)
     gained = whole_number(amount, "amount", 1, 1_000_000)
+    if found.hireling:
+        employer = found.employer or "their employer"
+        raise InvalidInput(
+            f"{found.name} is a hireling and levels with {employer}; "
+            f"award experience to {employer} instead"
+        )
     rules = next(iter(ctx.world.level_ups.values()), None)
     if rules is not None and rules.leveling_option:
         progress = rules.progress(ctx.world.campaign_options(), found.counters, ctx.world.counters)

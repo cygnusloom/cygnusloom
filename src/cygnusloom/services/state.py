@@ -23,6 +23,9 @@ PC_KIND = "pc"
 NPC_KIND = "npc"
 CAMPAIGN_WIDE = "campaign-wide"
 DEFAULT_DIMENSION = "default"
+# The longest label a map token carries before a clash takes a number instead, so a label stays
+# inside the round token base on a small map.
+MAX_TOKEN_LABEL = 4
 # Token counts are estimates: about four characters per token.
 CHARS_PER_TOKEN = 4
 
@@ -1278,8 +1281,11 @@ def _skip_defeated(encounter: Encounter, state: CampaignState) -> None:
 
 def token_label(name: str) -> str:
     """A short label for a map token: the initials of a multi-word name, or the first three letters
-    of a single word. The full name is the token's tooltip."""
-    words = name.split()
+    of a single word. A qualifier in brackets or parentheses counts as its own word, so "Kennel
+    wolf (east)" reads "KWE" rather than picking up the bracket. The full name is the token's
+    tooltip."""
+    words = [word.strip("()[]{}.,;:!?\"'") for word in name.split()]
+    words = [word for word in words if word]
     if len(words) > 1:
         return "".join(word[0] for word in words[:3]).upper()
     return name.strip()[:3]
@@ -1287,7 +1293,9 @@ def token_label(name: str) -> str:
 
 def token_labels(names: Iterable[str]) -> dict[str, str]:
     """Map each name to a token label that no other name in the set shares. A label that clashes is
-    lengthened, one letter at a time, until it is unique or the name has no letters left to add."""
+    lengthened, one letter at a time, until it is unique or the name has no letters left to add.
+    Labels stay short enough to read on a small map: a clash that cannot be settled within
+    `MAX_TOKEN_LABEL` letters takes a number instead."""
     names = list(names)
     compact = {name: "".join(ch for ch in name if ch.isalnum()) for name in names}
     labels = {name: token_label(name) for name in names}
@@ -1297,9 +1305,25 @@ def token_labels(names: Iterable[str]) -> dict[str, str]:
         for name, label in labels.items():
             owners.setdefault(label, []).append(name)
         clashing = [name for group in owners.values() if len(group) > 1 for name in group]
-        grown = [name for name in clashing if widths[name] < len(compact[name])]
+        grown = [
+            name for name in clashing if widths[name] < min(len(compact[name]), MAX_TOKEN_LABEL)
+        ]
         if not grown:
-            return labels
+            break
         for name in grown:
             widths[name] += 1
             labels[name] = compact[name][: widths[name]]
+    # A label that still clashes takes a number, so no two tokens share a label and none
+    # grows into a long word that spills off the token base.
+    used: set[str] = set()
+    for name in names:
+        label = labels[name]
+        if label in used:
+            base = label[:3]
+            number = 2
+            while f"{base}{number}" in used:
+                number += 1
+            label = f"{base}{number}"
+        used.add(label)
+        labels[name] = label
+    return labels

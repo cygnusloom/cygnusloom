@@ -152,7 +152,7 @@ def test_a_target_beyond_the_spells_range_is_refused_before_anything_is_spent(
     client, campaign_id, _ = _wizard_with_sleep(app, client_factory)
     _names, ctx = _sleep_fight(client, campaign_id, columns=30)
     tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
-    tools.place_participant("Grub", 27, 1)
+    tools.place_participant("Grub", 27, 1, force=True)
     before = _counts(app, campaign_id)
 
     with pytest.raises(InvalidInput, match="beyond the 60-foot range of Sleep"):
@@ -168,7 +168,7 @@ def test_a_spell_attack_beyond_range_is_refused_before_the_player_rolls(
     client, campaign_id, _ = _wizard_with_sleep(app, client_factory)
     _names, ctx = _sleep_fight(client, campaign_id, columns=30)
     tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
-    tools.place_participant("Grub", 27, 1)
+    tools.place_participant("Grub", 27, 1, force=True)
     before = _counts(app, campaign_id)
 
     with pytest.raises(InvalidInput, match="beyond the 120-foot range of Fire Bolt"):

@@ -678,7 +678,8 @@ def _status_lines(
             f"{rules.label} {character.counters.get(rules.id, rules.initial)}"
             + (f" of {rules.maximum}" if rules.maximum is not None else "")
             for rules in counters.values()
-            if show_all_counters or rules.id in character.counters
+            if (show_all_counters or rules.id in character.counters)
+            and not _own_sheet_counter_hidden(character, rules)
         ]
         if shown:
             lines.append(f"Counters: {', '.join(shown)}")
@@ -1504,6 +1505,10 @@ def world_state_text(
             + "."
             + note
         )
+        lines.append(
+            "Hirelings level with their employer and earn no experience of their own; award "
+            "experience to the employer, never to the hireling."
+        )
         for h in hirelings:
             if h.pronouns:
                 lines.append(f"Pronouns: {h.name}, {h.pronouns}.")
@@ -1953,6 +1958,14 @@ def _encounter_lines(
             line += (
                 " You play this hireling's turn; their attack happens only with hireling_attack, "
                 "and the engine rolls their other dice."
+            )
+        elif not view.get("gm_played"):
+            # The player controls this character. An action that does not name another
+            # character belongs to the one whose turn is running, not to whoever might be
+            # able to do it.
+            line += (
+                " The player controls this character: an action in the player's message that "
+                "names no other character is theirs."
             )
         if not view["has_acted"]:
             line += " No attack or movement has been recorded for them yet this turn."
@@ -2428,6 +2441,7 @@ def _hireling_sheets(
                 lines,
                 sheet_entries,
                 _level_progress(level_up, options or {}, character, counters),
+                hireling_employer=character.employer,
             ),
             **_sheet_ability_sections(spec, character, ability_entries),
         }
@@ -2535,13 +2549,31 @@ def _inventory_view(
     )
 
 
+def _own_sheet_counter_hidden(character: Character, rules: CounterRules) -> bool:
+    """Whether a counter is tracked for the character but kept off their own sheet. A hireling
+    has no experience of their own: the hireling follows the employer's level."""
+    if not character.hireling:
+        return False
+    return rules.id == "xp" or rules.label.casefold() == "experience"
+
+
+def _own_sheet_hidden_counters(spec: CharacterSpec, character: Character) -> tuple[str, ...]:
+    """The counter ids left off this character's own sheet."""
+    return tuple(
+        counter_id
+        for counter_id, rules in spec.counters.items()
+        if _own_sheet_counter_hidden(character, rules)
+    )
+
+
 def _sheet_text(spec: CharacterSpec, character: Character, *, include_fields: bool = True) -> str:
     """A character's sheet as text. A player character's sheet leaves out the rule set's
     statblock defaults: stats it derives with no inputs, such as a monster's Morale, which a
     statblock supplies to an NPC and a player character never uses. A stat the character has
     taken harm to shows its remaining value beside its score, so a wounded character reads as
     wounded. `include_fields=False` leaves out the character options, such as an NPC's goal,
-    which are GM records."""
+    which are GM records. A hireling has no experience of its own, so that counter is left out;
+    the hireling levels with their employer."""
     sheet = _sheet_of(character)
     if not include_fields:
         sheet = replace(sheet, fields={})
@@ -2557,6 +2589,7 @@ def _sheet_text(spec: CharacterSpec, character: Character, *, include_fields: bo
         effective,
         replace(sheet, stats=own),
         show_all_counters=character.kind == PC_KIND or character.hireling,
+        skip_counters=_own_sheet_hidden_counters(spec, character),
     )
     harmed = []
     for stat, taken in character.harm.items():
@@ -2586,6 +2619,7 @@ def _sheet_sections(
     lines: Sequence[str],
     sheet_entries: Mapping[str, str],
     level_progress: LevelProgress | None = None,
+    hireling_employer: str = "",
 ) -> dict[str, Any]:
     """Split the sheet text into the compact sections the play view renders. The text lines
     stay the complete record used by statblocks; this only decides what a player sees first."""
@@ -2684,6 +2718,8 @@ def _sheet_sections(
             continue
         if separator and len(value) <= 120:
             identity.append((label, value))
+    if hireling_employer and level_progress is not None:
+        identity.append(("Levels with", hireling_employer))
     return {
         "identity": tuple(identity),
         "stats": tuple(stats),

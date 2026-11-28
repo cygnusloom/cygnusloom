@@ -753,7 +753,7 @@ def test_roll_vs_defense_misses_a_blow_that_does_not_reach_the_armor(client_fact
     strike = _struck_events(app, campaign_id)[-1]
     assert strike.hit is False and strike.to_hit == 2
     text = strike.render()
-    assert text.endswith("swings the Claw at Mara and misses (1d20 2 = 2 vs AC 3).")
+    assert text.endswith("Bo's Claw misses Mara (1d20 2 = 2 vs AC 3).")
 
 
 def test_roll_vs_defense_lands_a_blow_that_reaches_the_armor(client_factory):

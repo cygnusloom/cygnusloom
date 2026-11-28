@@ -1713,6 +1713,12 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
         if who:
             message = f"{who}: {message}"
             label = f"This message (player {who})"
+    elif not turn.opening and state.encounter is not None:
+        acting = state.encounter.acting
+        actor = state.characters.get(name_key(acting or ""))
+        if actor is not None and actor.kind == PC_KIND and not state.encounter.gm_played:
+            # The player's unnamed action belongs to the character whose turn is running.
+            label = f"This message (player, {actor.name}'s turn)"
     player = ContextPart("user", label, message)
     system = system_parts(
         rule_set.id,

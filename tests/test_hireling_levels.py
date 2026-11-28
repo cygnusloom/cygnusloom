@@ -131,6 +131,27 @@ def test_a_hireling_without_a_class_is_refused(client_factory):
         tools.hire_existing_npc(HIRELING, NAME, WAGE, character={})
 
 
+def test_a_hireling_earns_no_experience_of_its_own(client_factory):
+    """A hireling levels with the employer, so experience awarded to the hireling is refused and
+    the experience counter stays off its sheet."""
+    from cygnusloom.services import views
+
+    app, campaign_id, tools = _hireling_campaign(client_factory)
+    tools.hire_hireling(HIRELING, NAME, WAGE, "A steady hand.", character=CHOICES)
+
+    with pytest.raises(InvalidInput, match=f"levels with {NAME}"):
+        wwn.gain_xp(HIRELING, 3, "a session", _ctx(tools))
+
+    hireling_lines = tools.get_statblock(HIRELING)["statblock"]
+    assert not any(line.startswith("Experience:") for line in hireling_lines)
+    employer_lines = tools.get_statblock(NAME)["statblock"]
+    assert any(line.startswith("Experience:") for line in employer_lines)
+    with Session(app.state.engine) as db:
+        state = load_state(db, campaign_id)
+    orientation = views.world_state_text(state, WWN.campaign)
+    assert "level with their employer and earn no experience of their own" in orientation
+
+
 def test_the_player_character_level_queues_the_hirelings_next_level(client_factory):
     app, campaign_id, tools = _hireling_campaign(client_factory)
     tools.hire_hireling(HIRELING, NAME, WAGE, "A steady hand.", character=CHOICES)
@@ -197,6 +218,8 @@ def test_the_advancement_page_can_submit_for_a_hireling(client_factory):
 
     page = client.get(url)
     assert page.status_code == 200
+    assert f"{HIRELING} is a hireling and levels with {NAME}" in page.text
+    assert "experience; level" not in page.text
     token = csrf_token(client, url)
     response = client.post(
         f"/campaigns/{campaign_id}/advancement",

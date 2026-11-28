@@ -231,21 +231,52 @@
                 <p><strong>{% if scene.location_entry %}<a href="#{{ scene.location_entry }}" data-view-link="compendium">{{ scene.location.name }}</a>{% else %}{{ scene.location.name }}{% endif %}</strong></p>
                 {% if scene.location.summary %}<p>{{ scene.location.summary }}</p>{% endif %}
                 {% endif %}
+                {% set party_hirelings = scene.hirelings | rejectattr("dead") | rejectattr("defeated") | sort(attribute="name") %}
+                {% set fallen_hirelings = (scene.hirelings | rejectattr("dead") | selectattr("defeated") | list) + (scene.hirelings | selectattr("dead") | list) %}
+                {% set living_npcs = scene.npcs | rejectattr("dead") | rejectattr("defeated") | sort(attribute="name") %}
+                {% set fallen_npcs = (scene.npcs | rejectattr("dead") | selectattr("defeated") | list) + (scene.npcs | selectattr("dead") | list) %}
+                {% set living_threats = scene.threats_here | rejectattr("broken") | sort(attribute="name") %}
+                {% set broken_threats = scene.threats_here | selectattr("broken") | sort(attribute="name") %}
+                <p><strong>Party</strong></p>
                 <ul>
                   {% if scene.pc %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ scene.pc.name }}">{{ scene.pc.name }}</a></strong> <span class="muted">(you)</span></li>
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ scene.pc.name }}">{{ scene.pc.name }}</a></strong> <span class="muted">(you)</span>{% if scene.pc.dead %} <span class="tag tag-dead">Dead</span>{% elif scene.pc.retired %} <span class="muted">(left the story)</span>{% endif %}</li>
                   {% endif %}
-                  {% for npc in scene.npcs %}
-                  {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}{% if npc.defeated %} <span class="muted">(body)</span>{% endif %}</li>
-                  {% endfor %}
-                  {% for threat in scene.threats_here %}
-                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %}{% if threat.broken %} <span class="muted">(broken)</span>{% endif %}</li>
-                  {% endfor %}
-                  {% for hireling in scene.hirelings %}
+                  {% for hireling in party_hirelings %}
                   <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span></li>
                   {% endfor %}
+                  {% for hireling in fallen_hirelings %}
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span> <span class="tag tag-dead">{{ "Dead" if hireling.dead else "Fallen" }}</span></li>
+                  {% endfor %}
+                  {% if not scene.pc and not scene.hirelings %}<li class="muted">No one in the party is here.</li>{% endif %}
                 </ul>
+                {% if living_npcs or living_threats %}
+                <p><strong>Alive</strong></p>
+                <ul>
+                  {% for npc in living_npcs %}
+                  {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}</li>
+                  {% endfor %}
+                  {% for threat in living_threats %}
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %}</li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+                {% if fallen_npcs or broken_threats %}
+                <p><strong>Dead</strong></p>
+                <ul>
+                  {% for npc in fallen_npcs %}
+                  {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}{% if npc.defeated %} <span class="muted">(body)</span>{% endif %} <span class="tag tag-dead">{{ "Dead" if npc.dead else "Fallen" }}</span></li>
+                  {% endfor %}
+                  {% for threat in broken_threats %}
+                  <li><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %} <span class="muted">(broken)</span></li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+                {% if not scene.location %}
+                <p class="muted">Not yet at a location.</p>
+                {% endif %}
                 {% if scene.objects %}
                 <p><strong>Objects here</strong></p>
                 <ul>
@@ -253,9 +284,6 @@
                   <li>{{ object.contents }}</li>
                   {% endfor %}
                 </ul>
-                {% endif %}
-                {% if not scene.location %}
-                <p class="muted">Not yet at a location.</p>
                 {% endif %}
               </div>
               {% if map_details %}

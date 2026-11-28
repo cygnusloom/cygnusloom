@@ -591,7 +591,7 @@
     "id": "award_xp",
     "python_module": "dnd_srd_2024",
     "function": "award_xp",
-    "description": "Award experience points in an Experience-leveling campaign for any challenge overcome, not only combat: a defeated encounter, a completed quest, a social victory, exploration, or a milestone. The player takes the level on the advancement page when the total reaches the next threshold.",
+    "description": "Award experience points in an Experience-leveling campaign for any challenge overcome, not only combat: a defeated encounter, a completed quest, a social victory, exploration, or a milestone. The player takes the level on the advancement page when the total reaches the next threshold. Hirelings do not earn experience of their own; they level with their employer, so award it to the employer.",
     "parameters": {
       "properties": {
         "character": {
