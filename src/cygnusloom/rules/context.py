@@ -385,6 +385,15 @@ class CoreWorld(Protocol):
         """Pay the newest unpaid encounter: the adventure's stated `amount`, or the fallen foes'
         bestiary experience, divided evenly among the party characters still unpaid."""
 
+    def experience_history(
+        self,
+        query: str = "",
+        character: str = "",
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """The experience awards already recorded, newest first, filtered by `query` words and
+        by `character` when either is given."""
+
     def add_condition(
         self,
         name: str,

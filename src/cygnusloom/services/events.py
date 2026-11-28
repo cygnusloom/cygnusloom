@@ -4472,6 +4472,9 @@ class ExperienceAwarded(GameEvent):
     cause: str = ""
     award: str = ""
     encounter: str = ""
+    # The campaign day the award was paid, or 0 on a log recorded before the event kept it
+    # (BACKWARDS-COMPATIBILITY: 5).
+    day: int = 0
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         key = name_key(self.name)
@@ -4479,7 +4482,7 @@ class ExperienceAwarded(GameEvent):
         character.counters[self.counter] = self.after
         if self.award:
             state.experience_award_keys.setdefault(key, set()).add(self.award)
-        day = state.clock.day
+        day = self.day or state.clock.day
         state.experience_amounts.setdefault(key, {}).setdefault(day, set()).add(self.amount)
         state.experience_awards.append(
             ExperienceAward(
