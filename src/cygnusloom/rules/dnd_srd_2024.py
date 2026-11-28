@@ -2654,7 +2654,7 @@ def use_feature(
             )
 
         ctx.world.with_hook_context(mark)
-    return {
+    result: dict[str, Any] = {
         "character": found.name,
         "feature": source.id,
         "feature_name": source.name,
@@ -2663,6 +2663,13 @@ def use_feature(
         "turn_resource": source.turn_resource,
         "active_mark": source.active_mark,
     }
+    if source.temporary_defense_bonus:
+        applied = ctx.world.apply_temporary_defense(
+            found.name, source.temporary_defense_bonus, source=source.name
+        )
+        result["armor_bonus"] = applied["bonus"]
+        result["armor"] = applied["armor"]
+    return result
 
 
 def cast_spell(
@@ -2990,8 +2997,14 @@ def _spend_turn_resource(
     in_encounter, participant = ctx.world.with_hook_context(read)
     if feature.turn_resource == "reaction":
         if participant:
-            ctx.world.use_turn_resource(  # type: ignore[attr-defined]
-                found.name, "reaction", cause=cause or f"using {feature.name}"
+            # A player character's reaction is the player's choice: the tool layer asks before
+            # anything is spent, and the confirmed offer runs this call again.
+            ctx.world.use_turn_resource(
+                found.name,
+                "reaction",
+                cause=cause or f"using {feature.name}",
+                ask_reaction=ctx.ask_players,
+                reaction_confirmed=ctx.reaction_confirmed,
             )
         return
     if force or not in_encounter:
@@ -3001,7 +3014,7 @@ def _spend_turn_resource(
     ctx.world.require_turn(  # type: ignore[attr-defined]
         found.name, f"use {feature.name}"
     )
-    ctx.world.use_turn_resource(  # type: ignore[attr-defined]
+    ctx.world.use_turn_resource(
         found.name, feature.turn_resource, cause=cause or f"using {feature.name}"
     )
 
@@ -3071,7 +3084,7 @@ def _cast_result(
     modifier = _modifier(found, spec, ability)
     bonus = proficiency_bonus(_stored_level(found))
     remaining = found.counters.get(f"slot_{slot_level}", 0) - 1 if slot_level else None
-    return {
+    result: dict[str, Any] = {
         "character": found.name,
         "spell": feature.name,
         "id": feature.id,
@@ -3084,6 +3097,15 @@ def _cast_result(
         "description": feature.description,
         "concentration": "duration: concentration" in (feature.description or "").casefold(),
     }
+    if feature.temporary_defense_bonus:
+        # Shield and the like protect the caster now; the engine drops the bonus at the start
+        # of their next turn, so the triggering attack can use the raised armor.
+        applied = ctx.world.apply_temporary_defense(
+            found.name, feature.temporary_defense_bonus, source=feature.name
+        )
+        result["armor_bonus"] = applied["bonus"]
+        result["armor"] = applied["armor"]
+    return result
 
 
 def _remember_prepared(ctx: ToolContext, character: str, spell_id: str) -> None:

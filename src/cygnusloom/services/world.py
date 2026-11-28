@@ -103,6 +103,7 @@ from cygnusloom.services import wilderness as wilderness_service
 from cygnusloom.services.campaign_switches import gm_plays_hirelings, survival_needs_enabled
 from cygnusloom.services.common import (
     InvalidInput,
+    ReactionChoice,
     bounded_text,
     session_scope,
     whole_number,
@@ -151,6 +152,7 @@ from cygnusloom.services.events import (
     SaveRolled,
     SkillChanged,
     Surprised,
+    TemporaryDefenseTaken,
     TotalDefenseTaken,
     alias_key,
     current,
@@ -3550,12 +3552,21 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
             }
 
     def use_turn_resource(
-        self, name: str, resource: str, cause: str = "", disengage: bool = False
+        self,
+        name: str,
+        resource: str,
+        cause: str = "",
+        disengage: bool = False,
+        *,
+        ask_reaction: bool = False,
+        reaction_confirmed: bool = False,
     ) -> dict[str, Any]:
         """Spend one of the encounter's turn resources for the acting character. Rule sets
         without a configured budget do not expose this tool. `disengage` marks the action as
         the Disengage action, so the character's movement provokes no opportunity attacks until
-        their next turn begins."""
+        their next turn begins. A reaction for a player-controlled character is the player's
+        choice: with `ask_reaction`, an unconfirmed reaction raises `ReactionChoice` before
+        anything is spent, and `reaction_confirmed` records the player's yes."""
         rules = self._rules()
         if resource not in ("action", "bonus_action", "reaction"):
             raise InvalidInput("resource must be action, bonus_action, or reaction")
@@ -3609,6 +3620,23 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                     f"{character.name} has no {resource.replace('_', ' ')} left this "
                     f"{'round' if resource == 'reaction' else 'turn'}"
                 )
+            if (
+                resource == "reaction"
+                and ask_reaction
+                and not reaction_confirmed
+                and not encounters.gm_plays(
+                    state,
+                    character.name,
+                    gm_plays_hirelings(db, self.campaign_id),
+                )
+            ):
+                # The player decides whether to spend a reaction; the validation above has
+                # already refused a reaction that could not be spent.
+                raise ReactionChoice(
+                    character.name,
+                    cause or f"spending a {resource.replace('_', ' ')}",
+                    resource,
+                )
             record(
                 db,
                 self.campaign_id,
@@ -3624,6 +3652,31 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
             if disengage:
                 result["disengage"] = True
             return result
+
+    def apply_temporary_defense(self, name: str, bonus: int, source: str = "") -> dict[str, Any]:
+        """Add a feature's short-term armor bonus, such as the Shield spell's. It ends at the
+        start of the character's next turn, when the encounter ends, or after a rest."""
+        if bonus <= 0:
+            raise InvalidInput("a temporary defense bonus must be at least 1")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if character.out_of_play:
+                raise InvalidInput(f"{character.name} can no longer act")
+            record(
+                db,
+                self.campaign_id,
+                TemporaryDefenseTaken(name=character.name, bonus=bonus, source=source),
+            )
+            db.commit()
+            return {
+                "character": character.name,
+                "bonus": bonus,
+                "armor": character.armor + bonus,
+                "source": source,
+            }
 
     def recalculate_defense(self, name: str) -> dict[str, Any]:
         rules = self.combat

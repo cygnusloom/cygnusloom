@@ -4017,6 +4017,7 @@
     "tag": "abjuration",
     "rank": 1,
     "turn_resource": "reaction",
+    "temporary_defense_bonus": 5,
     "groups": [
       "sorcerer",
       "wizard"

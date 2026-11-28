@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import difflib
 import inspect
 import json
 import logging
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass, replace
 from typing import Any
 
 from cygnusloom.content.library import (
@@ -22,7 +23,7 @@ from cygnusloom.llm.base import LLMError, ToolRequest
 from cygnusloom.rules.context import ToolContext, brief
 from cygnusloom.rules.dice import is_formula, roll_values
 from cygnusloom.services.attacks import modifier_name
-from cygnusloom.services.common import InvalidInput, NotFound
+from cygnusloom.services.common import InvalidInput, NotFound, ReactionChoice
 
 logger = logging.getLogger(__name__)
 
@@ -598,14 +599,18 @@ async def run_tool(
     request: ToolRequest,
     answer: RollAnswer | TextAnswer | ChoiceAnswer | None = None,
     ctx: ToolContext | None = None,
+    *,
+    reaction_confirmed: bool = False,
 ) -> ToolRun | Ask:
     """Run one requested tool.
 
     A tool with `player_input` needs an answer first. Without one this returns an `Ask`
     for the player. When a move's result offers choices, the same `Ask` carries them so the
-    player can pick the cost of the band the roll reached. Problems are returned as an `error`
-    object rather than raised, so the model can recover. Provider failures (`LLMError`) are
-    raised, because the turn cannot go on."""
+    player can pick the cost of the band the roll reached. A tool that would spend a player
+    character's reaction also returns an `Ask`, unless `reaction_confirmed` says the player
+    already chose to use it. Problems are returned as an `error` object rather than raised, so
+    the model can recover. Provider failures (`LLMError`) are raised, because the turn cannot
+    go on."""
     tool = find_tool(tool_calls, request.name)
     if tool is None:
         return ToolRun(_error(_unknown_tool(tool_calls, request.name)), None)
@@ -616,6 +621,7 @@ async def run_tool(
     problem = check_arguments(tool.parameters, arguments)
     if problem:
         return ToolRun(_error(problem), None)
+    ctx = _asking_context(ctx, reaction_confirmed)
     if ctx is not None and not _allowed_after_refusal(tool):
         refused = getattr(ctx.world, "turn_refused", None)
         if refused is not None and refused():
@@ -627,7 +633,7 @@ async def run_tool(
                 None,
             )
     if tool.player_input is None:
-        return await _call(tool, arguments, ctx)
+        return await _run_checked(tool, arguments, ctx)
     character_param = tool.player_input.character_param
     character = str(arguments.get(character_param, "") or "") if character_param else ""
     if answer is None:
@@ -647,7 +653,8 @@ async def run_tool(
             # tool rolls its own dice, exactly as it does for an NPC, and a reroll reaction the
             # rule set would hand back to the player is finished here as well.
             arguments.pop(PROMPT_ARGUMENT, None)
-            return _gm_answers(await _call(tool, arguments, ctx), ctx)
+            checked = await _run_checked(tool, arguments, ctx)
+            return checked if isinstance(checked, Ask) else _gm_answers(checked, ctx)
         shown = dict(arguments)
         if tool.player_input.dice_param:
             shown[tool.player_input.dice_param] = dice
@@ -707,7 +714,9 @@ async def run_tool(
         arguments[tool.player_input.param] = answer.total
     if tool.player_input.weapon_roll_param is not None:
         arguments[tool.player_input.weapon_roll_param] = answer.total
-    result = await _call(tool, arguments, ctx)
+    result = await _run_checked(tool, arguments, ctx)
+    if isinstance(result, Ask):
+        return result
     # A check or save reaction that rerolls waits for the player's own roll, not the engine's.
     payload = _json_object(result.output)
     pending = payload.get("reaction_pending") if isinstance(payload, dict) else None
@@ -737,6 +746,55 @@ async def run_tool(
                 weapon=str(payload.get("weapon", "") or ""),
             )
     return result
+
+
+def _asking_context(
+    ctx: ToolContext | None, reaction_confirmed: bool
+) -> ToolContext | None:
+    """The context a tool runs with. The tool layer is where a reaction becomes the player's
+    choice; direct rule-set calls keep the defaults and never prompt. A test may pass a plain
+    namespace instead of a ToolContext, so the flags are set on a copy either way."""
+    if ctx is None:
+        return None
+    if is_dataclass(ctx) and not isinstance(ctx, type):
+        return replace(ctx, ask_players=True, reaction_confirmed=reaction_confirmed)
+    asking = copy.copy(ctx)
+    # A test may hand run_tool a plain namespace rather than a ToolContext.
+    asking.ask_players = True  # type: ignore[attr-defined]
+    asking.reaction_confirmed = reaction_confirmed  # type: ignore[attr-defined]
+    return asking
+
+
+async def _run_checked(
+    tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
+) -> ToolRun | Ask:
+    """Run a tool, turning an engine reaction choice into the player's prompt. Nothing has been
+    spent when the choice is raised: the engine asks before it records anything."""
+    try:
+        return await _call(tool, arguments, ctx)
+    except ReactionChoice as choice:
+        return _reaction_choice_ask(choice)
+
+
+def _reaction_choice_ask(choice: ReactionChoice) -> Ask:
+    """The prompt shown when a player character would spend their reaction. The player chooses
+    to use it or keep it; a kept reaction spends nothing."""
+    cause = choice.cause or "this action"
+    return Ask(
+        text=f"{choice.character} can spend their reaction on {cause}. Use it?",
+        dice="",
+        choices=(
+            {"id": "use", "label": "Use reaction", "text": cause},
+            {"id": "decline", "label": "Keep reaction", "text": "Nothing is spent."},
+        ),
+        reaction={
+            "kind": "reaction",
+            "character": choice.character,
+            "cause": cause,
+            "resource": choice.resource,
+        },
+        character=choice.character,
+    )
 
 
 def _gm_answers(result: ToolRun, ctx: ToolContext) -> ToolRun:
@@ -797,6 +855,10 @@ def _precheck(name: str, arguments: Mapping[str, Any], ctx: ToolContext | None) 
     call_arguments = {key: value for key, value in arguments.items() if key in accepted}
     try:
         method(**call_arguments)
+    except ReactionChoice:
+        # A reaction choice is the player's, not a refused request; the prompt comes when the
+        # tool runs for real.
+        return None
     except (InvalidInput, NotFound) as exc:
         return str(exc)
     except Exception:
@@ -1068,6 +1130,14 @@ async def _call(tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | No
         call = tool.function
     else:
         return ToolRun(_error("the tool has no function to run"), None)
+    if ctx is not None and tool.world_method is not None:
+        # The engine's own reaction choice flags are not part of any tool's schema: the GM
+        # cannot spend a player's reaction, and the player's answer reaches the method here.
+        accepted = inspect.signature(call).parameters
+        if "ask_reaction" in accepted:
+            call_arguments["ask_reaction"] = ctx.ask_players
+        if "reaction_confirmed" in accepted:
+            call_arguments["reaction_confirmed"] = ctx.reaction_confirmed
     try:
         result = call(**call_arguments)
         if inspect.isawaitable(result):
@@ -1075,6 +1145,9 @@ async def _call(tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | No
         if hasattr(result, "to_dict"):
             result = result.to_dict()
     except LLMError:
+        raise
+    except ReactionChoice:
+        # The tool layer asks the player; the engine has recorded nothing yet.
         raise
     except (InvalidInput, NotFound) as exc:
         return ToolRun(_error(str(exc)), None)
