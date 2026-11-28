@@ -31,6 +31,7 @@ from cygnusloom.content.library import (
     InitiativeRules,
 )
 from cygnusloom.services import death, resolution
+from cygnusloom.services import experience as experience_service
 from cygnusloom.services.campaign_switches import gm_plays_hirelings as campaign_gm_plays_hirelings
 from cygnusloom.services.common import InvalidInput, bounded_text
 from cygnusloom.services.events import (
@@ -1172,7 +1173,7 @@ def roll_side_initiative(
 def end_encounter(db: Session, campaign_id: int) -> dict[str, Any]:
     state = load_state(db, campaign_id)
     encounter = _encounter(state)
-    record(db, campaign_id, EncounterEnded())
+    record(db, campaign_id, EncounterEnded(**experience_service.ending_roster(state)))
     db.commit()
     return {"ended": "encounter", "map": encounter.map}
 

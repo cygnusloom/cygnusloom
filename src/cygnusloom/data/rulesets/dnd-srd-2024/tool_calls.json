@@ -591,7 +591,7 @@
     "id": "award_xp",
     "python_module": "dnd_srd_2024",
     "function": "award_xp",
-    "description": "Award experience points in an Experience-leveling campaign for any challenge overcome, not only combat: a defeated encounter, a completed quest, a social victory, exploration, or a milestone. The player takes the level on the advancement page when the total reaches the next threshold. Hirelings do not earn experience of their own; they level with their employer, so award it to the employer.",
+    "description": "Award experience in an Experience-leveling campaign for one challenge overcome: a completed quest, a discovery, a social victory, or a milestone. Pay a challenge once: give every award a unique key, and never award again for the same goal or the same foes; an identical amount already paid that day is refused unless force is true. For a fight, call award_encounter_xp after the encounter ends instead, and when the adventure text states an award for the encounter, pass that number to it. Hirelings do not earn experience of their own; they level with their employer. The player takes the level on the advancement page when the total reaches the next threshold.",
     "parameters": {
       "properties": {
         "character": {
@@ -607,12 +607,47 @@
         "cause": {
           "type": "string",
           "description": "What earned the experience, in a few words."
+        },
+        "award": {
+          "type": "string",
+          "description": "A unique key for this challenge, such as the room or goal and the day. A key already paid is refused, so one challenge is never counted twice."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Set true only when an identical amount awarded earlier the same day is genuinely a new challenge."
         }
       },
       "required": [
         "character",
-        "amount"
+        "amount",
+        "cause"
       ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "award_encounter_xp",
+    "python_module": "dnd_srd_2024",
+    "function": "award_encounter_xp",
+    "description": "Pay the experience for an encounter that has ended. Leave out amount to use the printed experience of the fallen foes; pass amount when the adventure text states a total for the encounter, such as 'Divide 300 XP equally among the characters' (search the source for 'awarding experience' to find it). The engine divides the total evenly among the party's player characters, records the award so the encounter cannot be paid twice, and leaves hirelings out because they level with their employer. Call it once when the fight is over, not at each blow.",
+    "parameters": {
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "The total the adventure states for the encounter, or 0 to use the fallen foes' printed experience."
+        },
+        "cause": {
+          "type": "string",
+          "description": "What earned the experience, in a few words; otherwise it names the fallen foes."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Set true only when an identical amount awarded earlier the same day is genuinely a new challenge."
+        }
+      },
+      "required": []
     }
   },
   {

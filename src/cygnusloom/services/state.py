@@ -877,6 +877,44 @@ class DebugInjection:
     text: str = ""
 
 
+@dataclass(frozen=True)
+class ExperienceAward:
+    """One experience award the GM made, kept so the GM can see what was already paid and is not
+    tempted to pay a challenge twice. `award` is the unique key that stopped a repeat, if the GM
+    gave one, and `encounter` keys the encounter pool the award settled, if it settled one."""
+
+    name: str
+    amount: int
+    cause: str
+    day: int
+    counter: str
+    award: str = ""
+    encounter: str = ""
+
+
+@dataclass
+class EncounterExperience:
+    """The experience waiting to be paid for an encounter that ended. It is built from
+    `EncounterEnded`, keys each foe by the bestiary creature it was built from, and remembers
+    which player characters have already been paid so a pool is never paid twice. `key` is
+    stable across import because it is an ordinal, not an event id."""
+
+    key: str
+    day: int
+    location: str
+    # The display names of the party's player characters, and of the foes that were defeated.
+    party: tuple[str, ...] = ()
+    defeated: tuple[str, ...] = ()
+    # The bestiary creature each defeated foe was built from, parallel to `defeated`; empty for
+    # a foe with no statblock, so its experience cannot be priced.
+    creatures: tuple[str, ...] = ()
+    awarded: set[str] = field(default_factory=set)
+
+    def unpaid(self) -> list[str]:
+        """The party characters not yet paid from this pool."""
+        return [name for name in self.party if name_key(name) not in self.awarded]
+
+
 @dataclass
 class CampaignState:
     """The campaign as its log says it is now. Keys of `places` and `characters` are the names
@@ -954,6 +992,18 @@ class CampaignState:
     tally_awards: dict[str, set[str]] = field(default_factory=dict)
     # The positive gains each tally entry has paid since its last reset, so a repeated gain is noticed.
     tally_gains: dict[str, dict[str, set[int]]] = field(default_factory=dict)
+    # The most recent experience awards, oldest first, so the GM sees what was already paid.
+    experience_awards: list[ExperienceAward] = field(default_factory=list)
+    # The award keys each character has already been paid, so an award is never paid twice.
+    experience_award_keys: dict[str, set[str]] = field(default_factory=dict)
+    # The experience amounts each character gained, by campaign day, so an identical award on the
+    # same day is noticed as a likely repeat.
+    experience_amounts: dict[str, dict[int, set[int]]] = field(default_factory=dict)
+    # Experience waiting to be paid for an encounter that ended, by pool key, newest last.
+    encounter_experience: dict[str, EncounterExperience] = field(default_factory=dict)
+    # How many encounter experience pools have been made, so a new pool gets a stable key that
+    # survives import.
+    encounter_experience_count: int = 0
 
     def named(self, name: str) -> Place | Character | None:
         key = name_key(name)

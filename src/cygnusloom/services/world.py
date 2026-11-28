@@ -82,6 +82,7 @@ from cygnusloom.services import clock as clock_service
 from cygnusloom.services import clocks as clocks_service
 from cygnusloom.services import counters as counters_service
 from cygnusloom.services import crafting as crafting_service
+from cygnusloom.services import experience as experience_service
 from cygnusloom.services import factions as factions_service
 from cygnusloom.services import harm as harm_service
 from cygnusloom.services import improvements as improvements_service
@@ -1953,6 +1954,62 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 plus=self.plus,
                 reason=reason,
                 spec=self.character,
+            )
+
+    def _level_rules(self) -> LevelUpRules:
+        rules = next(iter(self.level_ups.values()), None)
+        if rules is None:
+            raise InvalidInput("this rule set has no levels or experience counter")
+        return rules
+
+    def award_experience(
+        self,
+        character: str,
+        amount: int,
+        cause: str,
+        *,
+        award: str = "",
+        encounter: str = "",
+        force: bool = False,
+        daily_guard: bool = False,
+    ) -> dict[str, Any]:
+        """Pay one experience award. See `services.experience.award_experience`."""
+        rules = self._level_rules()
+        with session_scope(self.engine) as db:
+            return experience_service.award_experience(
+                db,
+                self.campaign_id,
+                character,
+                amount,
+                cause,
+                counters=self.counters,
+                rules=rules,
+                award=award,
+                encounter=encounter,
+                force=force,
+                daily_guard=daily_guard,
+            )
+
+    def award_encounter_experience(
+        self,
+        *,
+        amount: int = 0,
+        cause: str = "",
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Pay the newest unpaid encounter's experience to the party. See
+        `services.experience.pay_encounter`."""
+        rules = self._level_rules()
+        with session_scope(self.engine) as db:
+            return experience_service.pay_encounter(
+                db,
+                self.campaign_id,
+                counters=self.counters,
+                rules=rules,
+                monsters=self.monsters,
+                amount=amount,
+                cause=cause,
+                force=force,
             )
 
     def take_advancement(

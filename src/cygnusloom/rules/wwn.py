@@ -438,11 +438,14 @@ def gain_xp(
     ctx: ToolContext,
     *,
     rate: str = "",
+    award: str = "",
+    force: bool = False,
 ) -> dict[str, Any]:
-    """Add experience to a character's `xp` counter. When the total reaches the next level's
-    threshold, note that the GM may call `level_up`; experience never levels a character by
-    itself."""
-    value = whole_number(amount, "amount", 0, 1_000_000)
+    """Add experience to a character's `xp` counter for one session or great achievement. Give
+    every award a unique key so one session is never paid twice. When the total reaches the next
+    level's threshold, note that the GM may call `level_up`; experience never levels a character
+    by itself."""
+    value = whole_number(amount, "amount", 1, 1_000_000)
     progression = require_wwn_progression(ctx.world)
     rate = _xp_rate(ctx, progression, rate)
     table = xp_track(progression, rate)
@@ -459,8 +462,14 @@ def gain_xp(
         return _chart_level(level, progression, found.name, "experience")
 
     ctx.world.with_hook_context(validate_level)
-    changed = ctx.world.adjust_counter(character, "xp", value)
-    total = int(changed["value"])
+    changed = ctx.world.award_experience(
+        character,
+        value,
+        cause,
+        award=award,
+        force=force,
+    )
+    total = int(changed["xp"])
 
     def action(hc: HookContext) -> dict[str, Any]:
         found = hc.character(character)

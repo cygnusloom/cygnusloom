@@ -13,6 +13,7 @@ from cygnusloom.content.library import (
     DamageStep,
 )
 from cygnusloom.services import death
+from cygnusloom.services import experience as experience_service
 from cygnusloom.services.combat.constants import (
     MAX_CAUSE_TEXT,
     MAX_DAMAGE,
@@ -230,7 +231,9 @@ def _end_if_one_side_left(db: Session, campaign_id: int) -> None:
         reason = f"Only the {standing[0]} side can still fight."
     else:
         reason = "Nobody is left able to fight."
-    record(db, campaign_id, EncounterEnded(reason=reason))
+    record(
+        db, campaign_id, EncounterEnded(reason=reason, **experience_service.ending_roster(state))
+    )
     db.commit()
 
 

@@ -83,7 +83,7 @@
     "id": "gain_xp",
     "python_module": "wwn",
     "function": "gain_xp",
-    "description": "Add Experience Points to a character's XP total. The campaign's experience track, or an explicit rate override, sets the thresholds. When the total reaches the next threshold the tool records a note that the character may level up; it does not raise the level itself. Hirelings do not earn experience of their own; they level with their employer, so award it to the employer.",
+    "description": "Add Experience Points for one session or great achievement. The campaign's experience track, or an explicit rate override, sets the thresholds. Award once per session or achievement, never for each encounter or scene; give every award a unique key so one session is never paid twice. When the total reaches the next threshold the tool records a note that the character may level up; it does not raise the level itself. Hirelings do not earn experience of their own; they level with their employer.",
     "parameters": {
       "properties": {
         "character": {
@@ -100,10 +100,18 @@
           "type": "string",
           "description": "What earned the award, such as surviving an adventure or achieving a goal."
         },
+        "award": {
+          "type": "string",
+          "description": "A unique key for this award, such as 'session 1' or the achievement. A key already paid is refused, so one session is never counted twice."
+        },
         "rate": {
           "type": "string",
           "enum_from": "xp_tracks",
           "description": "An explicit track override. Leave it out to use the track chosen for the campaign."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Set true only when a repeated award is genuinely a new session or achievement."
         }
       },
       "required": ["character", "amount", "cause"]
