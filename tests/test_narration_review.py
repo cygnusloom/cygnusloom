@@ -286,7 +286,10 @@ def test_a_review_can_undo_and_fix_the_record_before_the_rewrite(
     # supported by the record.
     first, repair = _review_calls(recorder)[:2]
     assert "create_location" not in {spec["function"]["name"] for spec in first["tools"]}
-    assert "create_location" in {spec["function"]["name"] for spec in repair["tools"]}
+    offered = {spec["function"]["name"] for spec in repair["tools"]}
+    assert "create_location" in offered
+    # The player asked for nothing in the review, so a charge made there is never a repair.
+    assert {"buy_item", "buy_service"} & offered == set()
 
 
 def test_review_offers_only_the_undo_and_the_review_lookups(

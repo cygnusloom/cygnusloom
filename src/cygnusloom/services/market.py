@@ -27,6 +27,8 @@ from cygnusloom.services.events import (
     CurrencyChanged,
     Item,
     Recovered,
+    ServiceBought,
+    ServicePurchase,
     load_state,
     name_key,
     record,
@@ -326,6 +328,83 @@ def _buyers(state: CampaignState, names: Sequence[str]) -> list[Character]:
     return list(seen.values())
 
 
+def _repeat_purchase(
+    state: CampaignState,
+    payer: str,
+    buyers: Sequence[Character],
+    service: str,
+    price: int | None,
+) -> ServicePurchase | None:
+    """The purchase this one would repeat: the same service, or else the same sum, paid by the
+    same character for the same people while the clock has not moved. None when it is new."""
+    served = {name_key(buyer.name) for buyer in buyers}
+    for purchase in reversed(state.service_purchases):
+        if name_key(purchase.payer) != name_key(payer):
+            continue
+        if {name_key(name) for name in purchase.names} != served:
+            continue
+        if (purchase.day, purchase.part, purchase.hour) != (
+            state.clock.day,
+            state.clock.part,
+            state.clock.hour,
+        ):
+            continue
+        if name_key(purchase.service) == name_key(service):
+            return purchase
+        if price is not None and price == purchase.price:
+            return purchase
+    return None
+
+
+def _check_new_purchase(
+    state: CampaignState,
+    marketplace: Marketplace,
+    buyers: Sequence[Character],
+    service: str,
+    price: int | None,
+    force: bool,
+) -> None:
+    """Refuse a service the first named character has just paid for, for the same people, with
+    no time passed. A second round, a second night, or a real second purchase is asked for with
+    `force`."""
+    if force or not buyers:
+        return
+    earlier = _repeat_purchase(state, buyers[0].name, buyers, service, price)
+    if earlier is None:
+        return
+    paid = [buyer.name for buyer in buyers]
+    raise InvalidInput(
+        f"{earlier.payer} just paid {earlier.price} {marketplace.currency} for "
+        f"{earlier.service} on behalf of {', '.join(paid)}, and no time has passed since. "
+        "A service is paid for once: nothing was charged. If this really is a second "
+        "purchase, such as another round or a second night, pass force true"
+    )
+
+
+def _record_service(
+    db: Session,
+    campaign_id: int,
+    state: CampaignState,
+    buyers: Sequence[Character],
+    service: str,
+    price: int,
+) -> None:
+    """Keep what was just bought, so the engine can tell a repeat from a new purchase."""
+    record(
+        db,
+        campaign_id,
+        ServiceBought(
+            payer=buyers[0].name,
+            names=[buyer.name for buyer in buyers],
+            service=service,
+            price=price,
+            day=state.clock.day,
+            part=state.clock.part,
+            hour=state.clock.hour,
+        ),
+    )
+
+
 def buy_service(
     db: Session,
     campaign_id: int,
@@ -334,10 +413,15 @@ def buy_service(
     service: str,
     hooks: Hooks | None = None,
     price: int | None = None,
+    force: bool = False,
 ) -> dict[str, Any]:
     """The named characters buy a service, and the first of them pays for all of it. A listed
     service runs its configured effect handler at its listed price. Any other service costs the
-    price the GM sets, and leaves nothing in anyone's inventory."""
+    price the GM sets, and leaves nothing in anyone's inventory. A service the party has just
+    paid for is refused instead of charged again unless `force` says it is a real second
+    purchase."""
+    state = load_state(db, campaign_id)
+    buyers = _buyers(state, names)
     listed = listed_service(marketplace, service)
     if listed is not None:
         if price is not None:
@@ -345,7 +429,7 @@ def buy_service(
         handler = SHOP_EFFECTS.get(listed.effect)
         if handler is None:
             raise InvalidInput(f"{listed.name} has an unknown effect {listed.effect!r}")
-        buyers = _buyers(load_state(db, campaign_id), names)
+        _check_new_purchase(state, marketplace, buyers, listed.name, None, force)
         result = handler(
             ServiceContext(
                 db=db,
@@ -357,6 +441,7 @@ def buy_service(
                 hooks=hooks,
             )
         )
+        _record_service(db, campaign_id, state, buyers, listed.name, result.price)
         db.commit()
         return {
             "service": listed.name,
@@ -372,8 +457,14 @@ def buy_service(
             f"{service} is not a listed service. Price it from similar services and pass the price"
         )
     price = whole_number(price, "price", 0, MAX_PRICE)
-    buyers = _buyers(load_state(db, campaign_id), names)
+    if price == 0:
+        raise InvalidInput(
+            "a service that costs nothing is not a purchase, so say what was bought in the "
+            "story instead; money taken by mistake is handed back with change_currency"
+        )
+    _check_new_purchase(state, marketplace, buyers, service, price, force)
     left = _pay(db, campaign_id, marketplace, buyers[0], price, cause=service)
+    _record_service(db, campaign_id, state, buyers, service, price)
     db.commit()
     return {
         "service": service,

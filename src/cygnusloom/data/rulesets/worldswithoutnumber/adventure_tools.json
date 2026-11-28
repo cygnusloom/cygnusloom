@@ -733,7 +733,7 @@
     "id": "buy_service",
     "extends": "core:tool_call/buy_service",
     "patch": {
-      "description": "Buy a service for one or more characters: a room, meal, passage, toll, bribe, or anything else that is not carried away. A listed service uses its listed price and effect, so leave price out. For any other service, give a price you set from similar services. The first character named pays for the whole service. A service never adds an inventory item.",
+      "description": "Buy a service for one or more characters: a room, meal, passage, toll, bribe, or anything else not carried away. The first named pays, and a service already paid for is not charged again; pass force true for a real second purchase such as another round. A listed service uses its listed price and effect, so leave price out. For any other service, give a price you set from similar services. A service never adds an inventory item.",
       "parameters": {
         "properties": {
           "price": {

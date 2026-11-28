@@ -734,7 +734,11 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
             )
 
     def buy_service(
-        self, names: Sequence[str], service: str, price: int | None = None
+        self,
+        names: Sequence[str],
+        service: str,
+        price: int | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return market_service.buy_service(
@@ -745,6 +749,7 @@ class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
                 service,
                 hooks=self.hooks,
                 price=price,
+                force=force,
             )
 
     def _give_catalogue_item(self, db: Session, name: str, item: str) -> bool:

@@ -234,6 +234,76 @@ def test_an_unlisted_service_serves_each_character_once_and_the_first_pays(clien
     assert _gold(app, campaign_id) == pc_before
 
 
+def test_a_service_just_paid_for_is_not_charged_again(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _with_companion(tools)
+    _grant_gold(app, campaign_id, 100)
+    tools.buy_service([PC, BRAN], "Three beds at the inn for the night", price=15)
+    before = _gold(app, campaign_id)
+    with pytest.raises(InvalidInput, match="force true"):
+        tools.buy_service([PC, BRAN], "Lodging and a hot meal each", price=15)
+    assert _gold(app, campaign_id) == before
+
+
+def test_the_price_alone_does_not_make_a_repeat(client_factory):
+    """The people served are part of what was bought, so a different group at the same price
+    is a new purchase."""
+    app, campaign_id, tools = _pcs(client_factory)
+    _with_companion(tools)
+    _grant_gold(app, campaign_id, 100)
+    before = _gold(app, campaign_id)
+    tools.buy_service([PC], "Passage across the river", price=5)
+    tools.buy_service([PC, BRAN], "Passage across the river", price=5)
+    assert _gold(app, campaign_id) == before - 10
+
+
+def test_another_service_at_another_price_is_charged_in_the_same_scene(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _grant_gold(app, campaign_id, 100)
+    before = _gold(app, campaign_id)
+    tools.buy_service([PC], "Three beds at the inn for the night", price=15)
+    tools.buy_service([PC], "Supper and a jug of ale", price=3)
+    assert _gold(app, campaign_id) == before - 18
+
+
+def test_a_service_is_bought_again_after_time_passes(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _grant_gold(app, campaign_id, 100)
+    before = _gold(app, campaign_id)
+    tools.buy_service([PC], "Three beds at the inn for the night", price=15)
+    tools.advance_time(days=1)
+    tools.buy_service([PC], "Three beds at the inn for the night", price=15)
+    assert _gold(app, campaign_id) == before - 30
+
+
+def test_force_buys_a_service_a_second_time_in_the_same_moment(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _grant_gold(app, campaign_id, 100)
+    before = _gold(app, campaign_id)
+    tools.buy_service([PC], "A round of ale", price=2)
+    tools.buy_service([PC], "A round of ale", price=2, force=True)
+    assert _gold(app, campaign_id) == before - 4
+
+
+def test_a_listed_service_is_not_charged_twice_in_the_same_moment(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _grant_gold(app, campaign_id, 100)
+    tools.buy_service([PC], "room")
+    before = _gold(app, campaign_id)
+    with pytest.raises(InvalidInput, match="Room & Board"):
+        tools.buy_service([PC], "room")
+    assert _gold(app, campaign_id) == before
+
+
+def test_a_service_that_costs_nothing_is_not_a_purchase(client_factory):
+    app, campaign_id, tools = _pcs(client_factory)
+    _grant_gold(app, campaign_id, 100)
+    before = _gold(app, campaign_id)
+    with pytest.raises(InvalidInput, match="change_currency"):
+        tools.buy_service([PC], "Clarification only: the room was already paid for", price=0)
+    assert _gold(app, campaign_id) == before
+
+
 def test_shelter_for_a_group_takes_a_room_for_each_fits_characters(client_factory):
     app, campaign_id, tools = _pcs(client_factory)
     _with_companion(tools)
