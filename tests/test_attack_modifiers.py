@@ -365,7 +365,7 @@ def test_a_struck_event_names_its_modifier_and_rolls():
     plain = Struck(
         name="Mara", attacker="Grave Thing", weapon="Claw", raw=2, armor=0, harm={"hp": 2}
     )
-    assert plain.render() == "Grave Thing strikes Mara with the Claw for 2; Mara takes 2 harm."
+    assert plain.render() == "Grave Thing's Claw hits Mara for 2; Mara takes 2 harm."
     modified = Struck(
         name="Mara",
         attacker="Bo",
@@ -377,6 +377,40 @@ def test_a_struck_event_names_its_modifier_and_rolls():
         rolled="Rolls: Grave Thing's Claw rolled 2; Bo's Claw (enhanced) rolled 5; the highest hits.",
     )
     assert modified.render() == (
-        "Bo strikes Mara with the Claw (enhanced) for 5; Mara takes 5 harm. "
+        "Bo's Claw (enhanced) hits Mara for 5; Mara takes 5 harm. "
         "Rolls: Grave Thing's Claw rolled 2; Bo's Claw (enhanced) rolled 5; the highest hits."
     )
+
+
+def test_a_struck_event_reads_naturally_for_bites_and_bows():
+    bite = Struck(
+        name="Ilyana",
+        attacker="Kennel wolf (east)",
+        weapon="Bite",
+        raw=6,
+        armor=0,
+        harm={"hp": 6},
+    )
+    assert bite.render() == "Kennel wolf (east)'s Bite hits Ilyana for 6; Ilyana takes 6 harm."
+    miss = Struck(
+        name="Aelric",
+        attacker="Kennel wolf (west)",
+        weapon="Bite",
+        raw=0,
+        armor=0,
+        harm={},
+        hit=False,
+        to_hit=18,
+    )
+    assert miss.render() == "Kennel wolf (west)'s Bite misses Aelric (rolled 18)."
+    shot = Struck(
+        name="Ilyana",
+        attacker="Cragmaw wolf-handler",
+        weapon="Shortbow",
+        raw=0,
+        armor=0,
+        harm={},
+        hit=False,
+        to_hit=7,
+    )
+    assert shot.render() == "Cragmaw wolf-handler's Shortbow misses Ilyana (rolled 7)."

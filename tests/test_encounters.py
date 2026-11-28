@@ -514,6 +514,73 @@ def test_placement_is_bounded_occupied_and_movement_limited(
     assert occupied["column"] == 19 and occupied["row"] == 19
 
 
+def test_only_the_acting_participant_may_move_during_a_turn(
+    client_factory: Callable[[], TestClient],
+):
+    """Each character moves on their own turn. Another character cannot be shifted during
+    someone else's turn, or an NPC could close in for free before its turn; a first placement
+    for a new participant is still allowed, and the story can force an exception."""
+    client, campaign_id = _encounter_with(client_factory)
+    app = client.app
+    _place(app, campaign_id, "Ada", 1, 1)
+    _place(app, campaign_id, "Pip", 5, 5)
+    _begin(app, campaign_id, "Pip")
+
+    refused = _place(app, campaign_id, "Ada", 2, 1)
+    assert "it is Pip's turn, not Ada's" in refused["error"]
+    assert "moves on their own turn" in refused["error"]
+
+    # A new participant, such as a reinforcement, still takes their first placement.
+    _call(
+        app,
+        campaign_id,
+        "create_npc",
+        {"name": "Wren", "location": TOWN, "description": "A ferry hand."},
+    )
+    assert _call(app, campaign_id, "add_participant", {"name": "Wren"})["added"] == "Wren"
+    assert _place(app, campaign_id, "Wren", 0, 0)["placed"] == "Wren"
+
+    # The acting character still moves normally.
+    assert _place(app, campaign_id, "Pip", 6, 5)["placed"] == "Pip"
+
+    forced = _call(
+        app,
+        campaign_id,
+        "place_participant",
+        {"name": "Ada", "column": 2, "row": 1, "force": True},
+        CAIRN_GRID,
+    )
+    assert forced["placed"] == "Ada"
+    assert forced["moved_from"] == {"column": 1, "row": 1}
+
+
+def test_the_orientation_ties_an_unnamed_player_action_to_the_acting_character(
+    client_factory: Callable[[], TestClient],
+):
+    """When a player character's turn is running, the GM is told that an action naming no other
+    character belongs to that character, so "sacred flame the goblin" is not read as another
+    party member's spell."""
+    from cygnusloom.services.views import _encounter_lines
+
+    client, campaign_id = _encounter_with(client_factory)
+    app = client.app
+    rule_set = LIBRARY.rule_sets["cairn2e"]
+    _begin(app, campaign_id, "Pip")
+    lines = _encounter_lines(_encounter(app, campaign_id), CAIRN_GRID, rule_set.combat)
+    assert not any("The player controls this character" in line for line in lines)
+
+    _end(app, campaign_id, "Pip", by_player=False)
+    _finish_gm_reply(app, campaign_id)
+    _begin(app, campaign_id, "Ada")
+    lines = _encounter_lines(_encounter(app, campaign_id), CAIRN_GRID, rule_set.combat)
+    assert any(
+        line.startswith("Taking their turn now: Ada")
+        and "The player controls this character" in line
+        and "names no other character" in line
+        for line in lines
+    )
+
+
 def test_turns_follow_join_order_and_wrap_into_a_new_round(
     client_factory: Callable[[], TestClient],
 ):
@@ -1200,6 +1267,9 @@ def test_token_labels_are_short_initials_or_a_prefix():
     assert token_label("Ada Lovelace the Third") == "ALT"
     assert token_label("Pip") == "Pip"
     assert token_label("  Bartholomew ") == "Bar"
+    # A qualifier is a word, not a bracket to pick up as an initial.
+    assert token_label("Kennel wolf (east)") == "KWE"
+    assert token_label("Kennel wolf (west)") == "KWW"
 
 
 def test_token_labels_never_share_a_label_within_a_set():
@@ -1209,6 +1279,12 @@ def test_token_labels_never_share_a_label_within_a_set():
 
     labels = token_labels(["Mara Tower", "Mara Thistledown"])
     assert len(set(labels.values())) == 2
+    # A clash that does not settle quickly takes a number instead of a long prefix, so the
+    # label stays inside the round token base.
+    assert all(len(label) <= 4 for label in labels.values())
+
+    wolves = token_labels(["Kennel wolf (east)", "Kennel wolf (west)"])
+    assert wolves == {"Kennel wolf (east)": "KWE", "Kennel wolf (west)": "KWW"}
 
 
 def test_encounter_map_can_be_renamed_and_moved_while_in_use(

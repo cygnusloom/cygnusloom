@@ -1474,10 +1474,11 @@ def place_participant(
     player_control: bool = False,
 ) -> dict[str, Any]:
     """Move a participant to a cell. Obstacles block; difficult terrain costs two moves per cell
-    entered. Without marks or a background, the cost is the plain distance in cells. `force` lets
-    a move go past the movement left this turn, onto a cell someone else holds, or through a
-    blocker when the story needs it; the cost is still recorded, so the participant has no
-    movement left afterward."""
+    entered. Without marks or a background, the cost is the plain distance in cells. Only the
+    participant taking their turn moves; moving anyone else is refused unless `force` is set.
+    `force` also lets a move go past the movement left this turn, onto a cell someone else
+    holds, or through a blocker when the story needs it; the cost is still recorded, so the
+    participant has no movement left afterward."""
     state = load_state(db, campaign_id)
     encounter = _encounter(state)
     character = _participant(state, name)
@@ -1514,6 +1515,18 @@ def place_participant(
         )
     cost = 0
     previous = encounter.cells.get(key)
+    if (
+        not force
+        and previous is not None
+        and encounter.acting is not None
+        and name_key(encounter.acting) != key
+    ):
+        # Only the character taking their turn moves. Moving anyone else would give them a
+        # free move or rearrange the scene around another character's action.
+        raise InvalidInput(
+            f"it is {encounter.acting}'s turn, not {character.name}'s: a participant moves on "
+            "their own turn; pass force true when the story needs a move outside the turn order"
+        )
     # A player-controlled character whose turn is next may move during the reply that begins
     # the encounter; the move belongs to the turn that opens when the reply ends.
     charging = encounter.acting == character.name or (
@@ -2158,6 +2171,7 @@ def local_map_view(
                 "creature": "",
                 "status": "",
                 "defeated": False,
+                "dead": False,
             }
         elif _uses_local_map(state, entry, character.location):
             found[key] = {
@@ -2171,6 +2185,7 @@ def local_map_view(
                 "creature": _creature_label(character),
                 "status": _status(character, None),
                 "defeated": character.defeated,
+                "dead": character.dead,
             }
         # A token left at another place is stale. The character is not here, so the map does
         # not show them until they return or are placed again.
@@ -2192,6 +2207,7 @@ def local_map_view(
             "creature": _creature_label(character),
             "status": _status(character, None),
             "defeated": character.defeated,
+            "dead": character.dead,
         }
     labels = token_labels(participant["name"] for participant in found.values())
     participants = [

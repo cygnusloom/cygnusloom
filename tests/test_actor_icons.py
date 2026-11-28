@@ -82,13 +82,17 @@ def test_the_local_map_board_and_roster_show_actor_icons(
     assert page.count('class="actor-icon"') >= 3
     for icon in (TOKEN_ICON_PC, TOKEN_ICON_NPC, TOKEN_ICON_NEUTRAL):
         assert f'src="{icon_path(icon)}"' in page
-    roster = page[page.index('aria-label="People and props here"') :]
-    roster = roster[: roster.index("</ul>")]
-    assert f'src="{icon_path(TOKEN_ICON_PC)}"' in roster
-    assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in roster
-    assert f'src="{icon_path(TOKEN_ICON_NEUTRAL)}"' in roster
+    party = page[page.index('aria-label="Party on the map"') :]
+    party = party[: party.index("</ul>")]
+    assert f'src="{icon_path(TOKEN_ICON_PC)}"' in party
+    alive = page[page.index('aria-label="Living characters on the map"') :]
+    alive = alive[: alive.index("</ul>")]
+    assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in alive
+    props = page[page.index('aria-label="Props on the map"') :]
+    props = props[: props.index("</ul>")]
+    assert f'src="{icon_path(TOKEN_ICON_NEUTRAL)}"' in props
     details = page[page.index('class="location-details"') :]
-    details = details[: details.index("</ul>")]
+    details = details[: details.index('id="panel-character"')]
     assert f'src="{icon_path(TOKEN_ICON_PC)}"' in details
     assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in details
 

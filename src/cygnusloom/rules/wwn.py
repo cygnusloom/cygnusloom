@@ -449,6 +449,12 @@ def gain_xp(
 
     def validate_level(hc: HookContext) -> int:
         found = hc.character(character)
+        if found.hireling:
+            employer = found.employer or "their employer"
+            raise InvalidInput(
+                f"{found.name} is a hireling and levels with {employer}; "
+                f"award experience to {employer} instead"
+            )
         level = found.counters.get("level", 1)
         return _chart_level(level, progression, found.name, "experience")
 

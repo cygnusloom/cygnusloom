@@ -84,6 +84,8 @@ class AdvancementPage:
     level: int = 0
     # Whether the page advances a hireling rather than the player character.
     hireling: bool = False
+    # The hireling's employer, so the page can say whose level the hireling follows.
+    employer: str = ""
     # Why the page is blocked, if it is.
     blocked: str = ""
 
@@ -524,6 +526,7 @@ def page_view(
                 pick_sections=_pick_sections(rule_set, picks),
                 level=_new_level(pc, rule_set, summary),
                 hireling=pc.hireling,
+                employer=pc.employer,
             )
         classes = _class_choices(pc, rule_set)
         picked_class = class_choice or (str(classes[-1]["id"]) if classes else "")
@@ -540,6 +543,7 @@ def page_view(
                 class_id=picked_class,
                 level=_new_level(pc, rule_set, None),
                 hireling=pc.hireling,
+                employer=pc.employer,
             )
     for advancement in rule_set.advancements.values():
         counter = rule_set.counters[advancement.counter]
@@ -552,6 +556,7 @@ def page_view(
                 options=option_views(pc, rule_set, advancement),
                 level=_new_level(pc, rule_set, None),
                 hireling=pc.hireling,
+                employer=pc.employer,
             )
     return None
 

@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
+from cygnusloom.services.events import CharacterDied, record
 from tests.factories import signed_in_client
 from tests.test_campaigns import _campaign_id, _place_pc
 from tests.test_combat import FULL_STATS, PC, YARD, _fight_client, _foe
@@ -47,6 +49,35 @@ def test_the_location_panel_links_people_to_their_statblocks(
     assert 'data-statblock-name="Brin Gallowcap"' in location
 
 
+def test_the_location_panel_separates_party_alive_and_dead(
+    client_factory: Callable[[], TestClient],
+):
+    """The Location tab reads in sections, so the party, the living, and the fallen are not
+    mixed into one list."""
+    client, campaign_id = _campaign_id(client_factory)
+    _place_pc(client, campaign_id, "Glowcap Ring")
+
+    def location_panel() -> str:
+        page = client.get(f"/campaigns/{campaign_id}").text
+        return page[page.index('id="panel-location"') : page.index('id="panel-character"')]
+
+    panel = location_panel()
+    party = panel.index("<strong>Party</strong>")
+    alive = panel.index("<strong>Alive</strong>")
+    assert party < panel.index('data-statblock-name="Ada"') < alive
+    assert alive < panel.index('data-statblock-name="Brin Gallowcap"')
+
+    with Session(client.app.state.engine) as db:
+        record(db, campaign_id, CharacterDied(name="Brin Gallowcap", cause="the test"))
+        db.commit()
+
+    panel = location_panel()
+    dead = panel.index("<strong>Dead</strong>")
+    assert "<strong>Alive</strong>" not in panel
+    assert dead < panel.index('data-statblock-name="Brin Gallowcap"')
+    assert party < panel.index('data-statblock-name="Ada"') < dead
+
+
 def test_the_characters_page_links_people_to_their_statblocks(
     client_factory: Callable[[], TestClient],
 ):
@@ -86,8 +117,14 @@ def test_the_local_map_roster_links_people_but_not_props(
     )
 
     page = client.get(f"/campaigns/{campaign_id}").text
-    roster = page[page.index('aria-label="People and props here"') :]
+    roster_start = page.index('aria-label="Party on the map"')
+    roster = page[page.rindex("<strong>Party</strong>", 0, roster_start) :]
 
+    assert "<strong>Party</strong>" in roster
+    assert "<strong>Alive</strong>" in roster
+    assert "<strong>Props</strong>" in roster
+    assert 'aria-label="Living characters on the map"' in roster
+    assert 'aria-label="Props on the map"' in roster
     assert 'data-statblock-name="Ada"' in roster
     assert 'data-statblock-name="Pip"' in roster
     assert 'data-statblock-name="Wooden Crate"' not in roster

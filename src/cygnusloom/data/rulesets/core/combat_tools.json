@@ -25,7 +25,7 @@
     "type": "tool_call",
     "id": "place_participant",
     "requires": ["combat"],
-    "description": "Put a participant on a cell of the encounter map; never move a target or rearrange the scene to make a player's action possible. Coordinates count from 0 at the top left: column increases to the right and row increases downward. Moving is limited to the rule set's movement per turn, counted in cells moved in a straight line or diagonal. Obstacles block: a cell with a blocking object cannot be entered or be the destination, so the participant goes around it. Terrain that costs extra movement to enter takes that many moves for each cell entered. That limit applies only to the participant whose turn it is; moving anyone else is free, though they still cannot enter a blocked cell. The first placement is free. Use this to move a participant, not to tell the story of how they got there.",
+    "description": "Put a participant on a cell of the encounter map; never move a target or rearrange the scene to make a player's action possible. Coordinates count from 0 at the top left: column increases to the right and row increases downward. Moving is limited to the rule set's movement per turn, counted in cells moved in a straight line or diagonal. Obstacles block: a cell with a blocking object cannot be entered or be the destination, so the participant goes around it. Terrain that costs extra movement to enter takes that many moves for each cell entered. Only the participant whose turn is running moves; moving anyone else is refused unless force is true, because each character moves on their own turn. Use this to move the acting participant, not to tell the story of how they got there.",
     "parameters": {
       "properties": {
         "column": {
@@ -34,7 +34,7 @@
         "force": {
           "type": "boolean",
           "default": false,
-          "description": "Allow the move even though it costs more than the movement left this turn, onto a cell someone else holds, or through a blocker. Set it only when the story insists; the move is still charged, so the participant has no movement left afterward."
+          "description": "Allow a move outside the turn order, one that costs more than the movement left this turn, onto a cell someone else holds, or through a blocker. Set it only when the story insists; the move is still charged, so the participant has no movement left afterward."
         },
         "name": {
           "type": "string"

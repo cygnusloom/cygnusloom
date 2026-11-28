@@ -83,7 +83,7 @@
     "id": "gain_xp",
     "python_module": "wwn",
     "function": "gain_xp",
-    "description": "Add Experience Points to a character's XP total. The campaign's experience track, or an explicit rate override, sets the thresholds. When the total reaches the next threshold the tool records a note that the character may level up; it does not raise the level itself.",
+    "description": "Add Experience Points to a character's XP total. The campaign's experience track, or an explicit rate override, sets the thresholds. When the total reaches the next threshold the tool records a note that the character may level up; it does not raise the level itself. Hirelings do not earn experience of their own; they level with their employer, so award it to the employer.",
     "parameters": {
       "properties": {
         "character": {

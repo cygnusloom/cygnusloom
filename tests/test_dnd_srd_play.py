@@ -612,6 +612,52 @@ def test_awarding_experience_reaches_the_advancement_page(
     assert page is not None
 
 
+def test_a_hireling_earns_no_experience_and_levels_with_its_employer(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    """A hireling follows the employer's level. It has no experience of its own: an award is
+    refused, and the experience counter stays off its sheet and statblock."""
+    from cygnusloom.services.views import get_statblock
+
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Cave", "A low cave.")
+    tools.move_actor("Rook", "Cave")
+    tools.hire_hireling(
+        "Hesta",
+        "Rook",
+        0,
+        "A dwarf cleric, steady with a mace and a bright holy symbol.",
+        character={
+            "templates": {"species": "human", "background": "soldier", "class": "cleric"},
+            "stats": {"str": 12, "dex": 10, "con": 13, "int": 10, "wis": 15, "cha": 11},
+            "feature_choices": {"background-asi-soldier:scores": ["str", "dex", "con"]},
+        },
+    )
+
+    with pytest.raises(InvalidInput, match="levels with Rook"):
+        dnd_srd_2024.award_xp("Hesta", 100, ctx, "a goblin")
+
+    rules = rules_for("dnd-srd-2024")
+    state = _state(client.app, campaign_id)
+    hireling = get_statblock(
+        state,
+        "Hesta",
+        rules.character,
+        combat=rules.combat,
+        counters=rules.counters,
+    )
+    assert not any(line.startswith("Experience:") for line in hireling["statblock"])
+    employer = get_statblock(
+        state,
+        "Rook",
+        rules.character,
+        combat=rules.combat,
+        counters=rules.counters,
+    )
+    assert any(line.startswith("Experience:") for line in employer["statblock"])
+
+
 def test_unarmored_defense_and_fighting_style_change_armor_class(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:

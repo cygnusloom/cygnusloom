@@ -48,8 +48,8 @@ def _range_fight(
     return client.app, campaign_id, tools
 
 
-def _place(tools: WorldTools, name: str, column: int, row: int) -> None:
-    tools.place_participant(name, column, row)
+def _place(tools: WorldTools, name: str, column: int, row: int, *, force: bool = False) -> None:
+    tools.place_participant(name, column, row, force=force)
 
 
 def test_a_melee_attack_beyond_reach_is_refused_until_the_attacker_moves(client_factory):
@@ -87,7 +87,7 @@ def test_a_reach_weapon_strikes_ten_feet_but_not_fifteen(client_factory):
     assert result["range"]["melee"] is True
     assert result["range"]["feet"] == 10
 
-    _place(tools, FOE, 0, 3)
+    _place(tools, FOE, 0, 3, force=True)
     next_turn(tools, PC)
     with pytest.raises(InvalidInput, match="15 feet .* beyond .* melee reach of 10 feet"):
         tools.player_attack(FOE, "Pike", attack_roll=20, damage_roll=2)
@@ -114,7 +114,7 @@ def test_a_thrown_axe_takes_the_long_band_penalty_and_a_shot_beyond_long_is_refu
     }
     short_hit = _struck(app, campaign_id)[-1]
 
-    _place(tools, FOE, 0, 3)
+    _place(tools, FOE, 0, 3, force=True)
     next_turn(tools, PC)
     long = tools.player_attack(FOE, "Hand Axe", attack_roll=10, damage_roll=2)
     assert long["range"]["band"] == "long"
@@ -122,12 +122,12 @@ def test_a_thrown_axe_takes_the_long_band_penalty_and_a_shot_beyond_long_is_refu
     long_hit = _struck(app, campaign_id)[-1]
     assert long_hit.to_hit == short_hit.to_hit - 2
 
-    _place(tools, FOE, 0, 7)
+    _place(tools, FOE, 0, 7, force=True)
     next_turn(tools, PC)
     with pytest.raises(InvalidInput, match="35 feet .* beyond .* long range of 30 feet"):
         tools.player_attack(FOE, "Hand Axe", attack_roll=10, damage_roll=2)
 
-    _place(tools, FOE, 0, 3)
+    _place(tools, FOE, 0, 3, force=True)
     next_turn(tools, PC)
     with pytest.raises(InvalidInput, match="beyond the short band of 10 feet; use the long band"):
         tools.player_attack(FOE, "Hand Axe", range_band="short", attack_roll=10, damage_roll=2)
@@ -195,7 +195,7 @@ def test_an_npc_reach_attack_is_measured_and_refused_out_of_reach(client_factory
     assert result["range"]["melee"] is True
     assert result["range"]["feet"] == 10
 
-    _place(tools, PC, 0, 5)
+    _place(tools, PC, 0, 5, force=True)
     state = _state(app, campaign_id)
     assert state.encounter is not None
     assert state.encounter.cells["wren"] == (0, 5)
@@ -231,7 +231,7 @@ def test_an_npc_ranged_attack_uses_the_band_and_refuses_beyond_long(client_facto
     }
     short_hit = _struck(app, campaign_id)[-1]
 
-    _place(tools, PC, 0, 12)
+    _place(tools, PC, 0, 12, force=True)
     next_turn(tools, "Archer")
     long = replace(tools, rng=Rolls(3, 10)).attack("Archer", "Bow", PC)
     assert long["range"]["band"] == "long"
@@ -239,7 +239,7 @@ def test_an_npc_ranged_attack_uses_the_band_and_refuses_beyond_long(client_facto
     long_hit = _struck(app, campaign_id)[-1]
     assert long_hit.to_hit == short_hit.to_hit - 2
 
-    _place(tools, PC, 0, 13)
+    _place(tools, PC, 0, 13, force=True)
     next_turn(tools, "Archer")
     with pytest.raises(InvalidInput, match="65 feet .* beyond .* long range of 60 feet"):
         tools.attack("Archer", "Bow", PC)

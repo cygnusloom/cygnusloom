@@ -3694,8 +3694,9 @@ class Struck(GameEvent):
     def render(self) -> str:
         taken = sum(self.harm.values())
         weapon = f"{self.weapon} ({self.modifier})" if self.modifier else self.weapon
+        strike = f"{self.attacker}'s {weapon}"
         if not self.hit:
-            text = f"{self.attacker} swings the {weapon} at {self.name} and misses"
+            text = f"{strike} misses {self.name}"
             if self.hit_breakdown:
                 text += f" ({breakdown_text(self.hit_breakdown)})"
             elif self.to_hit is not None:
@@ -3716,7 +3717,7 @@ class Struck(GameEvent):
             if self.defeats:
                 text += f" {self.name} is {self.status}."
             return text
-        text = f"{self.attacker} strikes {self.name} with the {weapon}"
+        text = f"{strike} hits {self.name}"
         if self.critical:
             text += " in a critical hit"
         if self.hit_breakdown:

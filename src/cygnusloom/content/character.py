@@ -5869,10 +5869,17 @@ def kind_label(kind: str) -> str:
     return f"Second {label}" if base != kind else label
 
 
-def describe(spec: CharacterSpec, sheet: Sheet, *, show_all_counters: bool = True) -> str:
+def describe(
+    spec: CharacterSpec,
+    sheet: Sheet,
+    *,
+    show_all_counters: bool = True,
+    skip_counters: Sequence[str] = (),
+) -> str:
     """The character as the GM and the player read it, one line per part. Empty parts are left
     out. A player sheet shows every counter, including the zero-valued tracks; an NPC shows only
-    the counters stored on its own record."""
+    the counters stored on its own record. `skip_counters` leaves out counters the character does
+    not track on their own sheet, such as a hireling's experience."""
     lines: list[str] = []
     if sheet.stats:
         lines.append(
@@ -5898,11 +5905,16 @@ def describe(spec: CharacterSpec, sheet: Sheet, *, show_all_counters: bool = Tru
             "Skills: "
             + ", ".join(f"{_skill_name(spec, s)} {level}" for s, level in sheet.skills.items())
         )
-    counter_ids = (
-        list(spec.counters)
-        if show_all_counters
-        else [counter_id for counter_id in sheet.counters if counter_id in spec.counters]
-    )
+    hidden = set(skip_counters)
+    counter_ids = [
+        counter_id
+        for counter_id in (
+            list(spec.counters)
+            if show_all_counters
+            else [counter_id for counter_id in sheet.counters if counter_id in spec.counters]
+        )
+        if counter_id not in hidden
+    ]
     for counter_id in counter_ids:
         rules = spec.counters[counter_id]
         value = sheet.counters.get(counter_id, rules.initial)
