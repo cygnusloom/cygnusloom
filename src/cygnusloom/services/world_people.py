@@ -12,7 +12,6 @@ from cygnusloom.services import hireling_levels
 from cygnusloom.services.character_fields import (
     MAX_FIELD_TEXT,
     MAX_PRONOUNS,
-    RESERVED_DETAILS,
     is_pronouns_detail,
     reserved_detail,
 )
@@ -290,14 +289,13 @@ class PeopleMixin:
                 db.commit()
                 return {"character": character.name, "field": "pronouns", "value": text}
             if found is None:
-                reserved = reserved_detail(field_id, label)
+                reserved = reserved_detail(self.character, field_id, label)
                 if reserved:
                     # A story-only label may not shadow an engine detail such as the
-                    # description or the Characters page summary: the sheet would draw the
-                    # label while the engine kept the old value where that detail belongs.
-                    raise InvalidInput(
-                        f"{label!r} is not a character field; {RESERVED_DETAILS[reserved]}"
-                    )
+                    # description, a counter, or a stat. A field the rule set defines is
+                    # allowed even when it shares a name: WWN's player Personality and Accent
+                    # fields are the character's own, not the NPC's traits.
+                    raise InvalidInput(f"{label!r} is not a character field; {reserved}")
                 if not force:
                     raise InvalidInput(
                         f"there is no character field named {field!r}; use one of "

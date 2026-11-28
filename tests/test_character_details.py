@@ -139,11 +139,34 @@ def test_a_hirelings_manner_changes_but_not_its_sheet(
         "defeated",
         "retired",
         "out of play",
+        "armor",
+        "defense",
+        "AC",
+        "stats",
+        "skills",
+        "conditions",
+        "current",
+        "features",
     ],
 )
 def test_a_forced_field_cannot_shadow_a_built_in_character_detail(
     client_factory: Callable[[], TestClient], field: str
 ):
+    client, campaign_id = campaign_ready_fast(client_factory)
+    tools = tools_for(client.app, campaign_id)
+
+    with pytest.raises(InvalidInput, match="is not a character field"):
+        tools.set_character_field("Ada", field, "anything", force=True)
+
+    assert field not in character_named(client.app, campaign_id, "Ada").fields
+
+
+@pytest.mark.parametrize("field", ["Focus", "focus", "Resolve", "resolve"])
+def test_a_forced_field_cannot_shadow_a_counter_or_stat(
+    client_factory: Callable[[], TestClient], field: str
+):
+    # The fixture rule set tracks Focus as a counter and Resolve as a stat. A story-only label
+    # with either name would draw a second, disagreeing value beside the one the sheet tracks.
     client, campaign_id = campaign_ready_fast(client_factory)
     tools = tools_for(client.app, campaign_id)
 
@@ -186,6 +209,10 @@ def test_a_defined_field_may_share_a_name_with_an_engine_detail(
         "value": "Dry and watchful.",
     }
     assert character_named(app, campaign_id, NAME).fields["personality"] == "Dry and watchful."
+
+    # The rule set's skills are still the sheet's own, so a story-only label may not take one.
+    with pytest.raises(InvalidInput, match="is not a character field"):
+        tools.set_character_field(NAME, "Notice", "expert", force=True)
 
 
 def test_an_old_forced_pronoun_field_folds_into_the_character(
