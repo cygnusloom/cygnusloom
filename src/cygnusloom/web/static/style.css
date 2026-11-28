@@ -378,6 +378,56 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 .chat .transcript-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 .chat .transcript { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .chat .composer { flex-shrink: 0; }
+/* The quick-action strip above the message box: one line of icon buttons that scroll
+   sideways, so a character with many spells and items does not take over the chat. The
+   menu button stays pinned at the end and opens the labelled, sortable list. */
+.chat .quick-actions-row { flex-shrink: 0; }
+.quick-actions-row {
+  display: flex; align-items: center; gap: 0.25rem; min-width: 0;
+  padding: 0 0 0.35rem;
+}
+.quick-actions {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 0.25rem;
+  flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+}
+.quick-actions::-webkit-scrollbar { display: none; }
+.quick-action, .quick-actions-menu {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 1.9rem; height: 1.9rem; padding: 0;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--field); color: var(--text); cursor: pointer;
+}
+.quick-action img { width: 1.15rem; height: 1.15rem; }
+.quick-actions-menu { color: var(--muted); }
+.quick-actions-menu svg { width: 1.1rem; height: 1.1rem; }
+.quick-action:hover, .quick-action:focus-visible,
+.quick-actions-menu:hover, .quick-actions-menu:focus-visible {
+  border-color: var(--accent); color: var(--accent);
+}
+.quick-actions-dialog { width: min(26rem, calc(100% - 2rem)); }
+.quick-actions-dialog-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+}
+.quick-actions-sort {
+  display: flex; align-items: center; gap: 0.4rem;
+  font-size: 0.8rem; color: var(--muted);
+}
+.quick-actions-sort select { width: auto; }
+.quick-actions-list {
+  display: flex; flex-direction: column; gap: 0.3rem;
+  max-height: min(60dvh, 28rem); overflow-y: auto; margin: 0.85rem 0;
+}
+.quick-action-row {
+  display: flex; align-items: center; gap: 0.55rem; width: 100%;
+  padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--field); color: var(--text); text-align: left;
+  font-size: 0.9rem; cursor: pointer;
+}
+.quick-action-row img { width: 1.35rem; height: 1.35rem; flex: none; }
+.quick-action-row:hover, .quick-action-row:focus-visible {
+  border-color: var(--accent); color: var(--accent);
+}
 .jump-to-bottom {
   position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 2;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1427,6 +1477,10 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   /* 16px or larger stops iOS Safari from zooming when a field gets focus. The message box
      starts at one row and grows with the text, so it does not reserve empty space. */
   input, select, textarea { font-size: 16px; }
+  .quick-actions-row { gap: 0.2rem; padding-bottom: 0.2rem; }
+  .quick-action, .quick-actions-menu { width: 1.8rem; height: 1.8rem; }
+  .quick-action img { width: 1.05rem; height: 1.05rem; }
+  .quick-actions-menu svg { width: 1rem; height: 1rem; }
   .composer { flex-direction: column; align-items: stretch; gap: 0.35rem; }
   .composer textarea {
     flex: none; font-size: 16px; height: 2.5rem; min-height: 2.5rem; max-height: 8rem;

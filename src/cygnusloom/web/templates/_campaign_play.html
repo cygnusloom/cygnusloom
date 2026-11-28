@@ -224,6 +224,21 @@
           {% endif %}
           {% if waiting_for %}<p class="turn-note" data-turn-note role="status">{{ waiting_for }}</p>{% else %}<p class="turn-note" data-turn-note role="status" hidden></p>{% endif %}
           <p class="typing-note" data-typing-note role="status" hidden></p>
+          {% set action_sheet = scene.action_sheet %}
+          {% if action_sheet and action_sheet.quick_actions and not (pending or advancement_due or composer_blocked or credits_blocked) %}
+          <div class="quick-actions-row">
+            <div class="quick-actions" role="toolbar" aria-label="Quick actions" aria-orientation="horizontal" data-quick-actions data-campaign="{{ campaign.id }}" data-character="{{ action_sheet.name }}">
+              {% for action in action_sheet.quick_actions %}
+              <button type="button" class="quick-action" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ loop.index0 }}" title="{{ action.label }}" aria-label="{{ action.label }}">
+                <img src="{{ icon_path(action.icon) }}" alt="" aria-hidden="true">
+              </button>
+              {% endfor %}
+            </div>
+            <button type="button" class="quick-actions-menu" data-dialog-target="dialog-quick-actions" aria-haspopup="dialog" aria-label="All actions" title="All actions">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+            </button>
+          </div>
+          {% endif %}
           <form method="post" action="/campaigns/{{ campaign.id }}/messages" data-stream-action="/campaigns/{{ campaign.id }}/messages/stream" data-player-name="{{ acting_name }}" data-blocked="{{ '1' if (pending or advancement_due or composer_blocked or credits_blocked) else '0' }}" class="composer" id="composer" data-no-busy{% if members|length > 1 %} data-typing-url="/campaigns/{{ campaign.id }}/typing" data-viewer-id="{{ viewer_id }}"{% endif %}>
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <textarea name="content" rows="3" required maxlength="8000" placeholder="{{ ('Add credits to continue' if credits_blocked and not single_player else ('Level up first' if advancement_due else (waiting_for if waiting_for else ('Answer the GM above first' if pending else 'Message')))) }}"{% if pending or advancement_due or composer_blocked or credits_blocked %} disabled{% endif %}>{{ draft }}</textarea>

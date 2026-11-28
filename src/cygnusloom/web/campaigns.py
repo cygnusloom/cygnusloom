@@ -140,7 +140,14 @@ from cygnusloom.services.membership import (
 from cygnusloom.services.music import music_view
 from cygnusloom.services.state import Threat
 from cygnusloom.services.tools import check_arguments
-from cygnusloom.services.views import get_statblock, map_view, scene_view, story_view, time_view
+from cygnusloom.services.views import (
+    QuickActionContext,
+    get_statblock,
+    map_view,
+    scene_view,
+    story_view,
+    time_view,
+)
 from cygnusloom.web.character_form import (
     WRITE_IN_SUFFIX,
     campaign_submission_from_form,
@@ -2409,6 +2416,16 @@ def _campaign_page(
     magic = rule_set.magic if rule_set is not None else None
     spec = rule_set.character if rule_set else NO_CHARACTER
     options = rule_set.campaign if rule_set else NO_CAMPAIGN
+    quick_actions = (
+        QuickActionContext(
+            rules=rule_set.quick_actions,
+            unarmed=rule_set.combat is not None and rule_set.combat.mode != "none",
+            prepared_magic=rule_set.capabilities.magic == "prepared",
+            item_kind_icons=magic.item_kind_icons if magic is not None else {},
+        )
+        if rule_set is not None
+        else None
+    )
     # Read the newest event before folding the state. If another player writes in between,
     # the state includes that event and the live stream sees a newer one, so the page catches
     # up instead of believing it is current.
@@ -2720,6 +2737,7 @@ def _campaign_page(
             level_up=(
                 next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
             ),
+            quick_actions=quick_actions,
         ),
         "world_map": world_map,
         "time": time_view(world.state, rule_set.clock if rule_set else None),

@@ -367,9 +367,14 @@
         transcript.dataset.showThinking === "1",
     );
 
-    // The encounter prompt, the advancement pause, and the waiting note sit between the chat
-    // and the composer.
-    for (const selector of [".encounter-turn", ".advancement-pause", ".turn-note"]) {
+    // The encounter prompt, the advancement pause, the waiting note, and the quick-action
+    // strip sit between the chat and the composer.
+    for (const selector of [
+      ".encounter-turn",
+      ".advancement-pause",
+      ".turn-note",
+      ".quick-actions-row",
+    ]) {
       const current = currentPlay.querySelector(selector);
       const fresh = freshPlay.querySelector(selector);
       const freshMarkup = fresh?.outerHTML ?? "";
