@@ -453,7 +453,7 @@ def gain_xp(
             employer = found.employer or "their employer"
             raise InvalidInput(
                 f"{found.name} is a hireling and levels with {employer}; "
-                f"award experience to {employer} instead"
+                f"award experience to {employer} instead, but do not double-award if you have already done so."
             )
         level = found.counters.get("level", 1)
         return _chart_level(level, progression, found.name, "experience")

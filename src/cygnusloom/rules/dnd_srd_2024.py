@@ -2171,7 +2171,7 @@ def award_xp(character: str, amount: int, ctx: ToolContext, cause: str = "") -> 
         employer = found.employer or "their employer"
         raise InvalidInput(
             f"{found.name} is a hireling and levels with {employer}; "
-            f"award experience to {employer} instead"
+            f"award experience to {employer} instead, but do not double-award if you have already done so."
         )
     rules = next(iter(ctx.world.level_ups.values()), None)
     if rules is not None and rules.leveling_option:
