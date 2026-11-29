@@ -1185,6 +1185,27 @@ class ConditionRules:
     modifies: Mapping[str, int] = field(default_factory=dict)
     # Advantage or disadvantage this condition imposes, keyed by the kind of roll.
     roll_modes: Mapping[str, str] = field(default_factory=dict)
+    # Whether the condition stops the character from taking actions at all.
+    prevents_actions: bool = False
+    # Whether the condition reduces the character's speed to zero.
+    speed_zero: bool = False
+    # Saves this condition makes fail automatically, such as Strength and Dexterity while
+    # Paralyzed, and saves it makes with Disadvantage.
+    auto_fail_saves: tuple[str, ...] = ()
+    save_disadvantage: tuple[str, ...] = ()
+    # Attacks against the character crit automatically within this many feet.
+    auto_crit_within: int = 0
+    # The roll mode for attacks against the character from farther than 5 feet.
+    attack_against_far: str = ""
+    # The condition's contribution grows with a counter, such as Exhaustion levels.
+    level_counter: str = ""
+    level_max: int = 0
+    modifies_per_level: Mapping[str, int] = field(default_factory=dict)
+    speed_penalty_per_level: int = 0
+    # A condition may make the character resistant to every damage type, or immune to other
+    # conditions.
+    resistance_all: bool = False
+    condition_immunities: tuple[str, ...] = ()
     dying: bool = False
     fatal: bool = False
 
@@ -1674,6 +1695,9 @@ class DyingRules:
     outside_harm: tuple[str, ...] = ()
     dying_hours: int = 0
     dying_rounds: int = 0
+    # A character at 0 hit points makes a death save at the start of each turn instead of
+    # following a clock, as in the SRD.
+    death_saves: bool = False
     dying_conditions: tuple[str, ...] = ()
     fatal_conditions: tuple[str, ...] = ()
     aid_items: tuple[str, ...] = ()
@@ -4468,6 +4492,8 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "defense_bonus",
             "temporary_defense_bonus",
             "temporary_immunities",
+            "temporary_hit_points",
+            "grants_action",
             "picks",
             "repeatable",
             "level_hp_bonus",
@@ -6088,6 +6114,7 @@ def _load_combat(
             "modifiers",
             "dying_hours",
             "dying_rounds",
+            "death_saves",
             "armor_max",
             "aid_items",
             "unarmed",
@@ -6226,6 +6253,7 @@ def _load_combat(
             outside_harm=outside_harm,
             dying_hours=_whole(data, "dying_hours", label, 0) if "dying_hours" in data else 0,
             dying_rounds=(_whole(data, "dying_rounds", label, 0) if "dying_rounds" in data else 0),
+            death_saves=bool(data.get("death_saves", False)),
             dying_conditions=tuple(c.id for c in conditions.values() if c.dying),
             fatal_conditions=tuple(c.id for c in conditions.values() if c.fatal),
             aid_items=_names(data, "aid_items", label),
@@ -8798,6 +8826,7 @@ def _load_conditions(
     stored = frozenset(
         d.id for d in definitions if d.type == "condition" and d.data.get("derived") is None
     )
+    counter_ids = {d.id for d in definitions if d.type == "counter"}
     conditions: dict[str, ConditionRules] = {}
     for d in definitions:
         if d.type != "condition":
@@ -8817,6 +8846,18 @@ def _load_conditions(
                 "derived",
                 "modifies",
                 "roll_modes",
+                "prevents_actions",
+                "speed_zero",
+                "auto_fail_saves",
+                "save_disadvantage",
+                "auto_crit_within",
+                "attack_against_far",
+                "level_counter",
+                "level_max",
+                "modifies_per_level",
+                "speed_penalty_per_level",
+                "resistance_all",
+                "condition_immunities",
                 "dying",
                 "fatal",
             },
@@ -8830,6 +8871,15 @@ def _load_conditions(
         derived = _load_derived(d.data.get("derived"), character, label)
         if derived is not None and (ends or on_end):
             raise ContentError(f"{label}: a derived condition cannot have 'ends' or 'on_end'")
+        level_counter = _optional_text(d.data, "level_counter", label) or ""
+        if level_counter and level_counter not in counter_ids:
+            raise ContentError(f"{label}: 'level_counter' names no counter ({level_counter!r})")
+        far_mode = _optional_text(d.data, "attack_against_far", label) or ""
+        if far_mode and far_mode not in CONDITION_ROLL_MODES:
+            raise ContentError(
+                f"{label}: 'attack_against_far' must be advantage or disadvantage"
+            )
+        condition_immunities = _names(d.data, "condition_immunities", label)
         conditions[d.id] = ConditionRules(
             id=d.id,
             label=required_text(d.data, "label", label),
@@ -8839,9 +8889,32 @@ def _load_conditions(
             derived=derived,
             modifies=_load_modifies(d.data.get("modifies", {}), character, label),
             roll_modes=_load_roll_modes(d.data.get("roll_modes", {}), label),
+            prevents_actions=_flag_default(d.data, "prevents_actions", label, False),
+            speed_zero=_flag_default(d.data, "speed_zero", label, False),
+            auto_fail_saves=_names(d.data, "auto_fail_saves", label),
+            save_disadvantage=_names(d.data, "save_disadvantage", label),
+            auto_crit_within=_optional_whole(d.data, "auto_crit_within", label) or 0,
+            attack_against_far=far_mode,
+            level_counter=level_counter,
+            level_max=_optional_whole(d.data, "level_max", label) or 0,
+            modifies_per_level=_load_modifies(
+                d.data.get("modifies_per_level", {}), character, label
+            ),
+            speed_penalty_per_level=(
+                _optional_whole(d.data, "speed_penalty_per_level", label) or 0
+            ),
+            resistance_all=_flag_default(d.data, "resistance_all", label, False),
+            condition_immunities=condition_immunities,
             dying=_flag_default(d.data, "dying", label, False),
             fatal=_flag_default(d.data, "fatal", label, False),
         )
+    for rules in conditions.values():
+        for condition_id in rules.condition_immunities:
+            if condition_id not in conditions:
+                raise ContentError(
+                    f"{template}: condition {rules.id!r} is immune to unknown "
+                    f"condition {condition_id!r}"
+                )
     return conditions
 
 

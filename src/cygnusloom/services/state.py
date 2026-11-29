@@ -443,6 +443,11 @@ class Character:
     # Damage sources the short-lived feature also wards off, such as the Shield spell's Magic
     # Missile immunity. Cleared with `temporary_defense`.
     temporary_immunities: list[str] = field(default_factory=list)
+    # Hit points granted by a feature such as False Life. They absorb damage before hit points
+    # and are cleared by a long rest.
+    temporary_hp: int = 0
+    # Whether the character is at 0 hit points and on death saves rather than a timed clock.
+    death_saves: bool = False
 
     @property
     def out_of_play(self) -> bool:
@@ -790,6 +795,8 @@ class Encounter:
     # Actions and bonus actions spent this turn. They reset when the turn begins.
     actions_used: int = 0
     bonus_actions_used: int = 0
+    # Extra actions granted this turn by Action Surge, Haste, or a similar effect.
+    extra_actions: int = 0
     # Attack actions a forced, out-of-turn strike spends when the striker's own turn opens.
     # Keys are name_key, and the count is added to that turn's attack budget.
     pending_attacks: dict[str, int] = field(default_factory=dict)
@@ -1287,6 +1294,7 @@ def _reset_turn_budget(encounter: Encounter) -> None:
     encounter.extra_attacks = []
     encounter.actions_used = 0
     encounter.bonus_actions_used = 0
+    encounter.extra_actions = 0
 
 
 def _is_up_next(encounter: Encounter, name: str) -> bool:
@@ -1331,14 +1339,29 @@ def _sits_out_first_round(encounter: Encounter, character: Character) -> bool:
     )
 
 
+def out_for_turn(character: Character) -> bool:
+    """Whether a participant is passed over for a turn. A dying SRD character is defeated but
+    still takes the turn on which their death save is rolled."""
+    if not out_of_fight(character):
+        return False
+    dying = (
+        character.kind == PC_KIND
+        and character.defeated
+        and not character.dead
+        and not character.stable
+        and character.death_saves
+    )
+    return not dying
+
+
 def _skip_defeated(encounter: Encounter, state: CampaignState) -> None:
     """Pass the turn over participants who are out of the fight, and over a player character who
     lost the first round's initiative save. It stays put when everyone is out."""
-    if all(out_of_fight(state.characters[name_key(name)]) for name in encounter.order):
+    if all(out_for_turn(state.characters[name_key(name)]) for name in encounter.order):
         return
     while True:
         character = state.characters[name_key(encounter.order[encounter.up])]
-        if not (out_of_fight(character) or _sits_out_first_round(encounter, character)):
+        if not (out_for_turn(character) or _sits_out_first_round(encounter, character)):
             return
         encounter.up += 1
         if encounter.up >= len(encounter.order):

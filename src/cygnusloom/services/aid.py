@@ -59,6 +59,9 @@ def stabilize(
     ):
         raise InvalidInput(f"{character.name} is not dying")
     record(db, campaign_id, CharacterStabilized(name=character.name, by=by))
+    hook = getattr(combat.module, "stabilized", None) if combat.module is not None else None
+    if callable(hook):
+        hook(db, campaign_id, character.name)
     db.commit()
     ended = []
     for cid in combat.dying_conditions:

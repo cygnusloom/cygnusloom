@@ -475,6 +475,11 @@ class Feature:
     # Damage sources this feature makes the character immune to for the same short time, such
     # as the Shield spell's immunity to Magic Missile.
     temporary_immunities: tuple[str, ...] = ()
+    # A dice formula or fixed number of temporary hit points the feature grants, such as False
+    # Life's 2d4+4.
+    temporary_hit_points: str = ""
+    # Whether using the feature grants one extra action this turn, as Action Surge does.
+    grants_action: bool = False
     # A feature that may be taken again as a distinct choice.
     repeatable: bool = False
     # Extra maximum hit points this feature adds for every character level, such as Die Hard's 2.
@@ -2212,6 +2217,14 @@ def load_feature(
         )
     if len(set(temporary_immunities)) != len(temporary_immunities):
         raise ContentError(f"{label}: 'temporary_immunities' names a source more than once")
+    temporary_hit_points = data.get("temporary_hit_points", "")
+    if not isinstance(temporary_hit_points, str) or (
+        temporary_hit_points and not temporary_hit_points.strip()
+    ):
+        raise ContentError(f"{label}: 'temporary_hit_points' must be a dice formula")
+    grants_action = data.get("grants_action", False)
+    if not isinstance(grants_action, bool):
+        raise ContentError(f"{label}: 'grants_action' must be true or false")
     icon = data.get("icon")
     if icon is not None and (not isinstance(icon, str) or not icon.strip()):
         raise ContentError(f"{label}: 'icon' must be the name of an icon")
@@ -2265,6 +2278,8 @@ def load_feature(
         defense_bonus=defense_bonus,
         temporary_defense_bonus=temporary_defense_bonus,
         temporary_immunities=tuple(temporary_immunities),
+        temporary_hit_points=temporary_hit_points,
+        grants_action=grants_action,
         repeatable=repeatable,
         level_hp_bonus=level_hp_bonus,
         stabilizes=stabilizes,

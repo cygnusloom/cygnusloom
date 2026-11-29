@@ -34,13 +34,19 @@ from cygnusloom.services.combat.damage import (
     _injury_from_hit,
     _living,
     _require_impaired,
+    absorb_temporary_hp,
     apply_damage,
     notify_damage_taken,
 )
 from cygnusloom.services.combat.initiative import _no_initiative_pending
 from cygnusloom.services.combat.save import _save
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.conditions import active_conditions, condition_roll_mode
+from cygnusloom.services.conditions import (
+    active_conditions,
+    condition_roll_mode,
+    damage_resisted,
+    prevents_actions,
+)
 from cygnusloom.services.encounters import (
     _participant,
     acting_error,
@@ -465,6 +471,7 @@ def _strike(
     nonlethal: bool = False,
     damage_type: str = "",
     spec: CharacterSpec | None = None,
+    conditions: Mapping[str, ConditionRules] | None = None,
     hit_breakdown: dict[str, Any] | None = None,
     damage_breakdown: dict[str, Any] | None = None,
     shock_breakdown: dict[str, Any] | None = None,
@@ -494,13 +501,15 @@ def _strike(
         )
     if target.save_due is not None:
         raise InvalidInput(f"{target.name} must make their {target.save_due} save first")
-    if damage_type and spec is not None:
-        resisted = any(
-            damage_type.casefold() in (feature.resistances or ())
-            and (not feature.active_mark or target.marks.get(feature.active_mark))
-            for feature_id in target.features
-            if (feature := spec.features.get(feature_id)) is not None
-        )
+    if damage_type:
+        resisted = damage_resisted(target, conditions, damage_type)
+        if not resisted and spec is not None:
+            resisted = any(
+                damage_type.casefold() in (feature.resistances or ())
+                and (not feature.active_mark or target.marks.get(feature.active_mark))
+                for feature_id in target.features
+                if (feature := spec.features.get(feature_id)) is not None
+            )
         if resisted:
             raw = max(0, raw // 2)
     defense = 0 if ignores_armor else target.armor
@@ -566,6 +575,9 @@ def _strike(
                 for stat, amount in graze_damage.harm.items():
                     harm[stat] = harm.get(stat, 0) + amount
                 graze_taken = sum(graze_damage.harm.values())
+            temporary_absorbed = absorb_temporary_hp(
+                db, campaign_id, combat, target, harm
+            )
             defeats, status = _defeat_after_harm(combat, target, harm, nonlethal=nonlethal)
             record(
                 db,
@@ -609,6 +621,8 @@ def _strike(
                 "to_hit": to_hit,
                 "defeated": load_state(db, campaign_id).characters[name_key(target.name)].defeated,
             }
+            if temporary_absorbed:
+                result["temporary"] = temporary_absorbed
             result.update(
                 notify_damage_taken(
                     db,
@@ -630,6 +644,7 @@ def _strike(
     if target.invincible:
         # The whole hit is absorbed, so the log reads as a blow turned aside rather than a miss.
         damage = Damage(absorbed=raw, harm={}, save=None)
+    temporary_absorbed = absorb_temporary_hp(db, campaign_id, combat, target, damage.harm)
     defeats, status = _defeat_after_harm(combat, target, damage.harm, nonlethal=nonlethal)
     record(
         db,
@@ -738,6 +753,8 @@ def _strike(
         checks = check_morale(db, campaign_id, combat, rng, target.name, plus=plus)
         if checks:
             result["morale"] = checks
+    if temporary_absorbed:
+        result["temporary"] = temporary_absorbed
     result["defeated"] = load_state(db, campaign_id).characters[name_key(target.name)].defeated
     _end_if_one_side_left(db, campaign_id)
     result.update(
@@ -804,6 +821,8 @@ def attack(
     state = load_state(db, campaign_id)
     _no_initiative_pending(state)
     source = _participant(state, attacker)
+    if prevents_actions(source, conditions):
+        raise InvalidInput(f"{source.name} is incapacitated and cannot attack")
     if reaction:
         if targets:
             raise InvalidInput(
@@ -867,6 +886,7 @@ def attack(
             hit_penalty=distance.penalty,
             damage_modifier=damage_modifier,
             roll_mode=roll_mode,
+            conditions=conditions,
         )
         if state.encounter is not None:
             _mark_attack(db, campaign_id, source.name, weapon=name)
@@ -893,6 +913,7 @@ def attack(
             hit_penalty=distance.penalty,
             damage_modifier=damage_modifier,
             roll_mode=roll_mode,
+            conditions=conditions,
         )
         if state.encounter is not None:
             _mark_attack(db, campaign_id, source.name, weapon=name)
@@ -1020,6 +1041,7 @@ def attack(
         no_shock=not distance.melee,
         nonlethal=nonlethal,
         spec=spec,
+        conditions=conditions,
         hit_breakdown=hit_breakdown,
         damage_breakdown=damage_breakdown,
         shock_breakdown=shock_breakdown,
@@ -1056,6 +1078,7 @@ def _blast_attack(
     hit_penalty: int = 0,
     damage_modifier: int = 0,
     roll_mode: str = "normal",
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """An NPC's attack with Blast. Each target in its area rolls separately. With no area given,
     the area is the named target alone, so its dice roll once. Against a group, blast damage is
@@ -1114,6 +1137,7 @@ def _blast_attack(
                 shock=shock,
                 shock_ac=shock_ac,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
             )
         )
@@ -1136,6 +1160,7 @@ def _blast(
     hit_penalty: int = 0,
     damage_modifier: int = 0,
     roll_mode: str = "normal",
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """A group's attack, which has Blast: it rolls the rule set's blast dice separately for each living
     individual on the other side. The named target must be one of them. Every one is hit unless the
@@ -1209,6 +1234,7 @@ def _blast(
                 shock=shock,
                 shock_ac=shock_ac,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
             )
         )
@@ -1325,6 +1351,7 @@ def resolve_attacks(
             rolls,
             plus=plus,
             spec=spec,
+            conditions=conditions,
             roll_mode=roll_mode,
         )
         if state.encounter is not None:
@@ -1393,6 +1420,7 @@ def _strike_each(
     *,
     plus: str,
     spec: CharacterSpec | None = None,
+    conditions: Mapping[str, ConditionRules] | None = None,
     roll_mode: str = "normal",
 ) -> dict[str, Any]:
     """Apply each planned attack in turn, with the damage it already rolled. The attacks stop once
@@ -1422,6 +1450,7 @@ def _strike_each(
                 shock_ac=attack.shock_ac,
                 nonlethal=attack.nonlethal,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
             )
         )
@@ -1532,6 +1561,8 @@ def player_attack(
         reaction=reaction,
     )
     state, pc, struck = prepared.state, prepared.pc, prepared.struck
+    if prevents_actions(pc, conditions):
+        raise InvalidInput(f"{pc.name} is incapacitated and cannot attack")
     mastery = prepared.mastery
     if reaction:
         _mark_reaction(db, campaign_id, pc.name)
@@ -1658,6 +1689,7 @@ def player_attack(
         nonlethal=nonlethal,
         damage_type=weapon_feature.damage_type if weapon_feature is not None else "",
         spec=spec,
+        conditions=conditions,
         hit_breakdown=hit_breakdown,
         damage_breakdown=damage_breakdown,
         shock_breakdown=shock_breakdown,
@@ -2087,12 +2119,14 @@ def _require_attack(
         encounter is not None
         and combat.actions_per_turn
         and encounter.attacked == 0
-        and encounter.actions_used >= combat.actions_per_turn
+        and encounter.actions_used >= combat.actions_per_turn + encounter.extra_actions
     ):
         raise InvalidInput(
             f"{actor.name} has no action left this turn; end the turn before attacking again"
         )
-    limit = combat.attacks_per_turn_for(actor)
+    limit = combat.attacks_per_turn_for(actor) + (
+        encounter.extra_actions if encounter is not None else 0
+    )
     if encounter is None or encounter.attacked < limit:
         return
     if limit == 1:

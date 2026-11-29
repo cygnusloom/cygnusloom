@@ -1,0 +1,205 @@
+"""Regression tests for the generic combat core: conditions, temporary hit points, death
+saves, revival, extra actions, and the named combat actions."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from cygnusloom.rules import dnd_srd_2024
+from cygnusloom.services import conditions as conditions_service
+from cygnusloom.services import death
+from cygnusloom.services.common import InvalidInput
+from cygnusloom.services.events import CharacterDied, current, load_state, record
+
+from .factories import character_named
+from .test_dnd_srd_play import _campaign, _fight
+
+
+def _ready_fight(
+    client_factory: Callable[[], TestClient],
+) -> tuple[TestClient, int, object, object]:
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools, _ = _fight(client, campaign_id)
+    dnd_srd_2024.roll_initiative(ctx)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+    return client.app, campaign_id, ctx, tools
+
+
+def test_temporary_hit_points_absorb_damage_before_hit_points(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    before = current(character_named(app, campaign_id, "Rook"), "hp")
+    tools.grant_temporary_hit_points("Rook", 5, "False Life")
+
+    result = tools.harm_character("Rook", "hp", 3, "a test blow")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["temporary"] == 3
+    assert character.temporary_hp == 2
+    assert current(character, "hp") == before
+
+
+def test_temporary_hit_points_do_not_stack_and_overflow_hurts(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    before = current(character_named(app, campaign_id, "Rook"), "hp")
+    tools.grant_temporary_hit_points("Rook", 5)
+    tools.grant_temporary_hit_points("Rook", 3)
+    character = character_named(app, campaign_id, "Rook")
+    assert character.temporary_hp == 5
+
+    tools.harm_character("Rook", "hp", 8, "a test blow")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.temporary_hp == 0
+    assert current(character, "hp") == before - 3
+
+
+def test_a_long_rest_clears_temporary_hit_points(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.grant_temporary_hit_points("Rook", 5)
+
+    tools.rest("long", advance_clock=True)
+
+    assert character_named(app, campaign_id, "Rook").temporary_hp == 0
+
+
+def test_an_incapacitating_condition_stops_a_feature(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "stunned", "a test")
+
+    with pytest.raises(InvalidInput, match="incapacitated and cannot act"):
+        dnd_srd_2024.use_feature("Rook", "second-wind", ctx)
+
+
+def test_a_grappled_character_has_no_speed(client_factory: Callable[[], TestClient]) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "grappled", "a test")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert conditions_service.speed_zero(character, tools.conditions) is True
+
+
+def test_exhaustion_levels_stack_and_a_long_rest_removes_one(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "exhaustion", "a forced march")
+    tools.add_condition("Rook", "exhaustion", "a second forced march")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 2
+    assert conditions_service.condition_modifier(character, tools.conditions, "attack") == -4
+
+    tools.rest("long", advance_clock=True)
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 1
+    assert "exhaustion" in character.conditions
+
+    tools.rest("long", advance_clock=True)
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 0
+    assert "exhaustion" not in character.conditions
+
+
+def test_a_dying_character_rolls_a_death_save_at_the_start_of_a_turn(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.harm_character("Rook", "hp", 99, "a test fall")
+    character = character_named(app, campaign_id, "Rook")
+    assert character.defeated
+    assert death.death_save_due(character)
+
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.dead or character.stable or sum(character.counters.values()) > 0
+
+
+def test_revival_returns_a_dead_character_to_play(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    with Session(app.state.engine) as db:
+        record(db, campaign_id, CharacterDied(name="Rook", cause="a test"))
+        db.commit()
+    assert character_named(app, campaign_id, "Rook").dead
+
+    result = tools.revive_character("Rook", 4, "Revivify", "Wren")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["revived"] is True
+    assert not character.dead and not character.defeated
+    assert current(character, "hp") == 4
+
+
+def test_the_dodge_and_hide_actions_spend_the_action_and_add_their_condition(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    result = tools.combat_action("Rook", "dodge")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["condition"] == "dodging"
+    assert "dodging" in character.conditions
+    assert _state(app, campaign_id).encounter.actions_used == 1
+
+
+def test_help_names_a_creature_and_does_not_spend_an_action_when_it_is_missing(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput, match="there is no character named"):
+        tools.combat_action("Rook", "help", target="Nobody")
+    assert _state(app, campaign_id).encounter.actions_used == 0
+
+    result = tools.combat_action("Rook", "help", target="Foe")
+
+    assert result["target"] == "Foe"
+    assert "helped" in character_named(app, campaign_id, "Foe").conditions
+
+
+def test_ready_records_the_trigger_that_releases_it(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput, match="Readied action needs the trigger"):
+        tools.combat_action("Rook", "ready")
+    tools.combat_action("Rook", "ready", trigger="the ogre comes through the door")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.marks["readied"]["trigger"] == "the ogre comes through the door"
+
+
+def test_an_extra_action_allows_a_second_action_in_the_same_turn(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.grant_extra_action("Rook", 1)
+
+    tools.use_turn_resource("Rook", "action", "Dodge")
+    tools.use_turn_resource("Rook", "action", "Dash")
+
+    assert _state(app, campaign_id).encounter.actions_used == 2
+
+
+def _state(app: FastAPI, campaign_id: int) -> object:
+    with Session(app.state.engine) as db:
+        return load_state(db, campaign_id)

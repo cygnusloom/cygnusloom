@@ -14,7 +14,9 @@ from cygnusloom.content.library import ALL_STATS, ALWAYS_CONDITION_END, CombatRu
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     Character,
+    CharacterDied,
     ConditionEnded,
+    CounterChanged,
     current,
     load_state,
     name_key,
@@ -64,16 +66,101 @@ def condition_roll_mode(
     return "advantage" if "advantage" in modes else "disadvantage" if "disadvantage" in modes else "normal"
 
 
+def _level(character: Character, rules: ConditionRules) -> int:
+    """The number of levels a leveled condition has, at least one while it is held."""
+    if not rules.level_counter:
+        return 1
+    return max(1, int(character.counters.get(rules.level_counter, 1)))
+
+
+def prevents_actions(
+    character: Character, conditions: Mapping[str, ConditionRules] | None
+) -> bool:
+    """Whether a condition stops every action, such as Incapacitated or Paralyzed."""
+    return bool(
+        conditions
+        and any(
+            rules.prevents_actions for rules in active_conditions(character, conditions)
+        )
+    )
+
+
+def speed_zero(
+    character: Character, conditions: Mapping[str, ConditionRules] | None
+) -> bool:
+    """Whether a condition fixes the character's speed at zero."""
+    return bool(
+        conditions
+        and any(rules.speed_zero for rules in active_conditions(character, conditions))
+    )
+
+
+def speed_penalty(
+    character: Character, conditions: Mapping[str, ConditionRules] | None
+) -> int:
+    """How many movement cells conditions take away this turn."""
+    if not conditions:
+        return 0
+    return sum(
+        rules.speed_penalty_per_level * _level(character, rules)
+        for rules in active_conditions(character, conditions)
+    )
+
+
+def save_outcome(
+    character: Character, conditions: Mapping[str, ConditionRules] | None, stat: str
+) -> tuple[bool, str]:
+    """Whether a save fails automatically, and the roll mode to use when it does not."""
+    if not conditions:
+        return False, "normal"
+    active = active_conditions(character, conditions)
+    if any(stat in rules.auto_fail_saves for rules in active):
+        return True, "normal"
+    modes = [
+        "disadvantage" if stat in rules.save_disadvantage else "" for rules in active
+    ]
+    return False, "disadvantage" if "disadvantage" in modes else "normal"
+
+
+def damage_resisted(
+    character: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    damage_type: str,
+) -> bool:
+    """Whether a condition makes the character resistant to every damage type."""
+    if not conditions or not damage_type:
+        return False
+    return any(
+        rules.resistance_all for rules in active_conditions(character, conditions)
+    )
+
+
+def condition_immunities(
+    character: Character, conditions: Mapping[str, ConditionRules] | None
+) -> set[str]:
+    """The conditions the character cannot gain because an active condition prevents them."""
+    if not conditions:
+        return set()
+    return {
+        condition_id
+        for rules in active_conditions(character, conditions)
+        for condition_id in rules.condition_immunities
+    }
+
+
 def condition_modifier(
     character: Character, conditions: Mapping[str, ConditionRules] | None, kind: str
 ) -> int:
     """What active conditions add to one kind of roll, such as a save or an attack."""
     if not conditions:
         return 0
-    return sum(
-        rules.modifies.get(kind, 0) + rules.modifies.get(ALL_STATS, 0)
-        for rules in active_conditions(character, conditions)
-    )
+    total = 0
+    for rules in active_conditions(character, conditions):
+        level = _level(character, rules)
+        for key in {kind, ALL_STATS}:
+            total += rules.modifies.get(key, 0)
+            total += rules.modifies_per_level.get(key, 0) * level
+    return total
 
 
 def add_condition(
@@ -96,6 +183,53 @@ def add_condition(
         raise InvalidInput(f"there is no condition named {condition!r}")
     if rules.derived is not None:
         raise InvalidInput(f"{rules.label} holds while the stats say so and cannot be added")
+    if condition in condition_immunities(character, conditions):
+        raise InvalidInput(f"{character.name} is immune to {rules.label}")
+    if condition not in character.conditions and rules.level_counter:
+        counter = rules.level_counter
+        before = int(character.counters.get(counter, 0))
+        if before < 1:
+            record(
+                db,
+                campaign_id,
+                CounterChanged(
+                    name=character.name,
+                    counter=counter,
+                    label=counter.replace("_", " ").title(),
+                    before=before,
+                    after=1,
+                    cause=cause,
+                ),
+            )
+    if condition in character.conditions and rules.level_counter:
+        counter = rules.level_counter
+        before = int(character.counters.get(counter, 0))
+        after = before + 1
+        if rules.level_max:
+            after = min(after, rules.level_max)
+        record(
+            db,
+            campaign_id,
+            CounterChanged(
+                name=character.name,
+                counter=counter,
+                label=counter.replace("_", " ").title(),
+                before=before,
+                after=after,
+                cause=cause,
+            ),
+        )
+        if rules.level_max and after >= rules.level_max:
+            record(
+                db,
+                campaign_id,
+                CharacterDied(
+                    name=character.name,
+                    cause=f"from {rules.label} at level {after}",
+                ),
+            )
+        db.commit()
+        return {"character": character.name, "condition": condition, "level": after}
     gain_condition(db, campaign_id, character.name, condition, cause, combat)
     db.commit()
     return {"character": character.name, "condition": condition}

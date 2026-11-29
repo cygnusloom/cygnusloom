@@ -9,7 +9,8 @@
     "rank": 2,
     "picks": [],
     "resource_counter": "action_surge",
-    "turn_resource": ""
+    "turn_resource": "",
+    "grants_action": true
   },
   {
     "type": "feature",

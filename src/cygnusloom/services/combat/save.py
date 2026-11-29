@@ -2,6 +2,7 @@
 
 import random
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sqlmodel import Session
@@ -15,7 +16,7 @@ from cygnusloom.content.lookup import AmbiguousId, resolve_id
 from cygnusloom.services import death, reactions, resolution
 from cygnusloom.services.combat.damage import _end_if_one_side_left
 from cygnusloom.services.common import InvalidInput, whole_number
-from cygnusloom.services.conditions import end_condition
+from cygnusloom.services.conditions import end_condition, save_outcome
 from cygnusloom.services.events import (
     PC_KIND,
     Character,
@@ -161,6 +162,8 @@ def player_save(
         stat = _hazard_stat(stat, known, spec)
         roll = whole_number(roll, "roll", 1, combat.check_sides)
         result = resolve_save(combat, current(pc, stat), rng=rng, roll=roll, plus=plus)
+        if save_outcome(pc, conditions, stat)[0]:
+            result = replace(result, passed=False, automatic=True)
         result, triggered = _save_reaction(
             pc, spec, features, stat, cause, result, combat, rng=rng, plus=plus
         )
@@ -195,6 +198,8 @@ def player_save(
     roll = whole_number(roll, "roll", 1, combat.check_sides)
     stat = pc.save_due
     result = resolve_save(combat, current(pc, stat), rng=rng, roll=roll, plus=plus)
+    if save_outcome(pc, conditions, stat)[0]:
+        result = replace(result, passed=False, automatic=True)
     result, triggered = _save_reaction(
         pc, spec, features, stat, cause, result, combat, rng=rng, plus=plus
     )

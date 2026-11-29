@@ -24,6 +24,7 @@ from cygnusloom.content.library import (
     MAP_STYLES,
     TERRAIN_PATTERNS,
     CombatRules,
+    ConditionRules,
     EncounterGrid,
     EncounterObject,
     EncounterTemplate,
@@ -34,6 +35,7 @@ from cygnusloom.services import death, resolution
 from cygnusloom.services import experience as experience_service
 from cygnusloom.services.campaign_switches import gm_plays_hirelings as campaign_gm_plays_hirelings
 from cygnusloom.services.common import InvalidInput, bounded_text
+from cygnusloom.services.conditions import speed_penalty, speed_zero
 from cygnusloom.services.events import (
     FOES_SIDE,
     NPC_KIND,
@@ -68,11 +70,10 @@ from cygnusloom.services.events import (
     hit_points,
     load_state,
     name_key,
-    out_of_fight,
     record,
     token_labels,
 )
-from cygnusloom.services.state import TOKEN_ICON_NEUTRAL, token_icon
+from cygnusloom.services.state import TOKEN_ICON_NEUTRAL, out_for_turn, token_icon
 
 # Given the entries (name, passed the initiative save, or None for an NPC), the order of round one.
 InitiativeOrder = Callable[[Sequence[tuple[str, bool | None]]], list[str]]
@@ -194,11 +195,15 @@ def _character(state: CampaignState, name: str) -> Character:
 
 
 def _moves_left(
-    encounter: Encounter, grid: EncounterGrid | None, *, charging: bool = False
+    encounter: Encounter,
+    grid: EncounterGrid | None,
+    *,
+    charging: bool = False,
+    penalty: int = 0,
 ) -> int | None:
     if grid is None or (encounter.acting is None and not charging):
         return None
-    return max(0, grid.move_cells - encounter.moved)
+    return max(0, grid.move_cells - penalty - encounter.moved)
 
 
 def _attacks_left(
@@ -209,6 +214,7 @@ def _attacks_left(
     if combat is None or encounter.acting is None:
         return None
     limit = combat.attacks_per_turn_for(acting) if acting is not None else combat.attacks_per_turn
+    limit += encounter.extra_actions
     return max(0, limit - encounter.attacked)
 
 
@@ -236,7 +242,7 @@ def _resource_left(
         return None
     if resource == "action":
         return (
-            max(0, combat.actions_per_turn - encounter.actions_used)
+            max(0, combat.actions_per_turn + encounter.extra_actions - encounter.actions_used)
             if combat.actions_per_turn
             else None
         )
@@ -1438,7 +1444,7 @@ def adjust_turn_order(
     hand_over = False
     if current:
         character = _participant(state, current)
-        if out_of_fight(character):
+        if out_for_turn(character):
             raise InvalidInput(f"{character.name} is out of the fight")
         target = character.name
         # A change of actor begins that turn properly, so a reply can never play out a turn
@@ -1478,6 +1484,7 @@ def place_participant(
     encounter_objects: Mapping[str, EncounterObject] | None = None,
     force: bool = False,
     player_control: bool = False,
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """Move a participant to a cell. Obstacles block; difficult terrain costs two moves per cell
     entered. Without marks or a background, the cost is the plain distance in cells. Only the
@@ -1488,6 +1495,11 @@ def place_participant(
     state = load_state(db, campaign_id)
     encounter = _encounter(state)
     character = _participant(state, name)
+    if not force and conditions and speed_zero(character, conditions):
+        raise InvalidInput(
+            f"{character.name}'s speed is 0; set force true when the story moves them"
+        )
+    movement_penalty = speed_penalty(character, conditions) if conditions else 0
     entry = state.maps[name_key(encounter.map)]
     if not (_is_int(column) and _is_int(row)) or not (
         0 <= column < entry.columns and 0 <= row < entry.rows
@@ -1552,7 +1564,7 @@ def place_participant(
             "column": column,
             "row": row,
             "cost": 0,
-            "moves_left": _moves_left(encounter, grid, charging=charging),
+            "moves_left": _moves_left(encounter, grid, charging=charging, penalty=movement_penalty),
             "note": f"{character.name} is already at column {column}, row {row}.",
         }
         result.update(_map_space(entry, cells, encounter_objects or {}))
@@ -1560,7 +1572,11 @@ def place_participant(
     if previous is not None:
         # A route around obstacles is required at any time, but moves are charged only on the
         # participant's own turn.
-        left = _moves_left(encounter, grid, charging=charging) if charging else None
+        left = (
+            _moves_left(encounter, grid, charging=charging, penalty=movement_penalty)
+            if charging
+            else None
+        )
         if entry.marks or entry.background:
             route = _path_cost(entry, previous, target, terrain or {}, encounter_objects or {})
             if route is None:
@@ -1587,7 +1603,7 @@ def place_participant(
         ParticipantPlaced(name=character.name, column=column, row=row, cost=cost),
     )
     db.commit()
-    after = _moves_left(encounter, grid, charging=charging)
+    after = _moves_left(encounter, grid, charging=charging, penalty=movement_penalty)
     if after is not None:
         after = max(0, after - cost)
     cells = dict(encounter.cells)
@@ -1773,7 +1789,7 @@ def begin_turn(db: Session, campaign_id: int, name: str, *, gm_only: bool = Fals
     if not encounter.order:
         raise InvalidInput("there is no one in the encounter to take a turn")
     if all(
-        out_of_fight(state.characters[name_key(name)])
+        out_for_turn(state.characters[name_key(name)])
         for name in encounter.order
         if name_key(name) in state.characters
     ):
@@ -1782,7 +1798,7 @@ def begin_turn(db: Session, campaign_id: int, name: str, *, gm_only: bool = Fals
     # removes them. Pass it over instead of opening a turn for someone who cannot act.
     while encounter.up < len(encounter.order):
         upcoming = state.characters.get(name_key(encounter.order[encounter.up]))
-        if upcoming is not None and not out_of_fight(upcoming):
+        if upcoming is not None and not out_for_turn(upcoming):
             break
         name_to_skip = upcoming.name if upcoming is not None else encounter.order[encounter.up]
         record(db, campaign_id, EncounterTurnSkipped(name=name_to_skip))
@@ -1819,6 +1835,13 @@ def begin_turn(db: Session, campaign_id: int, name: str, *, gm_only: bool = Fals
         announce=not already_acting,
         resume=already_acting,
     )
+    if not already_acting and death.death_save_due(character):
+        death.auto_death_save(
+            db,
+            campaign_id,
+            character.name,
+            seed=f"{campaign_id}:{encounter.round}:{character.name}",
+        )
     db.commit()
     return character
 
@@ -2096,7 +2119,9 @@ def encounter_view(
             else None
         ),
         "actions_left": _resource_left(encounter, combat, "action", acting_character),
-        "actions_per_turn": combat.actions_per_turn if combat is not None else None,
+        "actions_per_turn": (
+            combat.actions_per_turn + encounter.extra_actions if combat is not None else None
+        ),
         "bonus_actions_left": _resource_left(encounter, combat, "bonus_action", acting_character),
         "bonus_actions_per_turn": combat.bonus_actions_per_turn if combat is not None else None,
         "reactions_left": _resource_left(encounter, combat, "reaction", acting_character),

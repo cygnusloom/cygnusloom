@@ -929,5 +929,90 @@
         }
       }
     }
+  },
+  {
+    "type": "tool_call",
+    "id": "grant_temporary_hit_points",
+    "description": "Give a character temporary hit points from False Life, Heroism, Aid, Adrenaline Rush, or a similar effect. Temporary hit points absorb damage before the character's own hit points and do not stack: a new grant keeps the larger pool unless replace is true. They last until spent or until a long rest.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The character gaining the temporary hit points."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "The number of temporary hit points."
+        },
+        "source": {
+          "type": "string",
+          "description": "The spell or feature granting them."
+        },
+        "replace": {
+          "type": "boolean",
+          "default": false,
+          "description": "Replace the current pool even when it is larger."
+        }
+      },
+      "required": ["name", "amount"]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "revive_character",
+    "description": "Return a dead character to play after Revivify, Raise Dead, Resurrection, or True Resurrection. Revivify and Raise Dead return them at 1 hit point; Resurrection and True Resurrection return them at full hit points. Use the spell's own hit point value. The body must be present and the spell's material cost is handled in the story.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The dead character being revived."
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 1,
+          "description": "Hit points the character returns with."
+        },
+        "cause": {
+          "type": "string",
+          "description": "How the revival happened."
+        },
+        "by": {
+          "type": "string",
+          "description": "The spell or character that revived them."
+        }
+      },
+      "required": ["name"]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "combat_action",
+    "description": "Take a non-attack combat action: Dash, Disengage, Dodge, Help, Hide, Ready, or Search. The action is spent and the engine records its effect. Dodge gives attackers Disadvantage until your next turn; Help gives the target Advantage on its next attack or check; Hide marks you hidden until you attack or your next turn; Ready stores a trigger for the GM; Dash and Search return their outcome without a separate condition.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The character taking the action."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["dash", "disengage", "dodge", "help", "hide", "ready", "search"],
+          "description": "The action to take."
+        },
+        "target": {
+          "type": "string",
+          "description": "The creature helped, for Help."
+        },
+        "trigger": {
+          "type": "string",
+          "description": "The circumstance that releases a Readied action."
+        }
+      },
+      "required": ["name", "action"]
+    }
   }
 ]
