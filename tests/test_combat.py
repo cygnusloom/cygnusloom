@@ -145,7 +145,7 @@ def _fight_client(
         client, campaign_id, name=PC, fields=_complete_form(client, campaign_id)
     )
     tools = _tools(client.app, campaign_id)
-    tools.give_item(PC, "Sword", damage="1d8")
+    tools.give_item(PC, "Sword", damage="1d8", force=True)
     tools.create_location(YARD, "Cobbles around a dry well.")
     tools.move_actor(PC, YARD)
     tools.create_encounter_map(MAP, YARD, 10, 10, "Open cobbles.")
@@ -1244,7 +1244,7 @@ def test_another_player_character_can_attack_by_name(client_factory):
         )
         db.commit()
     tools.add_participant("Wren")
-    tools.give_item("Wren", "Sword", damage="1d8")
+    tools.give_item("Wren", "Sword", damage="1d8", force=True)
     # A player character who joins before the first turn rolls for initiative too.
     assert tools.player_initiative(1)["character"] == "Wren"
     take_turn(tools, "Wren")
@@ -1571,7 +1571,7 @@ def test_a_player_attack_prompt_is_refused_outside_the_characters_turn(client_fa
         )
         db.commit()
     tools.add_participant("Wren")
-    tools.give_item("Wren", "Sword", damage="1d8")
+    tools.give_item("Wren", "Sword", damage="1d8", force=True)
     assert tools.player_initiative(1)["character"] == "Wren"
     take_turn(tools, PC)
     ctx = ToolContext(

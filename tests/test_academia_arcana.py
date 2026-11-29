@@ -522,8 +522,9 @@ def test_a_found_enchanted_object_goes_into_the_pack(
     )
     taken = tools.take_object("brass hand-lantern", NAME, "she keeps it")
 
-    assert taken["item"] == "brass hand-lantern"
-    assert any(item.name == "brass hand-lantern" for item in _pc(client.app, campaign_id).items)
+    assert taken["item"] == "Lantern"
+    held = next(item for item in _pc(client.app, campaign_id).items if item.name == "Lantern")
+    assert held.text == "A battered brass hand-lantern with Everlight worked into its glass."
 
 
 def test_a_creation_spell_must_belong_to_a_chosen_subject() -> None:
