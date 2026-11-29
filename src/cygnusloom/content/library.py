@@ -1719,6 +1719,8 @@ class CombatRules:
     injury_table: InjuryTable | None = None
     # The stat healed when a tool call does not name one.
     healing_stat: str | None = None
+    # The stat a character saves on to run from a fight when the rule set has no morale block.
+    retreat_stat: str = ""
     morale: MoraleRules | None = None
     save: SaveRules = field(default_factory=SaveRules)
     initiative_mode: str = "pass_npcs_fail"
@@ -4465,6 +4467,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "defense_floor",
             "defense_bonus",
             "temporary_defense_bonus",
+            "temporary_immunities",
             "picks",
             "repeatable",
             "level_hp_bonus",
@@ -6080,6 +6083,7 @@ def _load_combat(
             "defeat",
             "outside_harm",
             "healing_stat",
+            "retreat_stat",
             "morale",
             "modifiers",
             "dying_hours",
@@ -6180,6 +6184,7 @@ def _load_combat(
         "damage_bonus_stat",
         "defense_modifier",
         "healing_stat",
+        "retreat_stat",
         "weapon_proficiency_stat",
     ):
         value = _optional_text(data, key, label)
@@ -6233,6 +6238,7 @@ def _load_combat(
         ),
         injury_table=injury_table,
         healing_stat=_optional_text(data, "healing_stat", label),
+        retreat_stat=_optional_text(data, "retreat_stat", label) or "",
         morale=_load_morale(data, character, label),
         save=_load_save(data, check_sides, label),
         initiative_mode=_choice(

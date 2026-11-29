@@ -440,6 +440,9 @@ class Character:
     # Armor added by a feature used for a short time, such as the Shield spell. It is removed
     # when the character's next turn begins, when the encounter ends, or after a rest.
     temporary_defense: int = 0
+    # Damage sources the short-lived feature also wards off, such as the Shield spell's Magic
+    # Missile immunity. Cleared with `temporary_defense`.
+    temporary_immunities: list[str] = field(default_factory=list)
 
     @property
     def out_of_play(self) -> bool:

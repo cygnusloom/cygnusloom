@@ -18,7 +18,12 @@ from cygnusloom.content.library import (
     Marketplace,
     ShopService,
 )
-from cygnusloom.services.combat import armor_after, set_armor, set_defense_equipment
+from cygnusloom.services.combat import (
+    armor_after,
+    set_armor,
+    set_defense_equipment,
+    trained_for_armor,
+)
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.events import (
     ArmorSet,
@@ -166,8 +171,20 @@ def buy_item(
         ),
         cause="bought",
     )
+    untrained = bool(
+        listed is not None
+        and listed.armor_category
+        and character is not None
+        and not trained_for_armor(character, buyer, listed.armor_category)
+    )
     if listed is not None and (listed.armor > 0 or listed.armor_mode != "add"):
-        if (
+        if untrained:
+            result["armor"] = buyer.armor
+            result["armor_warning"] = (
+                f"{buyer.name} is not trained with {listed.armor_category} armor; "
+                f"{listed.name} is carried but not equipped"
+            )
+        elif (
             combat is not None
             and combat.defense_base
             and listed.armor_mode in {"max", "set", "shield", "shield_flat"}
@@ -221,7 +238,8 @@ def buy_item(
                 )
             else:
                 record(db, campaign_id, ArmorSet(name=buyer.name, armor=armor))
-        result["armor"] = armor
+        if not untrained:
+            result["armor"] = armor
     db.commit()
     result.update({"price": price, "currency_left": left, "currency": marketplace.currency})
     return result

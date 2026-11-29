@@ -12,6 +12,7 @@ from cygnusloom.services.combat.armor import (  # noqa: F401
     recalculate_defense,
     set_armor,
     set_defense_equipment,
+    trained_for_armor,
 )
 from cygnusloom.services.combat.attack import (  # noqa: F401
     PlannedAttack,
