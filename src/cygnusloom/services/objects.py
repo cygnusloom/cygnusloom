@@ -3,11 +3,12 @@ stocks them; a character takes them. Nothing here creates treasure on its own.""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlmodel import Session
 
+from cygnusloom.content.character import ItemTemplate
 from cygnusloom.content.library import InventoryRules, Marketplace
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.events import (
@@ -26,10 +27,12 @@ from cygnusloom.services.events import (
 from cygnusloom.services.inventory import (
     capacity_of,
     carry_item,
+    carry_listed,
     character_named,
     tracks_inventory,
     used_slots,
 )
+from cygnusloom.services.item_names import catalogue_item
 from cygnusloom.services.market import MAX_PRICE
 
 
@@ -115,6 +118,7 @@ def take_object(
     marketplace: Marketplace | None,
     inventory: InventoryRules | None,
     item_sizes: Mapping[str, int],
+    catalogues: Sequence[Mapping[str, ItemTemplate]],
     object_name: str,
     character: str,
     cause: str,
@@ -122,9 +126,11 @@ def take_object(
     """A character takes a visible object in the place they are in. Currency goes to that character.
     An item goes into their inventory, and the take is refused if it does not fit, unless the
     campaign does not track inventory space. An explicit item is carried with its own description
-    (`item_text`), never the object's `contents`. An object placed without an item is carried as an
-    item named after the object with the object's own description, because the object itself is the
-    find. If several identical objects are here, the one placed first is taken."""
+    (`item_text`), never the object's `contents`. A name that matches the catalogue is carried as
+    the catalogue item, with its damage, size, and uses; only a name with no catalogue match is a
+    new item. An object placed without an item is carried as an item named after the object with
+    the object's own description, because the object itself is the find. If several identical
+    objects are here, the one placed first is taken."""
     state = load_state(db, campaign_id)
     taker = character_named(state, character)
     tracked = tracks_inventory(db, campaign_id)
@@ -153,6 +159,13 @@ def take_object(
         if size not in item_sizes:
             raise InvalidInput(f"there is no item size named {size!r}")
         slots = item_sizes[size]
+    listed = catalogue_item(item, marketplace, catalogues) if item else None
+    if listed is not None:
+        item = listed.name
+        size = listed.size
+        if size not in item_sizes:
+            raise InvalidInput(f"{listed.name} has no known item size ({size!r})")
+        slots = item_sizes[size]
     if item:
         if inventory is None:
             raise InvalidInput("this rule set has no inventory to carry an item")
@@ -171,19 +184,32 @@ def take_object(
             ),
         )
     if item and inventory is not None:
-        carry_item(
-            db,
-            campaign_id,
-            inventory,
-            taker.name,
-            Item(
-                name=item,
-                size=size,
-                slots=slots,
+        if listed is not None:
+            carry_listed(
+                db,
+                campaign_id,
+                inventory,
+                item_sizes,
+                taker.name,
+                listed,
+                cause=cause,
+                overflow=not tracked,
                 text=text,
-            ),
-            cause=cause,
-        )
+            )
+        else:
+            carry_item(
+                db,
+                campaign_id,
+                inventory,
+                taker.name,
+                Item(
+                    name=item,
+                    size=size,
+                    slots=slots,
+                    text=text,
+                ),
+                cause=cause,
+            )
     token_names = {name_key(obj.name), name_key(obj.contents)}
     for entry in state.maps.values():
         for key in list(entry.tokens):

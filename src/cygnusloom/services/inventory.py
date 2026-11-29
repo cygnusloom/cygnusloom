@@ -405,10 +405,11 @@ def carry_listed(
     cause: str = "",
     *,
     overflow: bool = False,
+    text: str = "",
 ) -> dict[str, Any]:
     """Carry one copy of a catalogue item with its listed size, uses, and description. It does
     not commit, so a wilderness effect or a starting kit can grant items inside its own
-    transaction."""
+    transaction. `text` replaces the catalogue description with the story's own wording."""
     if listed.size not in item_sizes:
         raise InvalidInput(f"there is no item size named {listed.size!r}")
     flags: tuple[str, ...] = ()
@@ -420,7 +421,7 @@ def carry_listed(
         listed.name,
         listed.size,
         item_sizes[listed.size],
-        text=listed.description,
+        text=text or listed.description,
         damage=listed.damage or "",
         uses=listed.uses,
         max_uses=listed.uses,

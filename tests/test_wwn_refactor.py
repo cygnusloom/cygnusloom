@@ -224,8 +224,8 @@ def test_taking_an_object_uses_stat_based_capacity(client_factory: Callable[[], 
     tools.place_object(location, "a rope", False, "a test", item="Rope")
     result = tools.take_object("a rope", WREN, "a test")
 
-    assert result["item"] == "Rope"
-    assert any(item.name == "Rope" for item in _wwn_pc(client, campaign_id).items)
+    assert result["item"] == "Rope, 50 ft"
+    assert any(item.name == "Rope, 50 ft" for item in _wwn_pc(client, campaign_id).items)
 
 
 def test_world_and_pack_displays_use_stat_based_capacity(

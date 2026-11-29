@@ -7,7 +7,6 @@ messages are returned to the model as they are."""
 from __future__ import annotations
 
 import random
-import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -171,6 +170,7 @@ from cygnusloom.services.events import (
     same_item_name,
 )
 from cygnusloom.services.hooks import HookContext, call_hook
+from cygnusloom.services.item_names import catalogue_item, item_candidates
 from cygnusloom.services.music import MOODS, scene_key
 from cygnusloom.services.peoples import species_by_name, species_choices
 from cygnusloom.services.record import RecordToolsMixin
@@ -203,18 +203,6 @@ from cygnusloom.services.world_places import PlacesMixin
 from cygnusloom.services.world_support import *
 from cygnusloom.services.world_support import _initialize_generated_defense, _required
 from cygnusloom.services.world_travel import TravelMixin
-
-_ITEM_NAME_STOPWORDS = frozenset({"a", "an", "the", "of", "and", "with", "for", "to", "in", "on"})
-
-
-def _item_tokens(text: str) -> list[str]:
-    """The meaningful words of an item name, so a catalogue name and a loose variant can be
-    compared by their head noun."""
-    return [
-        token
-        for token in re.findall(r"[a-z0-9]+", text.casefold())
-        if token not in _ITEM_NAME_STOPWORDS
-    ]
 
 
 def _last_successful_save(db: Session, campaign_id: int, name: str, stat: str) -> Any:
@@ -725,6 +713,23 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         name: str = "",
         item_text: str = "",
     ) -> dict[str, Any]:
+        catalogues = (self.items, self.character.items)
+        item = (item or "").strip()
+        if item:
+            listed = catalogue_item(item, self.marketplace, catalogues)
+            candidates = [] if listed is not None else item_candidates(item, catalogues)
+            if candidates:
+                names = ", ".join(entry.name for entry in candidates[:3])
+                raise InvalidInput(
+                    f"there is no item named {item!r} in the catalogue; it may mean {names}. "
+                    "Name one of those, or, if the story needs something else, give it a name "
+                    "of its own so it is not confused with a catalogue item."
+                )
+            if listed is not None:
+                # The catalogue name and size are the truth; the description is the GM's to give,
+                # and an item taken without one carries the catalogue description anyway.
+                item = listed.name
+                item_size = item_size or listed.size
         with session_scope(self.engine) as db:
             return objects_service.place_object(
                 db,
@@ -750,6 +755,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 self.marketplace,
                 self.inventory,
                 self.item_sizes,
+                (self.items, self.character.items),
                 object_name,
                 character,
                 cause,
@@ -888,16 +894,25 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     def give_item(
         self, name: str, item: str, size: str = "normal", damage: str = "", force: bool = False
     ) -> dict[str, Any]:
+        """Give a character an item. The catalogue is consulted first: an exact name or alias is
+        that item, a loose name with one candidate becomes it, and a loose name with several asks
+        the GM to choose. `force` keeps an invented name even when it could mean a catalogue item;
+        it is a fixture override and is not offered to the model."""
+        catalogues = (self.items, self.character.items)
         listed = self._listed(item)
+        candidates = [] if listed is not None else item_candidates(item, catalogues)
+        if listed is None and not force:
+            if len(candidates) == 1:
+                listed = candidates[0]
+            elif candidates:
+                names = ", ".join(entry.name for entry in candidates[:3])
+                raise InvalidInput(
+                    f"there is no item named {item!r} in the catalogue; it may mean {names}. "
+                    "Name one of those, or, if the story needs something else, give it a name "
+                    "of its own so it is not confused with a catalogue item."
+                )
         if listed is not None and size == "normal":
             size = listed.size
-        hints = self._item_name_hints(item) if listed is None else []
-        if hints and not force:
-            raise InvalidInput(
-                f"there is no item named {item!r} in the catalogue; it may mean "
-                f"{', '.join(hints)}. Give the catalogue name, or pass force true for "
-                "an improvised item."
-            )
         with session_scope(self.engine) as db:
             result = inventory_service.give_item(
                 db,
@@ -910,28 +925,17 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 listed,
                 damage,
             )
-        if hints:
+        if listed is not None and not same_item_name(listed.name, item):
             result["catalogue_note"] = (
-                f"{item!r} is not in the catalogue; it may mean {', '.join(hints)}. Give "
-                "the catalogue name, or name a damage die if this is an improvised weapon."
+                f"{item!r} resolved to the catalogue's {listed.name!r}."
+            )
+        elif candidates:
+            result["catalogue_note"] = (
+                f"{item!r} is not in the catalogue; it may mean "
+                f"{', '.join(entry.name for entry in candidates[:3])}. Your name was kept "
+                "because force was set."
             )
         return result
-
-    def _item_name_hints(self, item: str) -> list[str]:
-        """Catalogue items whose head noun is the unknown name's head noun, so 'Bow',
-        'Long Bow', and 'Short Bow' point at 'Bow, Large' and 'Bow, Small' instead of
-        inventing a weapon the engine cannot use as a bow."""
-        tokens = _item_tokens(item)
-        if not tokens:
-            return []
-        noun = tokens[-1]
-        names: set[str] = set()
-        for catalogue in (self.items, self.character.items):
-            for entry in catalogue.values():
-                entry_tokens = _item_tokens(entry.name)
-                if entry_tokens and entry_tokens[0] == noun:
-                    names.add(entry.name)
-        return sorted(names)[:3]
 
     def transfer_item(self, giver: str, receiver: str, item: str) -> dict[str, Any]:
         with session_scope(self.engine) as db:

@@ -104,7 +104,7 @@ def _fight(client_factory):
     )
     assert created.status_code == 303, created.text
     tools = factories.tools_for(client.app, campaign_id, rule_set=CAIRN.id)
-    tools.give_item(PC, "Sword", damage="1d8")
+    tools.give_item(PC, "Sword", damage="1d8", force=True)
     tools.create_location(YARD, "Cobbles around a dry well.")
     tools.move_actor(PC, YARD)
     tools.create_encounter_map(MAP, YARD, 10, 10, "Open cobbles.")

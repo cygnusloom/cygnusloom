@@ -96,6 +96,27 @@ def test_taking_an_item_puts_it_in_the_inventory(client_factory: Callable[[], Te
     assert placed.item_text == ""
 
 
+def test_a_loose_item_name_is_placed_as_the_catalogue_item(
+    client_factory: Callable[[], TestClient],
+):
+    app, campaign_id, tools = _fight(client_factory)
+    tools.place_object(YARD, "a hooded lamp", False, "a test", item="hooded lantern")
+    [placed] = _events(app, campaign_id, ObjectPlaced)
+    assert (placed.item, placed.item_size) == ("Lantern", "normal")
+    tools.take_object("a hooded lamp", PC, "a test")
+    held = next(item for item in _character(app, campaign_id, PC).items if item.name == "Lantern")
+    assert held.text == "A hooded lantern that burns oil."
+
+
+def test_an_ambiguous_item_name_asks_which_catalogue_item(
+    client_factory: Callable[[], TestClient],
+):
+    app, campaign_id, tools = _fight(client_factory)
+    with pytest.raises(InvalidInput, match="it may mean Cane Sword, Long Sword, Short Sword"):
+        tools.place_object(YARD, "a sword", False, "a test", item="sword")
+    assert _visible(app, campaign_id) == []
+
+
 def test_taking_an_object_takes_its_token_off_the_map(
     client_factory: Callable[[], TestClient],
 ):
@@ -194,17 +215,17 @@ def test_taking_an_object_without_an_item_puts_it_in_the_inventory(
     app, campaign_id, tools = _fight(client_factory)
     tools.place_object(
         YARD,
-        "a brass hand-lantern with Everlight worked into its glass",
+        "a brass astrolabe with Everlight worked into its rim",
         False,
         "a test",
-        name="brass hand-lantern",
+        name="brass astrolabe",
     )
-    result = tools.take_object("brass hand-lantern", PC, "a test")
-    assert result["item"] == "brass hand-lantern"
+    result = tools.take_object("brass astrolabe", PC, "a test")
+    assert result["item"] == "brass astrolabe"
     held = next(
-        item for item in _character(app, campaign_id, PC).items if item.name == "brass hand-lantern"
+        item for item in _character(app, campaign_id, PC).items if item.name == "brass astrolabe"
     )
-    assert held.text == "a brass hand-lantern with Everlight worked into its glass"
+    assert held.text == "a brass astrolabe with Everlight worked into its rim"
 
 
 def test_an_item_carries_its_own_description_not_the_objects(
