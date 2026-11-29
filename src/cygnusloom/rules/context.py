@@ -275,6 +275,21 @@ class CoreWorld(Protocol):
 
     def search_notes(self, query: str) -> dict[str, list[dict[str, Any]]]: ...
 
+    def search_log(
+        self,
+        query: str = "",
+        types: Sequence[str] | None = None,
+        character: str = "",
+        day: int | None = None,
+        channel: str = "record",
+        order: str = "relevance",
+        limit: int = 10,
+        before_id: int | None = None,
+        after_id: int | None = None,
+    ) -> dict[str, Any]: ...
+
+    def list_log_types(self, prefix: str = "") -> dict[str, Any]: ...
+
     def create_storyline(
         self,
         name: str,

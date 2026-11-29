@@ -166,6 +166,7 @@ from cygnusloom.services.events import (
 from cygnusloom.services.hooks import HookContext, call_hook
 from cygnusloom.services.music import MOODS, scene_key
 from cygnusloom.services.peoples import species_by_name, species_choices
+from cygnusloom.services.record import RecordToolsMixin
 from cygnusloom.services.recovery import recover
 from cygnusloom.services.views import (
     _character_named,
@@ -304,7 +305,7 @@ def _turn_tool_names(messages: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 @dataclass(frozen=True)
-class WorldTools(PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
+class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, DocumentToolsMixin):
     """The world as the rule set's tools use it. Each call runs in its own session and commits."""
 
     engine: Engine

@@ -172,6 +172,9 @@ TOOL_GROUPS: dict[str, frozenset[str]] = {
     "market": frozenset(
         {"buy_item", "buy_service", "search_marketplace", "change_currency", "transfer_currency"}
     ),
+    # The record lookups are here so the first tool list stays small; a message about
+    # something that already happened loads them, and load_tool can always fetch them.
+    "record": frozenset({"search_log", "list_log_types"}),
 }
 _CHARACTER_OPTIONS_SCHEMA = {
     "type": "object",
@@ -396,6 +399,56 @@ def state_tool_groups(
         ),
     ):
         groups.add("market")
+    if _mentions(
+        lower,
+        (
+            "remember",
+            "recall",
+            "remind",
+            "recognize",
+            "recognise",
+            "familiar",
+            "met ",
+            "heard",
+            "know",
+            "sure",
+            "check",
+            "confirm",
+            "earlier",
+            "previous",
+            "previously",
+            "last time",
+            "last night",
+            "yesterday",
+            "history",
+            "log",
+            "record",
+            "again",
+            "already",
+            "ago",
+            "back",
+            "return",
+            "award",
+            "paid",
+            "pay",
+            "promise",
+            "promised",
+            "said",
+            "told",
+            "who",
+            "what happened",
+            "where did",
+            "when did",
+            "how long",
+            "did we",
+            "did i",
+            "have we",
+            "had we",
+            "since",
+            "past",
+        ),
+    ):
+        groups.add("record")
     return groups
 
 
