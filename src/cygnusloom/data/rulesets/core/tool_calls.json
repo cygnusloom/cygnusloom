@@ -2698,6 +2698,10 @@
         "damage": {
           "type": "string",
           "description": "For a weapon that is not in the catalogue: its damage dice, such as '1d6', '1d6+1d6' (summed), or '1d6+1d6' (two weapons, keep the higher). Leave it out for anything else. A catalogue item takes its damage from the catalogue, so this is refused for one."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Allow an invented item whose name truncates a catalogue item, such as 'Bow' for 'Bow, Large'; set it only for an improvised item."
         }
       },
       "required": [

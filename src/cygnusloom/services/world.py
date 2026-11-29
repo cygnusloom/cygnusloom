@@ -7,6 +7,7 @@ messages are returned to the model as they are."""
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -202,6 +203,18 @@ from cygnusloom.services.world_places import PlacesMixin
 from cygnusloom.services.world_support import *
 from cygnusloom.services.world_support import _initialize_generated_defense, _required
 from cygnusloom.services.world_travel import TravelMixin
+
+_ITEM_NAME_STOPWORDS = frozenset({"a", "an", "the", "of", "and", "with", "for", "to", "in", "on"})
+
+
+def _item_tokens(text: str) -> list[str]:
+    """The meaningful words of an item name, so a catalogue name and a loose variant can be
+    compared by their head noun."""
+    return [
+        token
+        for token in re.findall(r"[a-z0-9]+", text.casefold())
+        if token not in _ITEM_NAME_STOPWORDS
+    ]
 
 
 def _last_successful_save(db: Session, campaign_id: int, name: str, stat: str) -> Any:
@@ -873,13 +886,20 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             )
 
     def give_item(
-        self, name: str, item: str, size: str = "normal", damage: str = ""
+        self, name: str, item: str, size: str = "normal", damage: str = "", force: bool = False
     ) -> dict[str, Any]:
         listed = self._listed(item)
         if listed is not None and size == "normal":
             size = listed.size
+        hints = self._item_name_hints(item) if listed is None else []
+        if hints and not force:
+            raise InvalidInput(
+                f"there is no item named {item!r} in the catalogue; it may mean "
+                f"{', '.join(hints)}. Give the catalogue name, or pass force true for "
+                "an improvised item."
+            )
         with session_scope(self.engine) as db:
-            return inventory_service.give_item(
+            result = inventory_service.give_item(
                 db,
                 self.campaign_id,
                 _required(self.inventory, "inventory"),
@@ -890,6 +910,28 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 listed,
                 damage,
             )
+        if hints:
+            result["catalogue_note"] = (
+                f"{item!r} is not in the catalogue; it may mean {', '.join(hints)}. Give "
+                "the catalogue name, or name a damage die if this is an improvised weapon."
+            )
+        return result
+
+    def _item_name_hints(self, item: str) -> list[str]:
+        """Catalogue items whose head noun is the unknown name's head noun, so 'Bow',
+        'Long Bow', and 'Short Bow' point at 'Bow, Large' and 'Bow, Small' instead of
+        inventing a weapon the engine cannot use as a bow."""
+        tokens = _item_tokens(item)
+        if not tokens:
+            return []
+        noun = tokens[-1]
+        names: set[str] = set()
+        for catalogue in (self.items, self.character.items):
+            for entry in catalogue.values():
+                entry_tokens = _item_tokens(entry.name)
+                if entry_tokens and entry_tokens[0] == noun:
+                    names.add(entry.name)
+        return sorted(names)[:3]
 
     def transfer_item(self, giver: str, receiver: str, item: str) -> dict[str, Any]:
         with session_scope(self.engine) as db:

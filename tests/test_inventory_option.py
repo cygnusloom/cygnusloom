@@ -172,7 +172,7 @@ def test_cairn_does_not_drain_hp_when_space_is_not_tracked(
     before = current(_character(app, campaign_id, PC), "hp")
 
     needed = CAPACITY - _used(app, campaign_id)
-    results = [tools.give_item(PC, f"Rope {number}") for number in range(needed)]
+    results = [tools.give_item(PC, f"Rope {number}", force=True) for number in range(needed)]
     assert _used(app, campaign_id) == CAPACITY
     extra = tools.give_item(PC, "Lantern")
 
@@ -193,7 +193,9 @@ def test_a_wwn_character_carries_past_its_pools_when_space_is_not_tracked(
     capacity = capacity_of(before, WWN.inventory, WWN.character)
     assert capacity == before.stats["str"] + before.stats["str"] // 2
 
-    results = [tools.give_item(WREN, f"Rope {number}") for number in range(capacity + 1)]
+    results = [
+        tools.give_item(WREN, f"Rope {number}", force=True) for number in range(capacity + 1)
+    ]
 
     held = _wwn_pc(client, campaign_id)
     assert sum(item.slots for item in held.items) == capacity + 1
@@ -211,9 +213,9 @@ def test_a_wwn_character_still_meets_its_pools_when_space_is_tracked(
     strength = _wwn_pc(client, campaign_id).stats["str"]
 
     for number in range(strength):
-        tools.give_item(WREN, f"Rope {number}")
+        tools.give_item(WREN, f"Rope {number}", force=True)
     with pytest.raises(InvalidInput, match="Stowed pool is full"):
-        tools.give_item(WREN, "One Rope Too Many")
+        tools.give_item(WREN, "One Rope Too Many", force=True)
 
 
 def test_readying_ignores_the_pool_limit_but_not_the_bulky_rule_when_untracked(
@@ -226,7 +228,7 @@ def test_readying_ignores_the_pool_limit_but_not_the_bulky_rule_when_untracked(
     readied_capacity = _wwn_pc(client, campaign_id).stats["str"] // 2
 
     for number in range(readied_capacity + 1):
-        tools.give_item(WREN, f"Rope {number}")
+        tools.give_item(WREN, f"Rope {number}", force=True)
         tools.ready_item(WREN, f"Rope {number}")
     held = _wwn_pc(client, campaign_id)
     assert sum(1 for item in held.items if item.ready) == readied_capacity + 1

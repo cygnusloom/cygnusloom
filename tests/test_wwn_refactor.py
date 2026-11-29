@@ -142,9 +142,9 @@ def test_carrying_and_dropping_report_the_stat_based_capacity(
         capacity_multiplier=1,
     )
     tools = _wwn_tools(client.app, campaign_id, single_pool)
-    carried = tools.give_item(WREN, "Rope")
+    carried = tools.give_item(WREN, "Rope, 50 ft")
     assert carried["capacity"] == pc.stats["str"]
-    dropped = tools.drop_item(WREN, "Rope")
+    dropped = tools.drop_item(WREN, "Rope, 50 ft")
     assert dropped["capacity"] == pc.stats["str"]
 
 
@@ -282,7 +282,7 @@ def test_a_full_inventory_drains_nothing_when_the_rule_set_names_no_full_stat(
         for item in items:
             record(db, campaign_id, ItemRemoved(name=WREN, item=item))
         db.commit()
-    result = tools.give_item(WREN, "Rope")
+    result = tools.give_item(WREN, "Dagger")
     assert result["slots_used"] == 1
     assert "drained" not in result
 
