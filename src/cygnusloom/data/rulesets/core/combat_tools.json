@@ -711,7 +711,7 @@
     "type": "tool_call",
     "id": "use_turn_resource",
     "requires": ["combat"],
-    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Refuse quietly when the resource is gone unless the story forces an exception.",
+    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Refuse quietly when the resource is gone; pass force true only for a story exception.",
     "parameters": {
       "properties": {
         "name": {
@@ -726,6 +726,10 @@
         "cause": {
           "type": "string",
           "description": "What the resource is spent on."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Spend it outside the character's turn or after it is spent, or while incapacitated. Set it only for a story exception."
         }
       },
       "required": ["name", "resource"]

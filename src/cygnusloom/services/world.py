@@ -3612,9 +3612,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 result["initiative"] = rules.surprise_initiative
             return result
 
-    def total_defense(self, name: str) -> dict[str, Any]:
+    def total_defense(self, name: str, force: bool = False) -> dict[str, Any]:
         """Spend a Main action on total defense. The configured bonus lasts until the
-        character's next turn."""
+        character's next turn. `force` is the story override for an action outside the turn."""
         rules = self._rules()
         if rules.total_defense_bonus <= 0:
             raise InvalidInput("this rule set has no total defense action")
@@ -3629,6 +3629,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 state,
                 character,
                 rules,
+                force,
                 player_control=not encounters.gm_plays(
                     state,
                     character.name,
@@ -3650,10 +3651,16 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             }
 
     def combat_action(
-        self, name: str, action: str, target: str = "", trigger: str = ""
+        self,
+        name: str,
+        action: str,
+        target: str = "",
+        trigger: str = "",
+        force: bool = False,
     ) -> dict[str, Any]:
         """Take a named combat action that is not an attack: Dash, Disengage, Dodge, Help,
-        Hide, Ready, or Search. The action is spent and its lasting effect is recorded."""
+        Hide, Ready, or Search. The action is spent and its lasting effect is recorded.
+        `force` is the story override for an action outside the character's turn."""
         action = action.strip().casefold()
         allowed = {"dash", "disengage", "dodge", "help", "hide", "ready", "search"}
         if action not in allowed:
@@ -3672,6 +3679,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             "action",
             cause=f"the {action.title()} action",
             disengage=action == "disengage",
+            force=force,
         )
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
@@ -3748,13 +3756,16 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         *,
         ask_reaction: bool = False,
         reaction_confirmed: bool = False,
+        force: bool = False,
     ) -> dict[str, Any]:
         """Spend one of the encounter's turn resources for the acting character. Rule sets
         without a configured budget do not expose this tool. `disengage` marks the action as
         the Disengage action, so the character's movement provokes no opportunity attacks until
         their next turn begins. A reaction for a player-controlled character is the player's
         choice: with `ask_reaction`, an unconfirmed reaction raises `ReactionChoice` before
-        anything is spent, and `reaction_confirmed` records the player's yes."""
+        anything is spent, and `reaction_confirmed` records the player's yes. `force` is the
+        story override: it spends the resource outside the character's turn or after the
+        budget is spent."""
         rules = self._rules()
         if resource not in ("action", "bonus_action", "reaction"):
             raise InvalidInput("resource must be action, bonus_action, or reaction")
@@ -3765,7 +3776,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             character = state.characters.get(name_key(name))
             if character is None:
                 raise InvalidInput(f"there is no character named {name!r}")
-            if prevents_actions(character, self.conditions):
+            if prevents_actions(character, self.conditions) and not force:
                 raise InvalidInput(f"{character.name} is incapacitated and cannot act")
             encounter = state.encounter
             if encounter is None:
@@ -3773,8 +3784,10 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             if resource == "reaction":
                 # A reaction may be spent on any creature's turn, including someone else's, so
                 # there is no acting check; only a participant of the encounter may spend one.
-                if character.name not in encounter.order:
+                if character.name not in encounter.order and not force:
                     raise InvalidInput(f"{character.name} is not in the encounter")
+            elif force:
+                pass
             elif encounter.acting is None or name_key(encounter.acting) != name_key(character.name):
                 player_control = not encounters.gm_plays(
                     state,
@@ -3803,9 +3816,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 if resource == "bonus_action"
                 else encounter.reactions_used.get(name_key(character.name), 0)
             )
-            if limit <= 0:
+            if limit <= 0 and not force:
                 raise InvalidInput(f"this rule set does not track {resource.replace('_', ' ')}s")
-            if used >= limit:
+            if used >= limit and not force:
                 raise InvalidInput(
                     f"{character.name} has no {resource.replace('_', ' ')} left this "
                     f"{'round' if resource == 'reaction' else 'turn'}"
@@ -3836,9 +3849,11 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             result = {
                 "character": character.name,
                 "resource": resource,
-                "remaining": limit - used - 1,
+                "remaining": max(0, limit - used - 1),
                 "cause": cause or f"spending a {resource.replace('_', ' ')}",
             }
+            if force:
+                result["forced"] = True
             if disengage:
                 result["disengage"] = True
             return result

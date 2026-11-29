@@ -834,6 +834,19 @@ def test_total_defense_is_refused_after_the_turns_attack(client_factory):
         tools.total_defense(PC)
 
 
+def test_total_defense_force_overrides_the_spent_main_action(client_factory):
+    """The GM's story override lets a character guard even after acting."""
+    _app, _campaign_id, tools = _fight(client_factory)
+    _foe(tools, hp=20)
+    tools.give_item(PC, LONG_SWORD)
+    take_turn(tools, PC)
+    tools.player_attack(FOE, LONG_SWORD, attack_roll=20, damage_roll=1)
+
+    result = tools.total_defense(PC, force=True)
+
+    assert result["bonus"] > 0
+
+
 def test_a_natural_one_always_misses_and_a_natural_twenty_always_hits(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _foe(tools, hp=50, armor=30)

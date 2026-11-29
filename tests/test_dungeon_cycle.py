@@ -140,6 +140,19 @@ def test_light_burning_out_in_the_dungeon_leaves_the_party_at_risk_of_panic(
     assert result["panicking"] is True
 
 
+def test_a_light_the_gm_names_herself_still_counts(
+    client_factory: Callable[[], TestClient], monkeypatch: pytest.MonkeyPatch
+):
+    """The narrator may start a torch timer with its own label; the party is still lit."""
+    _, _, tools = _live_tools(client_factory)
+    tools.set_timer(PC, "Torch", hours=2, label="Torch lit")
+    monkeypatch.setattr(dungeon, "roll_total", lambda formula, rng=None, plus=None: 3)
+
+    result = tools.dungeon_cycle(["new_area"], "Entering the crypt.")
+
+    assert "panicking" not in result
+
+
 def test_the_dungeon_cycle_logs_a_dungeon_event(client_factory: Callable[[], TestClient]):
     app, campaign_id, tools = _live_tools(client_factory)
     before = _logged_kinds(app, campaign_id)

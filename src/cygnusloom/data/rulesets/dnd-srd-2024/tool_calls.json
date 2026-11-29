@@ -919,7 +919,7 @@
     "type": "tool_call",
     "id": "use_turn_resource",
     "extends": "core:tool_call/use_turn_resource",
-    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Pass disengage true when the action is Disengage: it spends the action and makes the character's movement provoke no opportunity attacks until their next turn begins. A player character's reaction is that player's choice, and the engine asks before anything is spent. Refuse quietly when the resource is gone unless the story forces an exception.",
+    "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Pass disengage true when the action is Disengage: it spends the action and makes the character's movement provoke no opportunity attacks until their next turn begins. A player character's reaction is that player's choice; the engine asks before it is spent. Refuse quietly when the resource is gone; pass force true only for a story exception.",
     "parameters": {
       "properties": {
         "disengage": {
@@ -991,7 +991,7 @@
   {
     "type": "tool_call",
     "id": "combat_action",
-    "description": "Take a non-attack combat action: Dash, Disengage, Dodge, Help, Hide, Ready, or Search. The action is spent and the engine records its effect. Dodge gives attackers Disadvantage until your next turn; Help gives the target Advantage on its next attack or check; Hide marks you hidden until you attack or your next turn; Ready stores a trigger for the GM; Dash and Search return their outcome without a separate condition.",
+    "description": "Take a non-attack combat action: Dash, Disengage, Dodge, Help, Hide, Ready, or Search. The action is spent and the engine records its effect. Dodge gives attackers Disadvantage until your next turn; Help gives the target Advantage on its next attack or check; Hide marks you hidden until you attack or your next turn; Ready stores a trigger; Dash and Search just report their outcome. Pass force true only for an action outside the character's turn.",
     "parameters": {
       "properties": {
         "name": {
@@ -1010,6 +1010,11 @@
         "trigger": {
           "type": "string",
           "description": "The circumstance that releases a Readied action."
+        },
+        "force": {
+          "type": "boolean",
+          "default": false,
+          "description": "Take it outside the character's turn or after it is spent. Set it only for a story exception."
         }
       },
       "required": ["name", "action"]

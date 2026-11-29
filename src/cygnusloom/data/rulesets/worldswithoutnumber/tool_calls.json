@@ -427,12 +427,17 @@
   {
     "type": "tool_call",
     "id": "total_defense",
-    "description": "Spend a Main action on total defense. The character's Armor Class rises by 2 until the start of their next turn. Use it when a combatant gives up attacking to guard, and do not stack it with another total defense.",
+    "description": "Spend a Main action on total defense. The character's Armor Class rises by 2 until the start of their next turn. Use it when a combatant gives up attacking to guard, and do not stack it with another total defense. Pass force true only for an action outside the character's turn.",
     "parameters": {
       "properties": {
         "name": {
           "type": "string",
           "description": "The name of the character taking total defense."
+        },
+        "force": {
+          "type": "boolean",
+          "default": false,
+          "description": "Take it outside the character's turn or after they acted. Set it only for a story exception."
         }
       },
       "required": ["name"]

@@ -197,12 +197,13 @@ def dungeon_cycle(
 
 
 def _has_light(state: CampaignState, labels: tuple[str, ...]) -> bool:
-    """Whether any active timer's label names a light source."""
+    """Whether any active timer is a light source: either its label names one, or it times a
+    light item such as a Torch or Lantern the GM lit with a label of their own."""
     if not labels:
         return False
     wanted = {label.casefold() for label in labels}
     return any(
-        timer.label.casefold() in wanted
+        timer.label.casefold() in wanted or timer.item.casefold() in wanted
         for character in state.characters.values()
         for timer in character.timers.values()
     )
