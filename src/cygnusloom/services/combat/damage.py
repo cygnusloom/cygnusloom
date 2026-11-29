@@ -228,6 +228,10 @@ def _injury_from_hit(
         return None
     if table.trigger == "depleted" and current(character, table.stat) != 0:
         return None
+    if table.trigger == "exactly_zero" and (
+        damage.save is not None or current(character, table.stat) != 0
+    ):
+        return None
     roll = min(lost, len(table.entries))
     entry = gain_injury(
         db,

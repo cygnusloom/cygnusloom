@@ -110,7 +110,8 @@
       "stat": "dex",
       "current": 0,
       "needs_max": true
-    }
+    },
+    "prevents_actions": true
   },
   {
     "type": "condition",
@@ -123,6 +124,7 @@
       "stat": "wil",
       "current": 0,
       "needs_max": false
-    }
+    },
+    "prevents_actions": true
   }
 ]

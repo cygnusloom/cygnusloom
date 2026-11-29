@@ -2114,6 +2114,8 @@ class InventoryRules:
     size_pools: Mapping[str, str] = field(default_factory=dict)
     # The pool every item size without a `size_pools` entry occupies. Empty with no pools.
     default_pool: str = ""
+    # Whether each penalty application adds another penalty item, as Cairn's Fatigue does.
+    penalty_stacks: bool = False
 
 
 @dataclass(frozen=True)
@@ -6612,7 +6614,7 @@ def _load_injury_table_ref(
     stat = required_text(ref, "stat", injury_label)
     if stat not in character.stats:
         raise ContentError(f"{label}: 'injuries' names no stat ({stat!r})")
-    trigger = _choice(ref, "trigger", ("depleted", "damage"), "", injury_label)
+    trigger = _choice(ref, "trigger", ("depleted", "damage", "exactly_zero"), "", injury_label)
     target_kinds = _names(ref, "target_kinds", injury_label)
     if not target_kinds:
         raise ContentError(f"{injury_label}: 'target_kinds' must be a non-empty list")
@@ -7873,6 +7875,7 @@ def _load_inventory(
             "pools",
             "size_pools",
             "default_pool",
+            "penalty_stacks",
         },
         label,
     )
@@ -7918,6 +7921,7 @@ def _load_inventory(
         pools=pools,
         size_pools=size_pools,
         default_pool=default_pool,
+        penalty_stacks=_flag(definition.data, "penalty_stacks", label),
     )
 
 

@@ -12,6 +12,9 @@
     "event_table": "dungeon_events",
     "reaction_table": "dungeon_reaction",
     "triggers": ["new_area", "loud", "hasty", "lingering"],
+    "turn_minutes": 10,
+    "light_items": ["Light"],
+    "panics_without_light": true,
     "notes": {
       "Encounter": "Roll the location's encounter table with roll_tables, then roll_reaction if needed."
     }

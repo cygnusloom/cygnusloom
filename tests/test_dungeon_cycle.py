@@ -19,7 +19,7 @@ from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import events_since
 from cygnusloom.services.tools import ToolRun, run_tool, tool_specs
 from cygnusloom.services.world import WorldTools
-from tests.test_combat import CAIRN, _fight_client
+from tests.test_combat import CAIRN, PC, _fight_client
 from tests.test_world import _db, _state
 
 EVENT_FOR_FACE = {
@@ -114,14 +114,30 @@ def test_encounter_note_points_to_the_right_next_step(
     assert "rest" in result["text"] and "Fatigue" in result["text"] and "ration" in result["text"]
 
 
-def test_the_dungeon_cycle_does_not_move_the_clock(
+def test_the_dungeon_cycle_charges_ten_minutes_a_turn(
     client_factory: Callable[[], TestClient], monkeypatch: pytest.MonkeyPatch
 ):
     app, campaign_id, tools = _live_tools(client_factory)
     clock_before = _state(app, campaign_id).clock
     monkeypatch.setattr(dungeon, "roll_total", lambda formula, rng=None, plus=None: 3)
-    tools.dungeon_cycle(["hasty", "lingering"], "Running through the ruin.")
-    assert _state(app, campaign_id).clock == clock_before
+    for _ in range(6):
+        result = tools.dungeon_cycle(["hasty"], "Running through the ruin.")
+    assert result["minutes"] == 10
+    assert _state(app, campaign_id).clock != clock_before
+
+
+def test_light_burning_out_in_the_dungeon_leaves_the_party_at_risk_of_panic(
+    client_factory: Callable[[], TestClient], monkeypatch: pytest.MonkeyPatch
+):
+    _, _, tools = _live_tools(client_factory)
+    tools.set_timer(PC, "Torch", hours=1, label="Light")
+    monkeypatch.setattr(dungeon, "roll_total", lambda formula, rng=None, plus=None: 6)
+    result = None
+    for _ in range(6):
+        result = tools.dungeon_cycle(["lingering"], "Searching the crypt.")
+    assert result is not None
+    assert result["light_out"] is True
+    assert result["panicking"] is True
 
 
 def test_the_dungeon_cycle_logs_a_dungeon_event(client_factory: Callable[[], TestClient]):
@@ -129,7 +145,7 @@ def test_the_dungeon_cycle_logs_a_dungeon_event(client_factory: Callable[[], Tes
     before = _logged_kinds(app, campaign_id)
     tools.dungeon_cycle(["new_area"], "Entering the crypt.")
     after = _logged_kinds(app, campaign_id)
-    assert after[len(before) :] == ["dungeon.event"]
+    assert after[len(before) :] == ["travel.charged", "dungeon.event"]
 
 
 def test_the_dungeon_cycle_rejects_an_unknown_trigger(client_factory: Callable[[], TestClient]):

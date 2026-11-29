@@ -4068,12 +4068,20 @@ class DungeonEventRolled(GameEvent):
     text: str
     triggers: list[str]
     reason: str
+    minutes: int = 0
+    light_out: bool = False
+    panicking: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         return None
 
     def render(self) -> str:
-        return f"Dungeon event ({self.reason}): rolls {self.roll}, {self.event}. {self.text}"
+        text = f"Dungeon event ({self.reason}): rolls {self.roll}, {self.event}. {self.text}"
+        if self.light_out:
+            text += " The party's light goes out."
+        if self.panicking:
+            text += " They are left in the dark and risk panic."
+        return text
 
 
 @dataclass(frozen=True)
@@ -5556,6 +5564,9 @@ class CharacterDying(GameEvent):
         character.dying_rounds = self.rounds
         character.stable = False
         character.death_saves = self.death_saves
+        character.defeated = True
+        if character.fell_day is None:
+            character.fell_day = state.clock.day
 
     def render(self) -> str:
         source = f" {self.cause}" if self.cause else ""

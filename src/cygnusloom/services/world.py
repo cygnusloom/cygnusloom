@@ -108,7 +108,7 @@ from cygnusloom.services.common import (
     session_scope,
     whole_number,
 )
-from cygnusloom.services.conditions import add_condition, end_condition
+from cygnusloom.services.conditions import add_condition, end_condition, prevents_actions
 from cygnusloom.services.dice_tables import roll_creative as roll_creative_tables
 from cygnusloom.services.dice_tables import roll_tables as roll_dice_tables
 from cygnusloom.services.documents import DocumentToolsMixin
@@ -630,7 +630,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
 
     def add_penalty(self, name: str, cause: str, force: bool = False) -> dict[str, Any]:
         with session_scope(self.engine) as db:
-            if not force and self.hooks is not None:
+            if not force and self.hooks is not None and not self.inventory.penalty_stacks:
                 hc = HookContext(db, self.campaign_id, self.hooks, self.inventory)
                 hc.survival_needs = survival_needs_enabled(db, self.campaign_id)
                 character = inventory_service.character_named(hc.state(), name)
@@ -2280,6 +2280,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 self.rng,
                 plus=self.plus,
                 rules=dungeon_rules(self.rule_data),
+                clock_rules=self.clock_rules,
+                hooks=self.hooks,
+                inventory=self.inventory,
             )
 
     def wilderness_action(
@@ -3762,6 +3765,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             character = state.characters.get(name_key(name))
             if character is None:
                 raise InvalidInput(f"there is no character named {name!r}")
+            if prevents_actions(character, self.conditions):
+                raise InvalidInput(f"{character.name} is incapacitated and cannot act")
             encounter = state.encounter
             if encounter is None:
                 raise InvalidInput("turn resources are only spent in an encounter")
