@@ -1455,3 +1455,22 @@ def test_a_fighter_chooses_the_champion_and_gains_its_level_three_features(
     assert "subclass-champion-remarkable-athlete" in after.features
     # Level 7's Additional Fighting Style is not part of the level-3 grant.
     assert "subclass-champion-additional-fighting-style" not in after.features
+
+
+def test_level_up_keeps_spent_spell_slots_spent(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.cast_spell("Wren", "magic-missile", ctx)
+    before = character_named(app, campaign_id, "Wren")
+    assert before.counters["slot_1"] == 1
+    rules = rules_for("dnd-srd-2024")
+    world = client.app.state.content.world_content("testhollow", "dnd-srd-2024")
+    level_up_service.debug_grant(
+        client.app.state.engine, campaign_id, rules, world, "xp", "Wren", 300
+    )
+
+    dnd_srd_2024.apply_level_up("Wren", ctx)
+
+    after = character_named(app, campaign_id, "Wren")
+    assert after.counters["slot_1"] == 2

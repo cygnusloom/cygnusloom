@@ -21,8 +21,11 @@ from cygnusloom.content.character import Feature
 from cygnusloom.content.library import CombatRules, ContentLibrary, InjuryEntry, InjuryTable
 from cygnusloom.rules import wwn
 from cygnusloom.services import death, encounters
+from cygnusloom.services.combat import _player_bonuses
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
+    PC_KIND,
+    Character,
     CharacterDying,
     CharacterSaved,
     CharacterStabilized,
@@ -35,6 +38,7 @@ from cygnusloom.services.events import (
     Struck,
     current,
     decode,
+    event_hidden,
     events_since,
     load_state,
     name_key,
@@ -220,6 +224,22 @@ def _ready_shield(tools: WorldTools) -> None:
     full of armor."""
     tools.drop_item(PC, "Pieced Armor")
     tools.ready_item(PC, "Large Shield", ready=True)
+
+
+def _ranged_fight(
+    client_factory: Callable[[], TestClient],
+) -> tuple[FastAPI, int, WorldTools]:
+    """A WWN fight with the player's gear dropped, an enemy beside them, and a second enemy
+    far enough that a shot at it is a ranged attack."""
+    _app, _campaign_id, tools = _fight(client_factory)
+    _make_room(tools)
+    _foe(tools, hp=20)
+    _foe(tools, "Far", hp=20)
+    tools.place_participant(PC, 5, 5)
+    tools.place_participant(FOE, 5, 6)
+    tools.place_participant("Far", 5, 9)
+    take_turn(tools, PC)
+    return _app, _campaign_id, tools
 
 
 def _feature(name: str):
@@ -845,6 +865,13 @@ def test_total_defense_force_overrides_the_spent_main_action(client_factory):
     result = tools.total_defense(PC, force=True)
 
     assert result["bonus"] > 0
+    with Session(tools.engine) as db:
+        taken = [
+            decode(row)
+            for row in events_since(db, _campaign_id)
+            if row.kind == "combat.total_defense_taken"
+        ]
+    assert taken and not event_hidden(taken[-1])
 
 
 def test_a_natural_one_always_misses_and_a_natural_twenty_always_hits(client_factory):
@@ -2059,3 +2086,76 @@ def test_stage_encounter_returns_the_roster_combat_stats(client_factory):
     assert "HP 6/6" in stats
     assert "Armor: 12" in stats
     assert "hook" in stats
+
+
+def test_negative_shock_is_clamped_to_zero() -> None:
+    character = Character(
+        kind=PC_KIND,
+        name="Weakling",
+        location=None,
+        description="",
+        personality="",
+        accent="",
+        quirks=[],
+        stats={"str": 1, "dex": 1},
+        skills={},
+    )
+    feature = replace(WWN.character.items["axe_hand"], shock=-1)
+    bonuses = _player_bonuses(WWN.combat, character, "Hand Axe", WWN.character, feature)
+    assert bonuses.shock == 0
+    assert any(value < 0 for _, value in bonuses.shock_parts)
+
+
+def test_wwn_can_retreat_without_a_morale_block(client_factory):
+    _app, _campaign_id, tools = _fight(client_factory)
+    _foe(tools)
+    result = tools.player_retreat(safe=True, roll=20)
+    assert result["stat"] == "dex"
+
+
+def test_a_two_handed_bow_cannot_be_fired_in_melee(client_factory):
+    _app, _campaign_id, tools = _ranged_fight(client_factory)
+    tools.give_item(PC, BOW)
+
+    with pytest.raises(InvalidInput, match="cannot fire"):
+        tools.player_attack("Far", BOW, range_band="short", attack_roll=10)
+
+    forced = tools.player_attack("Far", BOW, range_band="short", attack_roll=10, force=True)
+
+    assert forced["range"]["ranged_in_melee"] is True
+
+
+def test_a_one_handed_ranged_attack_in_melee_takes_the_penalty(client_factory):
+    _app, _campaign_id, tools = _ranged_fight(client_factory)
+    tools.give_item(PC, "Dagger")
+
+    result = tools.player_attack("Far", "Dagger", range_band="short", attack_roll=10)
+
+    assert result["range"]["ranged_in_melee"] is True
+    assert result["range"]["penalty"] <= -4
+
+
+def test_frail_kills_at_zero_and_a_heal_ends_it(client_factory):
+    app, campaign_id, tools = _fight(client_factory)
+    tools.create_npc("Elder", YARD, "A frail elder of the village.", important=True)
+    tools.add_condition("Elder", "frail", "a mortal wound", force=True)
+    tools.harm_character("Elder", "hp", 99, "a test wound", force=True)
+    assert _character(app, campaign_id, "Elder").dead is True
+
+    tools.create_npc("Patient", YARD, "Another frail villager.", important=True)
+    tools.add_condition("Patient", "frail", "a mortal wound", force=True)
+    tools.harm_character("Patient", "hp", 4, "a test wound", force=True)
+    tools.heal_character("Patient", 3, cause="a healing draught", force=True)
+
+    assert "frail" not in _character(app, campaign_id, "Patient").conditions
+
+
+def test_a_checks_situational_modifier_is_capped(client_factory):
+    _app, _campaign_id, tools = _fight(client_factory)
+
+    base = tools.roll_check("skill", PC, skill="sneak", stat="dex", modifier=0, roll=10)
+    high = tools.roll_check("skill", PC, skill="sneak", stat="dex", modifier=10, roll=10)
+    low = tools.roll_check("skill", PC, skill="sneak", stat="dex", modifier=-10, roll=10)
+
+    assert high["bonus"] - base["bonus"] == 2
+    assert low["bonus"] - base["bonus"] == -2

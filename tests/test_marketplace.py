@@ -22,12 +22,14 @@ from cygnusloom.services.events import (
     record,
 )
 from tests.conftest import csrf_token
-from tests.factories import create_character_direct
+from tests.factories import character_named, create_character_direct, rules_for, tools_for
 from tests.support import content_tree
 from tests.test_campaigns import _debug_client_factory
 from tests.test_character_creation import _cairn_campaign, _complete_form
 from tests.test_combat import CAIRN, PC, _character, _set_stat, _tools
 from tests.test_inventory import _fill
+
+from .test_dnd_srd import _prepared_wizard
 
 MARKET = CAIRN.marketplace
 ARMOR_MAX = CAIRN.combat.armor_max
@@ -570,3 +572,31 @@ def test_a_shop_item_definition_is_no_longer_content(tmp_path):
                 ],
             )
         )
+
+
+def test_armor_training_blocks_automatic_equipment_on_purchase(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, _ctx = _prepared_wizard(app, client_factory)
+    rules = rules_for("dnd-srd-2024")
+    with Session(client.app.state.engine) as db:
+        record(
+            db,
+            campaign_id,
+            CurrencyChanged(
+                name="Wren",
+                item=rules.marketplace.currency,
+                amount=200,
+                cause="a test",
+            ),
+        )
+        db.commit()
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+    before = character_named(app, campaign_id, "Wren").armor
+
+    result = tools.buy_item("Wren", "Leather Armor")
+
+    after = character_named(app, campaign_id, "Wren")
+    assert "not trained" in result["armor_warning"]
+    assert after.equipped_armor != "Leather Armor"
+    assert after.armor == before

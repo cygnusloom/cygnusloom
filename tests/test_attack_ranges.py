@@ -31,6 +31,8 @@ from tests.test_wwn_combat import (
 )
 from tests.turns import next_turn, take_turn
 
+from .test_dnd_srd_play import _range_fight as _dnd_range_fight
+
 RANGE_MAP = "Range Grid"
 
 
@@ -299,3 +301,44 @@ def test_unplaced_participants_keep_the_old_unmeasured_attack(client_factory):
     result = tools.player_attack(FOE, "Short Sword", attack_roll=20, damage_roll=2)
 
     assert "range" not in result
+
+
+def test_cover_adds_to_the_targets_armor_and_a_long_range_shot_has_disadvantage(
+    client_factory,
+) -> None:
+    _app, _campaign_id, _ctx, tools = _dnd_range_fight(client_factory)
+    tools.give_item("Rook", "Longbow")
+    tools.ready_item("Rook", "Longbow")
+    tools.place_participant("Rook", 0, 0)
+    tools.place_participant("Foe", 0, 5)
+    tools.set_map_cells("Range", [{"column": 0, "row": 2, "object": "crate"}])
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+
+    shot = tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+    assert shot["range"]["cover"] == 2
+
+    tools.place_participant("Foe", 0, 35, force=True)
+    next_turn(tools, "Rook")
+    far = tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+    assert far["range"]["band"] == "long"
+    assert far["range"]["roll_mode"] == "disadvantage"
+
+
+def test_a_ranged_shot_with_an_enemy_adjacent_has_disadvantage(
+    client_factory,
+) -> None:
+    _app, _campaign_id, _ctx, tools = _dnd_range_fight(client_factory)
+    tools.create_monster("Near", "Field", template="monster-goblin-warrior")
+    tools.add_participant("Near")
+    tools.give_item("Rook", "Longbow")
+    tools.ready_item("Rook", "Longbow")
+    tools.place_participant("Rook", 5, 5)
+    tools.place_participant("Near", 5, 6)
+    tools.place_participant("Foe", 5, 15)
+    tools.adjust_encounter_order(["Rook", "Foe", "Near"], current="Rook")
+
+    shot = tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+    assert shot["range"]["ranged_in_melee"] is True
+    assert shot["range"]["roll_mode"] == "disadvantage"

@@ -10,7 +10,8 @@ from sqlmodel import Session, select
 
 from cygnusloom.db.models import Event
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.death import begin_dying
+from cygnusloom.services.death import begin_dying, death_save_due
+from cygnusloom.services.events import CharacterDied, current, record
 from cygnusloom.services.injuries import EffectContext, run_effects
 from tests.test_combat import (
     CAIRN,
@@ -25,6 +26,8 @@ from tests.test_combat import (
 )
 from tests.test_world import _db
 from tests.turns import take_turn
+
+from .test_dnd_srd_play import _ready_fight
 
 
 def _events(app: FastAPI, campaign_id: int, kind: str) -> list[Event]:
@@ -184,3 +187,35 @@ def test_recovery_refuses_the_dead_and_the_dying(client_factory):
     tools.advance_time(hours=1)
     with pytest.raises(InvalidInput, match="dead and cannot be recovered"):
         tools.recover_character(PC, "Lucky.", "Nothing.")
+
+
+def test_a_dying_character_rolls_a_death_save_at_the_start_of_a_turn(
+    app: FastAPI, client_factory
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.harm_character("Rook", "hp", 99, "a test fall")
+    character = _character(app, campaign_id, "Rook")
+    assert character.defeated
+    assert death_save_due(character)
+
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+
+    character = _character(app, campaign_id, "Rook")
+    assert character.dead or character.stable or sum(character.counters.values()) > 0
+
+
+def test_revival_returns_a_dead_character_to_play(
+    app: FastAPI, client_factory
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    with Session(app.state.engine) as db:
+        record(db, campaign_id, CharacterDied(name="Rook", cause="a test"))
+        db.commit()
+    assert _character(app, campaign_id, "Rook").dead
+
+    result = tools.revive_character("Rook", 4, "Revivify", "Wren")
+
+    character = _character(app, campaign_id, "Rook")
+    assert result["revived"] is True
+    assert not character.dead and not character.defeated
+    assert current(character, "hp") == 4

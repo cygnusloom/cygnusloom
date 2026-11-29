@@ -24,7 +24,15 @@ from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import encounters
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import ChatGM, EncounterTurnEnded, decode, load_state, record
+from cygnusloom.services.events import (
+    ChatGM,
+    EncounterTurnEnded,
+    SpellCast,
+    current,
+    decode,
+    load_state,
+    record,
+)
 from cygnusloom.services.tools import Ask, RollAnswer, ToolRun, run_tool
 
 from .factories import (
@@ -126,6 +134,33 @@ def _fight(
 def _state(app: FastAPI, campaign_id: int) -> Any:
     with Session(app.state.engine) as db:
         return load_state(db, campaign_id)
+
+
+def _ready_fight(
+    client_factory: Callable[[], TestClient],
+) -> tuple[FastAPI, int, Any, Any]:
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools, _ = _fight(client, campaign_id)
+    dnd_srd_2024.roll_initiative(ctx)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+    return client.app, campaign_id, ctx, tools
+
+
+def _range_fight(
+    client_factory: Callable[[], TestClient],
+) -> tuple[FastAPI, int, Any, Any]:
+    """A D&D encounter on a wide map, with no other encounter open."""
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Field", "A wide field.")
+    tools.create_encounter_map("Range", "Field", 40, 40, "Open grass.")
+    tools.start_encounter("Range")
+    tools.create_monster("Foe", "Field", template="monster-ogre")
+    tools.add_participant("Rook")
+    tools.add_participant("Foe")
+    dnd_srd_2024.roll_initiative(ctx)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+    return client.app, campaign_id, ctx, tools
 
 
 def test_the_sheet_groups_spells_by_slot_level_and_marks_prepared_ones(
@@ -1319,3 +1354,215 @@ def test_the_gm_rolls_feature_dice_with_the_engine(
     )
     with pytest.raises(InvalidInput, match="not a dice formula"):
         tools.roll_dice("banana")
+
+
+def test_temporary_hit_points_absorb_damage_before_hit_points(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    before = current(character_named(app, campaign_id, "Rook"), "hp")
+    tools.grant_temporary_hit_points("Rook", 5, "False Life")
+
+    result = tools.harm_character("Rook", "hp", 3, "a test blow")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["temporary"] == 3
+    assert character.temporary_hp == 2
+    assert current(character, "hp") == before
+
+
+def test_temporary_hit_points_do_not_stack_and_overflow_hurts(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    before = current(character_named(app, campaign_id, "Rook"), "hp")
+    tools.grant_temporary_hit_points("Rook", 5)
+    tools.grant_temporary_hit_points("Rook", 3)
+    character = character_named(app, campaign_id, "Rook")
+    assert character.temporary_hp == 5
+
+    tools.harm_character("Rook", "hp", 8, "a test blow")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.temporary_hp == 0
+    assert current(character, "hp") == before - 3
+
+
+def test_a_long_rest_clears_temporary_hit_points(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.grant_temporary_hit_points("Rook", 5)
+
+    tools.rest("long", advance_clock=True)
+
+    assert character_named(app, campaign_id, "Rook").temporary_hp == 0
+
+
+def test_a_dodge_action_spends_the_action_and_adds_the_dodging_condition(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    result = tools.combat_action("Rook", "dodge")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["condition"] == "dodging"
+    assert "dodging" in character.conditions
+    assert _state(app, campaign_id).encounter.actions_used == 1
+
+
+def test_help_names_a_creature_and_does_not_spend_an_action_when_it_is_missing(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput, match="there is no character named"):
+        tools.combat_action("Rook", "help", target="Nobody")
+    assert _state(app, campaign_id).encounter.actions_used == 0
+
+    result = tools.combat_action("Rook", "help", target="Foe")
+
+    assert result["target"] == "Foe"
+    assert "helped" in character_named(app, campaign_id, "Foe").conditions
+
+
+def test_ready_records_the_trigger_that_releases_it(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput, match="Readied action needs the trigger"):
+        tools.combat_action("Rook", "ready")
+    tools.combat_action("Rook", "ready", trigger="the ogre comes through the door")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert character.marks["readied"]["trigger"] == "the ogre comes through the door"
+
+
+def test_an_extra_action_allows_a_second_action_in_the_same_turn(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.grant_extra_action("Rook", 1)
+
+    tools.use_turn_resource("Rook", "action", "Dodge")
+    tools.use_turn_resource("Rook", "action", "Dash")
+
+    assert _state(app, campaign_id).encounter.actions_used == 2
+
+
+def test_a_combat_action_beyond_the_budget_needs_the_story_override(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.use_turn_resource("Rook", "action", "Dodge")
+
+    with pytest.raises(InvalidInput, match="no action left"):
+        tools.combat_action("Rook", "dash")
+
+    result = tools.combat_action("Rook", "dash", force=True)
+
+    assert result["action"] == "dash"
+    assert _state(app, campaign_id).encounter.actions_used == 2
+
+
+def test_spending_another_characters_turn_resource_needs_the_override(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _client, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput):
+        tools.use_turn_resource("Foe", "action", "a surprise thrust")
+
+    result = tools.use_turn_resource("Foe", "action", "a surprise thrust", force=True)
+
+    assert result["forced"] is True
+    assert result["resource"] == "action"
+
+
+def test_dnd_grapple_conditions_only_the_target_and_shove_knocks_prone(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    tools.grapple("Rook", "Foe")
+
+    assert "grappled" in character_named(app, campaign_id, "Foe").conditions
+    assert "grappled" not in character_named(app, campaign_id, "Rook").conditions
+    assert character_named(app, campaign_id, "Foe").grappled_by == "Rook"
+
+    tools.break_grapple("Foe")
+    assert "grappled" not in character_named(app, campaign_id, "Foe").conditions
+
+    tools.shove("Rook", "Foe", prone=True, distance=0)
+    assert "prone" in character_named(app, campaign_id, "Foe").conditions
+
+
+def test_action_surge_grants_an_extra_action(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, campaign_id, ctx, tools = _ready_fight(client_factory)
+    tools.adjust_counter("Rook", "xp", 300)
+    dnd_srd_2024.apply_level_up("Rook", ctx)
+
+    result = dnd_srd_2024.use_feature("Rook", "class-fighter-action-surge", ctx)
+    tools.use_turn_resource("Rook", "action", "first action")
+    tools.use_turn_resource("Rook", "action", "Action Surge action")
+
+    assert result["extra_action"] == 1
+    with Session(tools.engine) as db:
+        assert load_state(db, campaign_id).encounter.actions_used == 2
+
+
+def test_false_life_grants_temporary_hit_points_when_cast(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    from .test_dnd_srd import _prepared_wizard
+
+    client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.learn_spell("Wren", "spell-false-life", ctx)
+    dnd_srd_2024.prepare_spells("Wren", ["spell-false-life"], ctx)
+
+    result = dnd_srd_2024.cast_spell("Wren", "spell-false-life", ctx)
+
+    assert result["temporary_hp"] >= 6
+    assert character_named(client.app, campaign_id, "Wren").temporary_hp >= 6
+
+
+def test_a_dnd_spellcast_reaches_the_log(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    from .test_dnd_srd import _prepared_wizard
+
+    client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.prepare_spells("Wren", ["shield"], ctx)
+    dnd_srd_2024.cast_spell("Wren", "shield", ctx)
+    with Session(client.app.state.engine) as db:
+        rows = db.exec(select(Event).where(Event.campaign_id == campaign_id)).all()
+    casts = [decode(row) for row in rows]
+    assert any(isinstance(event, SpellCast) and event.spell == "Shield" for event in casts)
+
+
+def test_a_leveled_spell_attack_spends_a_slot(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    from .test_dnd_srd import _prepared_wizard
+
+    client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024._learn(ctx, "Wren", "spell-chromatic-orb", cause="a test")
+    dnd_srd_2024.prepare_spells("Wren", ["chromatic-orb"], ctx)
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Cave", "A low cave.")
+    tools.create_encounter_map("Cave Yard", "Cave", 12, 12, "Open stone.")
+    tools.start_encounter("Cave Yard")
+    tools.create_monster("Foe", "Cave", template="monster-ogre")
+    tools.add_participant("Wren")
+    tools.add_participant("Foe")
+    dnd_srd_2024.roll_initiative(ctx)
+    tools.adjust_encounter_order(["Wren", "Foe"], current="Wren")
+
+    result = dnd_srd_2024.spell_attack("Wren", "chromatic-orb", "Foe", ctx, roll=15)
+
+    assert result["slot_level"] == 1
+    assert character_named(app, campaign_id, "Wren").counters["slot_1"] == 1

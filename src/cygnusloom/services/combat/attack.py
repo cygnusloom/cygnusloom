@@ -908,6 +908,7 @@ def attack(
             target=struck,
             profile=profile,
             objects=objects,
+            force=force,
         )
     placement = {"range": distance.as_dict()} if distance.cells else {}
     roll_mode = _attack_roll_mode(
@@ -1365,6 +1366,7 @@ def resolve_attacks(
             target=struck,
             profile=ranges.AttackRange.for_attack(source, name, combat),
             objects=objects,
+            force=force,
         )
         if distance.cells:
             placements.append({"attacker": source.name, "attack": name, **distance.as_dict()})
@@ -2016,6 +2018,7 @@ def _prepare_player_attack(
             profile=ranges.AttackRange.for_feature(weapon_feature, combat),
             band=range_band,
             objects=objects,
+            force=force,
         )
     range_penalty = distance.penalty
     if not distance.cells and range_band:

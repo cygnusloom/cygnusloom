@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlmodel import Session
 
+from cygnusloom.rules import dnd_srd_2024
+from cygnusloom.services import conditions as conditions_service
 from cygnusloom.services import world
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import current
+from cygnusloom.services.events import current, decode, events_since
 from tests.factories import (
     DEFAULT_PC,
     Rolls,
@@ -17,6 +23,9 @@ from tests.factories import (
     character_named as _character,
 )
 from tests.test_combat import _fight
+from tests.turns import take_turn
+
+from .test_dnd_srd_play import _range_fight, _ready_fight
 
 ADA = DEFAULT_PC
 # The Cairn campaign that `_fight` sets up names its player character this.
@@ -216,3 +225,209 @@ def test_add_condition_refuses_an_unknown_condition_or_character(client_factory)
         tools.add_condition(ADA, "not_a_condition", "a test")
     with pytest.raises(InvalidInput, match="no character named"):
         tools.add_condition("Nobody", "shaken", "a test")
+
+
+def test_an_incapacitating_condition_stops_a_feature(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "stunned", "a test")
+
+    with pytest.raises(InvalidInput, match="incapacitated and cannot act"):
+        dnd_srd_2024.use_feature("Rook", "second-wind", ctx)
+
+
+def test_a_grappled_character_has_no_speed(client_factory: Callable[[], TestClient]) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "grappled", "a test")
+
+    character = _character(app, campaign_id, "Rook")
+    assert conditions_service.speed_zero(character, tools.conditions) is True
+
+
+def test_exhaustion_levels_stack_and_a_long_rest_removes_one(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "exhaustion", "a forced march")
+    tools.add_condition("Rook", "exhaustion", "a second forced march")
+
+    character = _character(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 2
+    assert conditions_service.condition_modifier(character, tools.conditions, "attack") == -4
+
+    tools.rest("long", advance_clock=True)
+
+    character = _character(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 1
+    assert "exhaustion" in character.conditions
+
+    tools.rest("long", advance_clock=True)
+
+    character = _character(app, campaign_id, "Rook")
+    assert character.counters["exhaustion"] == 0
+    assert "exhaustion" not in character.conditions
+
+
+def test_paralysis_fails_strength_and_dexterity_saves_automatically(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Foe", "paralyzed", "a hold monster", force=True)
+    tools.add_condition("Rook", "paralyzed", "a hold monster", force=True)
+
+    npc = tools.roll_save("Foe", "str", "a test", force=True)
+    player = tools.player_save(roll=20, stat="dex", cause="a test")
+
+    assert npc["passed"] is False and npc["automatic"] is True
+    assert player["passed"] is False
+    assert current(_character(app, campaign_id, "Rook"), "hp") > 0
+
+
+def test_a_paralyzed_npcs_own_save_reports_an_automatic_failure(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, campaign_id, ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Foe", "paralyzed", "a hold monster", force=True)
+
+    result = dnd_srd_2024.roll_save("Foe", "str", 10, "a hold monster", ctx, force=True)
+
+    assert result["passed"] is False
+    assert result["automatic"] is True
+    with Session(tools.engine) as db:
+        saved = [
+            decode(row)
+            for row in events_since(db, campaign_id)
+            if row.kind == "character.saved"
+        ][-1]
+    assert saved.automatic is True
+    assert "automatically fails" in saved.render()
+
+
+def test_a_restrained_target_saves_with_disadvantage(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Foe", "restrained", "a net", force=True)
+
+    result = replace(tools, rng=Rolls(18, 5)).roll_save("Foe", "dex", "a net", force=True)
+
+    assert result["roll_mode"] == "disadvantage"
+    assert result["roll"] == 5
+
+
+def test_a_prone_target_is_easier_to_hit_up_close(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Rook", "prone", "a shove", force=True)
+    tools.place_participant("Rook", 5, 5, force=True)
+    tools.place_participant("Foe", 5, 6)
+    take_turn(tools, "Foe")
+
+    # An attack rolls its damage before its to-hit dice, so the damage dice come first. Prone
+    # grants advantage, so the to-hit rolls twice.
+    missed = replace(tools, rng=Rolls(3, 3, 5, 2)).attack("Foe", "Greatclub", "Rook")
+    hit = replace(tools, rng=Rolls(3, 3, 5, 18)).attack(
+        "Foe", "Greatclub", "Rook", force=True
+    )
+
+    assert missed["hit"] is False
+    assert "hit" not in hit
+
+
+def test_a_prone_target_is_harder_to_hit_at_range(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _range_fight(client_factory)
+    tools.add_condition("Rook", "prone", "a shove", force=True)
+    tools.create_monster(
+        "Archer",
+        "Field",
+        template="monster-ogre",
+        attacks=[{"name": "Bow", "dice": "1d6", "ranges": {"short": 100, "long": 600}}],
+    )
+    tools.add_participant("Archer")
+    tools.place_participant("Rook", 5, 5)
+    tools.place_participant("Archer", 5, 15)
+    take_turn(tools, "Archer")
+
+    result = replace(tools, rng=Rolls(3, 1, 2)).attack("Archer", "Bow", "Rook")
+
+    assert result["hit"] is False
+
+
+def test_a_paralyzed_target_within_five_feet_is_hit_critically(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Foe", "paralyzed", "a hold monster", force=True)
+    tools.place_participant("Rook", 5, 5)
+    tools.place_participant("Foe", 5, 6, force=True)
+
+    result = tools.player_attack("Foe", "Greatsword", attack_roll=15, damage_roll=6)
+
+    assert "hit" not in result
+    assert result["critical"] is True
+
+
+def test_petrified_resists_weapon_damage(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.create_monster("Foe2", "Cave", template="monster-ogre")
+    tools.add_participant("Foe2")
+    tools.add_condition("Foe2", "petrified", "a basilisk", force=True)
+    tools.place_participant("Rook", 5, 6)
+    tools.place_participant("Foe", 5, 5)
+    tools.place_participant("Foe2", 5, 7, force=True)
+
+    normal = tools.player_attack("Foe", "Greatsword", attack_roll=15, damage_roll=8)
+    resisted = tools.player_attack(
+        "Foe2", "Greatsword", attack_roll=15, damage_roll=8, force=True
+    )
+
+    assert resisted["raw"] == normal["raw"] // 2
+
+
+def test_a_petrified_character_cannot_gain_a_condition_it_is_immune_to(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.add_condition("Foe", "petrified", "a basilisk", force=True)
+
+    with pytest.raises(InvalidInput, match="immune to Poisoned"):
+        tools.add_condition("Foe", "poisoned", "a sting", force=True)
+
+
+def test_exhaustion_levels_modify_rolls_and_speed(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    rested = tools.roll_check("ability", "Rook", stat="wis", roll=10)
+    tools.add_condition("Rook", "exhaustion", "a forced march")
+    tools.add_condition("Rook", "exhaustion", "a second forced march")
+    tired = tools.roll_check("ability", "Rook", stat="wis", roll=10)
+    character = _character(app, campaign_id, "Rook")
+
+    assert tired["bonus"] - rested["bonus"] == -4
+    assert conditions_service.condition_modifier(character, tools.conditions, "check") == -4
+    assert conditions_service.speed_penalty(character, tools.conditions) == 2
+
+
+def test_a_grappled_character_attacks_a_third_party_with_disadvantage(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.create_monster("Bystander", "Cave", template="monster-ogre")
+    tools.add_participant("Bystander")
+    tools.grapple("Rook", "Foe")
+    tools.place_participant("Foe", 5, 5, force=True)
+    tools.place_participant("Bystander", 5, 6)
+    take_turn(tools, "Foe")
+
+    missed = replace(tools, rng=Rolls(3, 3, 18, 1)).attack(
+        "Foe", "Greatclub", "Bystander"
+    )
+
+    assert missed["hit"] is False

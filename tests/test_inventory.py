@@ -11,12 +11,15 @@ from sqlmodel import Session
 
 from cygnusloom.content.library import InventoryPool, InventoryRules
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import ItemAdded, current, record
+from cygnusloom.services.events import ItemAdded, ItemRemoved, current, load_state, record
 from cygnusloom.services.inventory import carry_listed
 from cygnusloom.services.market import listed_item
 from cygnusloom.services.world import WorldTools
 from tests.conftest import content_library
 from tests.test_combat import CAIRN, PC, YARD, _character, _fight, _fight_client
+from tests.turns import next_turn
+
+from .test_dnd_srd_play import _range_fight, _ready_fight
 
 CAPACITY = CAIRN.inventory.capacity
 
@@ -418,3 +421,85 @@ def test_add_penalty_twice_stacks_fatigue(client_factory):
     penalties = [i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]
     assert len(penalties) == 2
     assert "already" not in second
+
+
+def test_item_casting_in_cairn_spends_the_turn_action(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, tools = _fight(client_factory)
+    tools.give_spell_item(PC, "Magic Missile", "A bolt of force.", role="reusable")
+    tools.cast_spell(PC, "Magic Missile")
+    with Session(app.state.engine) as db:
+        encounter = load_state(db, campaign_id).encounter
+    assert encounter is not None and encounter.actions_used == 1
+    with pytest.raises(InvalidInput, match="no action left"):
+        tools.cast_spell(PC, "Magic Missile")
+
+
+def test_a_potion_of_healing_restores_hit_points_and_is_used_up(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.give_item("Rook", "Potion of Healing")
+    before = current(_character(app, campaign_id, "Rook"), "hp")
+    tools.harm_character("Rook", "hp", 10, "a test wound")
+
+    result = tools.use_item("Rook", "Potion of Healing")
+
+    character = _character(app, campaign_id, "Rook")
+    assert result["used_up"] is True
+    assert result["healing"]["restored"] >= 3
+    assert current(character, "hp") == before - 10 + result["healing"]["restored"]
+    assert all(item.name != "Potion of Healing" for item in character.items)
+
+
+def test_a_longbow_spends_one_arrow_per_shot_and_refuses_an_empty_quiver(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _range_fight(client_factory)
+    tools.give_item("Rook", "Longbow")
+    tools.give_item("Rook", "Arrows (20)")
+    tools.ready_item("Rook", "Longbow")
+    tools.place_participant("Rook", 0, 0)
+    tools.place_participant("Foe", 0, 3)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+
+    tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+    arrows = next(
+        item for item in _character(app, campaign_id, "Rook").items
+        if item.name == "Arrows (20)"
+    )
+    assert arrows.uses == 19
+
+    with Session(app.state.engine) as db:
+        carried = sum(
+            1
+            for item in _character(app, campaign_id, "Rook").items
+            if item.name == "Arrows (20)"
+        )
+        for _ in range(carried):
+            record(db, campaign_id, ItemRemoved(name="Rook", item="Arrows (20)"))
+        db.commit()
+    assert all(
+        item.name != "Arrows (20)" for item in _character(app, campaign_id, "Rook").items
+    )
+    next_turn(tools, "Rook")
+    with pytest.raises(InvalidInput, match="has no Arrows \\(20\\) left"):
+        tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+
+def test_a_healers_kit_stabilizes_and_healing_clears_defeat(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.give_item("Rook", "Healer's Kit")
+    tools.harm_character("Rook", "hp", 99, "a test wound", force=True)
+
+    tools.use_item("Rook", "Healer's Kit", target="Rook")
+    healed = tools.heal_character("Rook", 6, cause="a potion", force=True)
+
+    character = _character(app, campaign_id, "Rook")
+    assert not character.dead
+    assert "unconscious" not in character.conditions
+    assert healed["recovered"] is True
