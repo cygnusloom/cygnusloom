@@ -185,6 +185,8 @@ def roll_check(
     modifier = whole_number(
         modifier, "modifier", -check.maximum_difficulty, check.maximum_difficulty
     )
+    if check.modifier_cap:
+        modifier = max(-check.modifier_cap, min(check.modifier_cap, modifier))
     condition_modifier = sum(
         rules.modifies.get("check", 0) + rules.modifies.get(ALL_STATS, 0)
         for rules in active_conditions(found, conditions or {})

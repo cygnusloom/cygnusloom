@@ -2995,6 +2995,7 @@ class CharacterRecovered(GameEvent):
         character = state.characters[name_key(self.name)]
         character.defeated = False
         character.stable = False
+        character.death_saves = False
         character.fell_day = None
         character.dying_hours = None
         character.dying_rounds = None
@@ -3307,6 +3308,27 @@ class EncounterResourceUsed(GameEvent):
 
     def render(self) -> str:
         return f"{self.name} spends a {self.resource.replace('_', ' ')}."
+
+
+@dataclass(frozen=True)
+class EncounterActionGranted(GameEvent):
+    """A feature granted an extra action this turn, such as Action Surge. The grant adds to the
+    turn's action and attack budgets and is cleared when the turn begins."""
+
+    kind: ClassVar[str] = "encounter.action_granted"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    amount: int = 1
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        encounter = state.encounter
+        if encounter is None:
+            return
+        encounter.extra_actions += max(0, self.amount)
+
+    def render(self) -> str:
+        return f"{self.name} gains an extra action."
 
 
 @dataclass(frozen=True)
@@ -3674,13 +3696,16 @@ class GrappleStarted(GameEvent):
 
     holder: str
     target: str
+    # Whether the holder also carries the Grappled condition, as WWN does.
+    holder_condition: bool = True
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         holder = state.characters[name_key(self.holder)]
         target = state.characters[name_key(self.target)]
         holder.grappling = target.name
         target.grappled_by = holder.name
-        for character in (holder, target):
+        conditioned = (holder, target) if self.holder_condition else (target,)
+        for character in conditioned:
             if "grappled" not in character.conditions:
                 character.conditions.append("grappled")
 
@@ -3796,6 +3821,26 @@ class TemporaryDefenseTaken(GameEvent):
     def render(self) -> str:
         source = f" from {self.source}" if self.source else ""
         return f"{self.name} gains {self.bonus} armor{source} until their next turn."
+
+
+@dataclass(frozen=True)
+class TemporaryHitPointsChanged(GameEvent):
+    """A character's temporary hit point pool changed. Temporary hit points absorb damage before
+    the character's own hit points and do not stack; a grant keeps the larger pool."""
+
+    kind: ClassVar[str] = "combat.temporary_hit_points"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    amount: int
+    source: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.characters[name_key(self.name)].temporary_hp = max(0, self.amount)
+
+    def render(self) -> str:
+        source = f" from {self.source}" if self.source else ""
+        return f"{self.name} has {self.amount} temporary hit points{source}."
 
 
 @dataclass(frozen=True)
@@ -4023,12 +4068,20 @@ class DungeonEventRolled(GameEvent):
     text: str
     triggers: list[str]
     reason: str
+    minutes: int = 0
+    light_out: bool = False
+    panicking: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         return None
 
     def render(self) -> str:
-        return f"Dungeon event ({self.reason}): rolls {self.roll}, {self.event}. {self.text}"
+        text = f"Dungeon event ({self.reason}): rolls {self.roll}, {self.event}. {self.text}"
+        if self.light_out:
+            text += " The party's light goes out."
+        if self.panicking:
+            text += " They are left in the dark and risk panic."
+        return text
 
 
 @dataclass(frozen=True)
@@ -5501,15 +5554,24 @@ class CharacterDying(GameEvent):
     hours: int
     rounds: int | None = None
     cause: str = ""
+    # The rule set uses death saves rather than a clock, so the character stays in the turn
+    # order until three saves resolve.
+    death_saves: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
         character.dying_hours = self.hours
         character.dying_rounds = self.rounds
         character.stable = False
+        character.death_saves = self.death_saves
+        character.defeated = True
+        if character.fell_day is None:
+            character.fell_day = state.clock.day
 
     def render(self) -> str:
         source = f" {self.cause}" if self.cause else ""
+        if self.death_saves:
+            return f"{self.name} is dying{source}. Death saves decide their fate."
         if self.rounds is not None:
             rounds = f"{self.rounds} round{'' if self.rounds == 1 else 's'}"
             return f"{self.name} is dying{source}. Death comes within {rounds} unless aided."
@@ -5601,6 +5663,7 @@ class CharacterStabilized(GameEvent):
         character.dying_hours = None
         character.dying_rounds = None
         character.stable = True
+        character.death_saves = False
 
     def render(self) -> str:
         source = f" {self.by}." if self.by else ""
@@ -5621,6 +5684,7 @@ class CharacterDied(GameEvent):
         character.dead = True
         character.defeated = True
         character.stable = False
+        character.death_saves = False
         if character.fell_day is None:
             character.fell_day = state.clock.day
         character.dying_hours = None
@@ -5628,6 +5692,35 @@ class CharacterDied(GameEvent):
 
     def render(self) -> str:
         return f"{self.name} dies{f', {self.cause}' if self.cause else ''}."
+
+
+@dataclass(frozen=True)
+class CharacterRevived(GameEvent):
+    """A dead character returns to play, such as through Revivify or Raise Dead. The body keeps
+    its gear and location; `hp` is the hit points it returns with."""
+
+    kind: ClassVar[str] = "character.revived"
+
+    name: str
+    hp: int = 1
+    cause: str = ""
+    by: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        character = state.characters[name_key(self.name)]
+        character.dead = False
+        character.defeated = False
+        character.stable = False
+        character.death_saves = False
+        character.fell_day = None
+        character.dying_hours = None
+        character.dying_rounds = None
+        maximum = int(character.stats.get("hp", self.hp))
+        character.harm["hp"] = max(0, maximum - max(0, self.hp))
+
+    def render(self) -> str:
+        by = f" by {self.by}" if self.by else ""
+        return f"{self.name} returns to life{by} with {self.hp} hit points."
 
 
 @dataclass(frozen=True)
@@ -5680,6 +5773,8 @@ class RestTaken(GameEvent):
         )
         for character in resting:
             _restore_temporary_defense(character)
+            if self.length == "long" and not self.interrupted:
+                character.temporary_hp = 0
 
     def render(self) -> str:
         interrupted = ", interrupted" if self.interrupted else ""

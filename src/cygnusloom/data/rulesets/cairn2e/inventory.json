@@ -7,6 +7,7 @@
     "penalty_lasts": "until a full night's rest",
     "penalty_item": "fatigue",
     "penalty_slots": 1,
-    "full_stat": "hp"
+    "full_stat": "hp",
+    "penalty_stacks": true
   }
 ]

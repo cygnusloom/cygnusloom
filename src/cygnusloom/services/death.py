@@ -12,8 +12,11 @@ from cygnusloom.services.events import (
     PC_KIND,
     CharacterDied,
     CharacterDying,
+    CharacterSaved,
     CharacterStabilized,
+    CounterChanged,
     DyingRoundsPassed,
+    Recovered,
     load_state,
     name_key,
     record,
@@ -50,7 +53,19 @@ def begin_dying(
         return
     if character.dying_hours is not None or character.dying_rounds is not None:
         return
-    if combat.dying_hours < 1 and combat.dying_rounds < 1:
+    if (
+        combat.frail_condition
+        and combat.frail_dies_at_zero
+        and combat.frail_condition in character.conditions
+    ):
+        record(
+            db,
+            campaign_id,
+            CharacterDied(name=character.name, cause=f"from {combat.frail_condition}"),
+        )
+        db.commit()
+        return
+    if combat.dying_hours < 1 and combat.dying_rounds < 1 and not combat.dying.death_saves:
         return
     stabilizer = _stabilizing_feature(character, spec)
     if stabilizer:
@@ -69,9 +84,140 @@ def begin_dying(
             hours=combat.dying_hours,
             rounds=combat.dying_rounds or None,
             cause=cause,
+            death_saves=combat.dying.death_saves,
         ),
     )
     db.commit()
+
+
+def death_save_due(character: object) -> bool:
+    """Whether a defeated player character is at 0 hit points and must make a death save when
+    their turn begins. The SRD counters are the signal; other rule sets use their own clocks."""
+    return bool(
+        getattr(character, "kind", "") == PC_KIND
+        and getattr(character, "defeated", False)
+        and not getattr(character, "dead", False)
+        and not getattr(character, "stable", False)
+        and getattr(character, "death_saves", False)
+    )
+
+
+def auto_death_save(db: Session, campaign_id: int, name: str, *, seed: str = "") -> dict[str, object]:
+    """Roll the death save a dying SRD character owes at the start of their turn. A natural 20
+    restores 1 hit point; three failures kill; three successes stabilize."""
+    import random
+
+    character = load_state(db, campaign_id).characters.get(name_key(name))
+    if character is None or not death_save_due(character):
+        return {"character": name, "death_save": None}
+    roll = random.Random(seed or character.name).randint(1, 20)
+    failures = int(character.counters.get("death_saves", 0))
+    successes = int(character.counters.get("death_successes", 0))
+    if roll == 20:
+        record(
+            db,
+            campaign_id,
+            CharacterSaved(name=character.name, stat="death", roll=roll, score=10, passed=True),
+        )
+        record(
+            db,
+            campaign_id,
+            Recovered(
+                name=character.name,
+                stat="hp",
+                amount=1,
+                cause="a natural 20 on a death save",
+            ),
+        )
+        record(
+            db,
+            campaign_id,
+            CharacterStabilized(name=character.name, by="a natural 20 on a death save"),
+        )
+        _clear_death_counters(db, campaign_id, character.name)
+        db.commit()
+        return {
+            "character": character.name,
+            "death_save": {"roll": roll, "outcome": "revived", "failures": 0, "successes": 0},
+        }
+    if roll == 1:
+        failures += 2
+        outcome = "critical failure"
+    elif roll >= 10:
+        successes += 1
+        outcome = "success"
+    else:
+        failures += 1
+        outcome = "failure"
+    record(
+        db,
+        campaign_id,
+        CharacterSaved(
+            name=character.name,
+            stat="death",
+            roll=roll,
+            score=10,
+            passed=roll >= 10,
+            cause=outcome,
+        ),
+    )
+    _set_counter(db, campaign_id, character.name, "death_saves", "Death Save Failures", failures)
+    _set_counter(
+        db, campaign_id, character.name, "death_successes", "Death Save Successes", successes
+    )
+    if failures >= 3:
+        record(db, campaign_id, CharacterDied(name=character.name, cause="three failed death saves"))
+        _clear_death_counters(db, campaign_id, character.name)
+        status = "dead"
+    elif successes >= 3:
+        record(
+            db,
+            campaign_id,
+            CharacterStabilized(name=character.name, by="three successful death saves"),
+        )
+        _clear_death_counters(db, campaign_id, character.name)
+        status = "stable"
+    else:
+        status = outcome
+    db.commit()
+    return {
+        "character": character.name,
+        "death_save": {
+            "roll": roll,
+            "outcome": status,
+            "failures": failures,
+            "successes": successes,
+        },
+    }
+
+
+def _set_counter(
+    db: Session, campaign_id: int, name: str, counter: str, label: str, value: int
+) -> None:
+    character = load_state(db, campaign_id).characters[name_key(name)]
+    before = int(character.counters.get(counter, 0))
+    after = max(0, min(3, value))
+    if before != after:
+        record(
+            db,
+            campaign_id,
+            CounterChanged(
+                name=character.name,
+                counter=counter,
+                label=label,
+                before=before,
+                after=after,
+                cause="a death save",
+            ),
+        )
+
+
+def _clear_death_counters(db: Session, campaign_id: int, name: str) -> None:
+    for counter, label in (
+        ("death_saves", "Death Save Failures"),
+        ("death_successes", "Death Save Successes"),
+    ):
+        _set_counter(db, campaign_id, name, counter, label, 0)
 
 
 def tick_dying_rounds(db: Session, campaign_id: int) -> None:
@@ -80,7 +226,10 @@ def tick_dying_rounds(db: Session, campaign_id: int) -> None:
     state = load_state(db, campaign_id)
     changed = False
     for character in state.characters.values():
-        if character.kind != PC_KIND or character.dead or character.dying_rounds is None:
+        if (
+            character.kind != PC_KIND
+            and not character.important
+        ) or character.dead or character.dying_rounds is None:
             continue
         rounds = max(0, character.dying_rounds - 1)
         record(db, campaign_id, DyingRoundsPassed(name=character.name, rounds=rounds))

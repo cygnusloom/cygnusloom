@@ -7,6 +7,7 @@
     "unskilled": -1,
     "default_difficulty": 8,
     "minimum_difficulty": 2,
-    "maximum_difficulty": 30
+    "maximum_difficulty": 30,
+    "modifier_cap": 2
   }
 ]

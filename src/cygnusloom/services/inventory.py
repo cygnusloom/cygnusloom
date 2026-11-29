@@ -464,7 +464,7 @@ def add_penalty(
     """Add the rule set's penalty item, once. Calling it again for a character who already
     carries the penalty changes nothing, so a penalty applied twice does not stack."""
     character = character_named(load_state(db, campaign_id), name)
-    if carries_penalty(character, rules):
+    if carries_penalty(character, rules) and not rules.penalty_stacks:
         result: dict[str, Any] = {
             "name": character.name,
             "item": rules.penalty_name,

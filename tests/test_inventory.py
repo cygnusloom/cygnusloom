@@ -410,11 +410,11 @@ def test_a_zero_slot_item_fits_in_an_over_full_stowed_pool(client_factory):
     assert "Coin" in [i.name for i in _character(app, campaign_id, PC).items]
 
 
-def test_add_penalty_twice_adds_one_penalty(client_factory):
+def test_add_penalty_twice_stacks_fatigue(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     tools.add_penalty(PC, "a spell")
     second = tools.add_penalty(PC, "a spell")
 
     penalties = [i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]
-    assert len(penalties) == 1
-    assert second["already"] is True
+    assert len(penalties) == 2
+    assert "already" not in second

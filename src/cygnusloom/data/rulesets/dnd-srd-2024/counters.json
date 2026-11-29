@@ -36,6 +36,15 @@
   },
   {
     "type": "counter",
+    "id": "exhaustion",
+    "label": "Exhaustion",
+    "min": 0,
+    "max": 6,
+    "initial": 0,
+    "description": "Exhaustion levels; six kills the character."
+  },
+  {
+    "type": "counter",
     "id": "death_successes",
     "label": "Death Save Successes",
     "min": 0,

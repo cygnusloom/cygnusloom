@@ -12,6 +12,7 @@ from cygnusloom.content.library import (
     ALL_STATS,
     CombatRules,
     ConditionRules,
+    EncounterObject,
     GroupRules,
 )
 from cygnusloom.rules.dice import ROLL_MODES, roll_mode_values, roll_total, roll_values
@@ -34,13 +35,21 @@ from cygnusloom.services.combat.damage import (
     _injury_from_hit,
     _living,
     _require_impaired,
+    absorb_temporary_hp,
     apply_damage,
     notify_damage_taken,
 )
 from cygnusloom.services.combat.initiative import _no_initiative_pending
 from cygnusloom.services.combat.save import _save
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.conditions import active_conditions, condition_roll_mode
+from cygnusloom.services.conditions import (
+    active_conditions,
+    attack_against_mode,
+    auto_critical,
+    condition_roll_mode,
+    damage_resisted,
+    prevents_actions,
+)
 from cygnusloom.services.encounters import (
     _participant,
     acting_error,
@@ -53,6 +62,8 @@ from cygnusloom.services.events import (
     ConditionAdded,
     EncounterAttacked,
     EncounterResourceUsed,
+    ItemRemoved,
+    ItemUsesSet,
     MarkSet,
     ParticipantPlaced,
     ShieldBashed,
@@ -71,6 +82,45 @@ def _damage_total(dice: str, rng: random.Random, *, plus: str, lucky: bool) -> i
     """Roll damage, and roll it twice and keep the better when Lucky applies."""
     total = roll_total(dice, rng, plus=plus)
     return max(total, roll_total(dice, rng, plus=plus)) if lucky else total
+
+
+def _ammunition_item(character: Character, feature: ItemTemplate | None) -> object | None:
+    """The carried ammunition a weapon needs, or None when the weapon needs none."""
+    if feature is None or not feature.ammunition:
+        return None
+    found = next(
+        (item for item in character.items if same_item_name(item.name, feature.ammunition)), None
+    )
+    if found is None or found.uses < 1:
+        raise InvalidInput(
+            f"{character.name} has no {feature.ammunition} left for {feature.name}"
+        )
+    return found
+
+
+def _spend_ammunition(
+    db: Session,
+    campaign_id: int,
+    character: Character,
+    feature: ItemTemplate | None,
+) -> None:
+    """Expend one piece of ammunition after a shot."""
+    found = _ammunition_item(character, feature)
+    if found is None:
+        return
+    left = found.uses - 1
+    if left > 0:
+        record(
+            db,
+            campaign_id,
+            ItemUsesSet(name=character.name, item=found.name, uses=left, cause="fired"),
+        )
+    else:
+        record(
+            db,
+            campaign_id,
+            ItemRemoved(name=character.name, item=found.name, kind_of_item=found.kind),
+        )
 
 
 def _stat_bonus(combat: CombatRules, character: Character, stat: str) -> int:
@@ -465,6 +515,7 @@ def _strike(
     nonlethal: bool = False,
     damage_type: str = "",
     spec: CharacterSpec | None = None,
+    conditions: Mapping[str, ConditionRules] | None = None,
     hit_breakdown: dict[str, Any] | None = None,
     damage_breakdown: dict[str, Any] | None = None,
     shock_breakdown: dict[str, Any] | None = None,
@@ -474,6 +525,7 @@ def _strike(
     graze_ability: int = 0,
     mastery_dc: int = 0,
     reaction: bool = False,
+    cover: int = 0,
 ) -> dict[str, Any]:
     """Apply a hit through the rule set's damage steps. A target that owes a save takes no more
     hits. An NPC saves at once; a player character saves when the player rolls. A hit on an NPC
@@ -494,16 +546,19 @@ def _strike(
         )
     if target.save_due is not None:
         raise InvalidInput(f"{target.name} must make their {target.save_due} save first")
-    if damage_type and spec is not None:
-        resisted = any(
-            damage_type.casefold() in (feature.resistances or ())
-            and (not feature.active_mark or target.marks.get(feature.active_mark))
-            for feature_id in target.features
-            if (feature := spec.features.get(feature_id)) is not None
-        )
+    if damage_type:
+        resisted = damage_resisted(target, conditions, damage_type)
+        if not resisted and spec is not None:
+            resisted = any(
+                damage_type.casefold() in (feature.resistances or ())
+                and (not feature.active_mark or target.marks.get(feature.active_mark))
+                for feature_id in target.features
+                if (feature := spec.features.get(feature_id)) is not None
+            )
         if resisted:
             raw = max(0, raw // 2)
     defense = 0 if ignores_armor else target.armor
+    defense += cover
     # Total defense also turns aside Shock until the character's next turn; the source grants
     # the immunity alongside the AC bonus. A thrown or ranged attack never inflicts Shock.
     shock_applies = (
@@ -566,6 +621,9 @@ def _strike(
                 for stat, amount in graze_damage.harm.items():
                     harm[stat] = harm.get(stat, 0) + amount
                 graze_taken = sum(graze_damage.harm.values())
+            temporary_absorbed = absorb_temporary_hp(
+                db, campaign_id, combat, target, harm
+            )
             defeats, status = _defeat_after_harm(combat, target, harm, nonlethal=nonlethal)
             record(
                 db,
@@ -609,6 +667,8 @@ def _strike(
                 "to_hit": to_hit,
                 "defeated": load_state(db, campaign_id).characters[name_key(target.name)].defeated,
             }
+            if temporary_absorbed:
+                result["temporary"] = temporary_absorbed
             result.update(
                 notify_damage_taken(
                     db,
@@ -630,6 +690,7 @@ def _strike(
     if target.invincible:
         # The whole hit is absorbed, so the log reads as a blow turned aside rather than a miss.
         damage = Damage(absorbed=raw, harm={}, save=None)
+    temporary_absorbed = absorb_temporary_hp(db, campaign_id, combat, target, damage.harm)
     defeats, status = _defeat_after_harm(combat, target, damage.harm, nonlethal=nonlethal)
     record(
         db,
@@ -738,6 +799,8 @@ def _strike(
         checks = check_morale(db, campaign_id, combat, rng, target.name, plus=plus)
         if checks:
             result["morale"] = checks
+    if temporary_absorbed:
+        result["temporary"] = temporary_absorbed
     result["defeated"] = load_state(db, campaign_id).characters[name_key(target.name)].defeated
     _end_if_one_side_left(db, campaign_id)
     result.update(
@@ -788,6 +851,7 @@ def attack(
     nonlethal: bool = False,
     roll_mode: str = "normal",
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """An NPC's attack. Under the auto hit mode it always hits, so the attack's damage is the roll.
     A modifier rolls its own dice instead of the attack's. An attack with Blast hits every target in
@@ -804,6 +868,8 @@ def attack(
     state = load_state(db, campaign_id)
     _no_initiative_pending(state)
     source = _participant(state, attacker)
+    if prevents_actions(source, conditions):
+        raise InvalidInput(f"{source.name} is incapacitated and cannot attack")
     if reaction:
         if targets:
             raise InvalidInput(
@@ -811,7 +877,11 @@ def attack(
             )
     else:
         _require_attack(state, source, combat, force)
-    if source.grappled_by and name_key(attack_name) not in combat.unarmed_names:
+    if (
+        combat.grapple_restricts_to_unarmed
+        and source.grappled_by
+        and name_key(attack_name) not in combat.unarmed_names
+    ):
         raise InvalidInput(f"{source.name} is grappled and can only make unarmed attacks")
     if source.surprised_turns > 0:
         raise InvalidInput(f"{source.name} is surprised and cannot act this turn")
@@ -820,7 +890,6 @@ def attack(
     _living(source, combat)
     struck = _participant(state, target)
     _living(struck, combat)
-    roll_mode = _attack_roll_mode(source, struck, conditions, roll_mode)
     name = _attack_named(source, attack_name)
     profile = ranges.AttackRange.for_attack(source, name, combat)
     if reaction and profile.bands:
@@ -839,8 +908,17 @@ def attack(
             attacker=source,
             target=struck,
             profile=profile,
+            objects=objects,
         )
     placement = {"range": distance.as_dict()} if distance.cells else {}
+    roll_mode = _attack_roll_mode(
+        source,
+        struck,
+        conditions,
+        roll_mode,
+        distance.feet if distance.cells else None,
+        combat,
+    )
     if reaction and source.large_group:
         raise InvalidInput(
             f"an opportunity attack is one melee attack; {source.name} is a group that strikes "
@@ -867,6 +945,7 @@ def attack(
             hit_penalty=distance.penalty,
             damage_modifier=damage_modifier,
             roll_mode=roll_mode,
+            conditions=conditions,
         )
         if state.encounter is not None:
             _mark_attack(db, campaign_id, source.name, weapon=name)
@@ -893,6 +972,7 @@ def attack(
             hit_penalty=distance.penalty,
             damage_modifier=damage_modifier,
             roll_mode=roll_mode,
+            conditions=conditions,
         )
         if state.encounter is not None:
             _mark_attack(db, campaign_id, source.name, weapon=name)
@@ -992,7 +1072,7 @@ def attack(
         combat.critical_dice
         and natural is not None
         and natural >= _critical_threshold(spec, source, combat)
-    )
+    ) or auto_critical(struck, conditions, distance.feet if distance.cells else None)
     if critical:
         extra_values, _ = roll_values(dice, rng, plus=plus)
         raw += sum(extra_values)
@@ -1020,12 +1100,14 @@ def attack(
         no_shock=not distance.melee,
         nonlethal=nonlethal,
         spec=spec,
+        conditions=conditions,
         hit_breakdown=hit_breakdown,
         damage_breakdown=damage_breakdown,
         shock_breakdown=shock_breakdown,
         roll_mode=roll_mode,
         critical=critical,
         reaction=reaction,
+        cover=distance.cover,
     )
     if state.encounter is not None and not reaction:
         _mark_attack(
@@ -1056,6 +1138,7 @@ def _blast_attack(
     hit_penalty: int = 0,
     damage_modifier: int = 0,
     roll_mode: str = "normal",
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """An NPC's attack with Blast. Each target in its area rolls separately. With no area given,
     the area is the named target alone, so its dice roll once. Against a group, blast damage is
@@ -1114,6 +1197,7 @@ def _blast_attack(
                 shock=shock,
                 shock_ac=shock_ac,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
             )
         )
@@ -1136,6 +1220,7 @@ def _blast(
     hit_penalty: int = 0,
     damage_modifier: int = 0,
     roll_mode: str = "normal",
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """A group's attack, which has Blast: it rolls the rule set's blast dice separately for each living
     individual on the other side. The named target must be one of them. Every one is hit unless the
@@ -1209,6 +1294,7 @@ def _blast(
                 shock=shock,
                 shock_ac=shock_ac,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
             )
         )
@@ -1229,6 +1315,7 @@ def resolve_attacks(
     force: bool = False,
     cell_feet: int | None = None,
     roll_mode: str = "normal",
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """Several NPC attacks on one character, such as two NPCs of the foe side or one NPC's two
     weapons. Every attack rolls its own dice. Under the rule set's "highest" multi-attack the
@@ -1278,6 +1365,7 @@ def resolve_attacks(
             attacker=source,
             target=struck,
             profile=ranges.AttackRange.for_attack(source, name, combat),
+            objects=objects,
         )
         if distance.cells:
             placements.append({"attacker": source.name, "attack": name, **distance.as_dict()})
@@ -1304,6 +1392,7 @@ def resolve_attacks(
                 shock_ac=shock_ac,
                 lucky_damage=spec is not None
                 and reactions.has_trigger(source, spec, None, "damage"),
+                cover=distance.cover,
             )
         )
     rolls = [
@@ -1325,6 +1414,7 @@ def resolve_attacks(
             rolls,
             plus=plus,
             spec=spec,
+            conditions=conditions,
             roll_mode=roll_mode,
         )
         if state.encounter is not None:
@@ -1359,6 +1449,7 @@ def resolve_attacks(
         nonlethal=chosen.nonlethal,
         spec=spec,
         roll_mode=roll_mode,
+        cover=chosen.cover,
     )
     if state.encounter is not None:
         _mark_attacks(db, campaign_id, [attack.attacker for attack in planned])
@@ -1380,6 +1471,7 @@ class PlannedAttack:
     shock: int = 0
     shock_ac: int = 0
     lucky_damage: bool = False
+    cover: int = 0
 
 
 def _strike_each(
@@ -1393,6 +1485,7 @@ def _strike_each(
     *,
     plus: str,
     spec: CharacterSpec | None = None,
+    conditions: Mapping[str, ConditionRules] | None = None,
     roll_mode: str = "normal",
 ) -> dict[str, Any]:
     """Apply each planned attack in turn, with the damage it already rolled. The attacks stop once
@@ -1422,7 +1515,9 @@ def _strike_each(
                 shock_ac=attack.shock_ac,
                 nonlethal=attack.nonlethal,
                 spec=spec,
+                conditions=conditions,
                 roll_mode=roll_mode,
+                cover=attack.cover,
             )
         )
     return {**results[-1], "attacks": results}
@@ -1481,6 +1576,7 @@ def player_attack(
     extra_from: str = "",
     gm_played: bool = False,
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """A player character's hit. The engine rolls the damage unless the player's roll is passed as
     `damage_roll`. The hit mode decides whether it lands. A group takes only impaired attacks.
@@ -1530,8 +1626,11 @@ def player_attack(
         extra_from=extra_from,
         gm_played=gm_played,
         reaction=reaction,
+        objects=objects,
     )
     state, pc, struck = prepared.state, prepared.pc, prepared.struck
+    if prevents_actions(pc, conditions):
+        raise InvalidInput(f"{pc.name} is incapacitated and cannot attack")
     mastery = prepared.mastery
     if reaction:
         _mark_reaction(db, campaign_id, pc.name)
@@ -1539,7 +1638,16 @@ def player_attack(
         stat = "dex" if weapon_feature is not None and weapon_feature.ranges else "str"
         if int(pc.stats.get(stat, 10)) < 13:
             roll_mode = "normal" if roll_mode == "advantage" else "disadvantage"
-    roll_mode = _attack_roll_mode(pc, struck, conditions, roll_mode)
+    roll_mode = _attack_roll_mode(
+        pc,
+        struck,
+        conditions,
+        roll_mode,
+        prepared.distance.feet if prepared.distance.cells else None,
+        combat,
+    )
+    if prepared.distance.roll_mode != "normal":
+        roll_mode = _combine_roll_modes(roll_mode, prepared.distance.roll_mode)
     attack_dice = prepared.dice
     if roll_mode == "advantage" and spec is not None:
         level = int(pc.counters.get("level", 1))
@@ -1632,6 +1740,8 @@ def player_attack(
         combat.critical_dice
         and natural is not None
         and natural >= _critical_threshold(spec, pc, combat)
+    ) or auto_critical(
+        struck, conditions, prepared.distance.feet if prepared.distance.cells else None
     )
     if critical:
         extra_values, _ = roll_values(attack_dice, rng, plus=plus)
@@ -1640,6 +1750,7 @@ def player_attack(
         damage_breakdown = roll_breakdown(
             attack_dice, damage_rolls, damage_parts, raw, note="critical hit"
         )
+    _spend_ammunition(db, campaign_id, pc, weapon_feature)
     result = _strike(
         db,
         campaign_id,
@@ -1658,6 +1769,7 @@ def player_attack(
         nonlethal=nonlethal,
         damage_type=weapon_feature.damage_type if weapon_feature is not None else "",
         spec=spec,
+        conditions=conditions,
         hit_breakdown=hit_breakdown,
         damage_breakdown=damage_breakdown,
         shock_breakdown=shock_breakdown,
@@ -1702,6 +1814,7 @@ def player_attack_check(
     extra: str = "",
     extra_from: str = "",
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> None:
     """Refuse a player attack the same way `player_attack` would, without rolling or recording
     anything. The engine calls it before showing the player's roll prompt, so an attack outside
@@ -1726,6 +1839,7 @@ def player_attack_check(
         extra=extra,
         extra_from=extra_from,
         reaction=reaction,
+        objects=objects,
     )
 
 
@@ -1783,6 +1897,7 @@ def _prepare_player_attack(
     extra_from: str = "",
     gm_played: bool = False,
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> _PreparedAttack:
     """Every check `player_attack` makes before it rolls: the attacker may act now, carries the
     weapon, and can reach the target. Both the attack and its prompt check share it, so the
@@ -1819,11 +1934,16 @@ def _prepare_player_attack(
         _require_attack(
             state, pc, combat, force, extra=extra, player_control=not (gm_played or gm_hireling)
         )
-    if pc.grappled_by and name_key(weapon) not in combat.unarmed_names:
+    if (
+        combat.grapple_restricts_to_unarmed
+        and pc.grappled_by
+        and name_key(weapon) not in combat.unarmed_names
+    ):
         raise InvalidInput(f"{pc.name} is grappled and can only make unarmed attacks")
     if pc.surprised_turns > 0:
         raise InvalidInput(f"{pc.name} is surprised and cannot act this turn")
     _living(pc, combat)
+    _ammunition_item(pc, weapon_feature)
     if damage_roll is not None and damage_roll < 1:
         raise InvalidInput("the player's damage roll must be at least 1")
     struck = _participant(state, target)
@@ -1896,6 +2016,7 @@ def _prepare_player_attack(
             target=struck,
             profile=ranges.AttackRange.for_feature(weapon_feature, combat),
             band=range_band,
+            objects=objects,
         )
     range_penalty = distance.penalty
     if not distance.cells and range_band:
@@ -1930,11 +2051,21 @@ def _prepare_player_attack(
     )
 
 
+def _combine_roll_modes(first: str, second: str) -> str:
+    """Cancel advantage and disadvantage from different sources, as the d20 rules do."""
+    modes = {first, second} - {"", "normal"}
+    if "advantage" in modes and "disadvantage" in modes:
+        return "normal"
+    return "advantage" if "advantage" in modes else "disadvantage" if modes else "normal"
+
+
 def _attack_roll_mode(
     source: Character,
     target: Character,
     conditions: Mapping[str, ConditionRules] | None,
     requested: str,
+    distance_feet: int | None = None,
+    combat: CombatRules | None = None,
 ) -> str:
     """Choose the attack's roll mode from any explicit request and the conditions on both
     sides. An explicit advantage or disadvantage wins; otherwise the conditions decide."""
@@ -1942,10 +2073,17 @@ def _attack_roll_mode(
         return requested
     modes = [
         condition_roll_mode(source, conditions, "attack"),
-        condition_roll_mode(target, conditions, "attack_against"),
+        attack_against_mode(target, conditions, distance_feet),
     ]
     if source.marks.get(f"vex:{target.name}"):
         modes.append("advantage")
+    if (
+        combat is not None
+        and combat.grapple_attack_disadvantage
+        and source.grappled_by
+        and name_key(target.name) != name_key(source.grappled_by)
+    ):
+        modes.append("disadvantage")
     if "advantage" in modes and "disadvantage" in modes:
         return "normal"
     return (
@@ -1958,12 +2096,15 @@ def _attack_roll_mode(
 
 
 def _altitude_attack_mode(
-    target: Character, conditions: Mapping[str, ConditionRules] | None, requested: str
+    target: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    requested: str,
+    distance_feet: int | None = None,
 ) -> str:
     """The target-side condition mode for a combined resolution where each attacker may differ."""
     if requested != "normal":
         return requested
-    return condition_roll_mode(target, conditions, "attack_against")
+    return attack_against_mode(target, conditions, distance_feet)
 
 
 def _condition_attack_modifier(
@@ -2087,12 +2228,14 @@ def _require_attack(
         encounter is not None
         and combat.actions_per_turn
         and encounter.attacked == 0
-        and encounter.actions_used >= combat.actions_per_turn
+        and encounter.actions_used >= combat.actions_per_turn + encounter.extra_actions
     ):
         raise InvalidInput(
             f"{actor.name} has no action left this turn; end the turn before attacking again"
         )
-    limit = combat.attacks_per_turn_for(actor)
+    limit = combat.attacks_per_turn_for(actor) + (
+        encounter.extra_actions if encounter is not None else 0
+    )
     if encounter is None or encounter.attacked < limit:
         return
     if limit == 1:

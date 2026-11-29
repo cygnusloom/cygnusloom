@@ -994,6 +994,8 @@ class EncounterObject:
     color: str
     blocks: bool = False
     solid: bool = False
+    # The AC bonus the object gives a target behind it: 2 for half cover, 5 for three-quarters.
+    cover: int = 0
     # A short player-facing description, such as what the object is for or how it looks.
     description: str = ""
     # A free-text grouping for map catalogs, such as furniture, nature, or hazard.
@@ -1185,6 +1187,27 @@ class ConditionRules:
     modifies: Mapping[str, int] = field(default_factory=dict)
     # Advantage or disadvantage this condition imposes, keyed by the kind of roll.
     roll_modes: Mapping[str, str] = field(default_factory=dict)
+    # Whether the condition stops the character from taking actions at all.
+    prevents_actions: bool = False
+    # Whether the condition reduces the character's speed to zero.
+    speed_zero: bool = False
+    # Saves this condition makes fail automatically, such as Strength and Dexterity while
+    # Paralyzed, and saves it makes with Disadvantage.
+    auto_fail_saves: tuple[str, ...] = ()
+    save_disadvantage: tuple[str, ...] = ()
+    # Attacks against the character crit automatically within this many feet.
+    auto_crit_within: int = 0
+    # The roll mode for attacks against the character from farther than 5 feet.
+    attack_against_far: str = ""
+    # The condition's contribution grows with a counter, such as Exhaustion levels.
+    level_counter: str = ""
+    level_max: int = 0
+    modifies_per_level: Mapping[str, int] = field(default_factory=dict)
+    speed_penalty_per_level: int = 0
+    # A condition may make the character resistant to every damage type, or immune to other
+    # conditions.
+    resistance_all: bool = False
+    condition_immunities: tuple[str, ...] = ()
     dying: bool = False
     fatal: bool = False
 
@@ -1568,6 +1591,14 @@ class MoraleRules:
     triggers: tuple[MoraleTrigger, ...]
     lone_at: str
     retreat_stat: str
+    # The dice a morale check rolls; empty uses the combat check die.
+    dice: str = ""
+    # "roll_under" or "roll_over"; empty follows the combat save mode.
+    mode: str = ""
+    # Whether each NPC checks instead of the side's leader checking for all.
+    per_member: bool = False
+    # What a failed check does: "flee" or "surrender".
+    on_failure: str = "flee"
 
 
 @dataclass(frozen=True)
@@ -1621,6 +1652,8 @@ class CheckRules:
     default_difficulty: int = 8
     minimum_difficulty: int = 2
     maximum_difficulty: int = 30
+    # The largest situational modifier either way, or 0 for no cap.
+    modifier_cap: int = 0
 
 
 @dataclass(frozen=True)
@@ -1674,6 +1707,9 @@ class DyingRules:
     outside_harm: tuple[str, ...] = ()
     dying_hours: int = 0
     dying_rounds: int = 0
+    # A character at 0 hit points makes a death save at the start of each turn instead of
+    # following a clock, as in the SRD.
+    death_saves: bool = False
     dying_conditions: tuple[str, ...] = ()
     fatal_conditions: tuple[str, ...] = ()
     aid_items: tuple[str, ...] = ()
@@ -1736,6 +1772,28 @@ class CombatRules:
     total_defense_bonus: int = 0
     # The hit modifier for each attack range band, such as {"short": 0, "long": -2}.
     range_penalties: Mapping[str, int] = field(default_factory=dict)
+    # The roll mode each range band imposes, such as {"long": "disadvantage"}.
+    range_modes: Mapping[str, str] = field(default_factory=dict)
+    # The roll mode a ranged attack takes when an enemy is within reach, or empty.
+    ranged_in_melee_mode: str = ""
+    # The hit penalty a ranged attack takes when an enemy is within reach, such as WWN's -4.
+    ranged_in_melee_penalty: int = 0
+    # "refuse" forbids a two-handed ranged weapon while an enemy is within reach.
+    two_handed_ranged_in_melee: str = ""
+    # Whether grappling restricts both sides to unarmed attacks, as in Worlds Without Number.
+    grapple_restricts_to_unarmed: bool = False
+    # Whether both the holder and the target carry the Grappled condition.
+    grapple_both_conditions: bool = True
+    # Whether a grappled attacker has disadvantage against anyone but their grappler.
+    grapple_attack_disadvantage: bool = False
+    # Conditions gained when a character is stabilized, such as WWN's Frail.
+    stabilize_conditions: tuple[str, ...] = ()
+    # The condition that makes a character die at 0 hit points, or empty.
+    frail_condition: str = ""
+    # Whether the Frail condition turns a drop to 0 into immediate death.
+    frail_dies_at_zero: bool = False
+    # Conditions end when healing restores hit points.
+    heal_ends_conditions: tuple[str, ...] = ()
     # Two-weapon fighting's hit penalty and damage bonus. Zero when the rule set has no such
     # action.
     dual_wield_hit_penalty: int = 0
@@ -2056,6 +2114,8 @@ class InventoryRules:
     size_pools: Mapping[str, str] = field(default_factory=dict)
     # The pool every item size without a `size_pools` entry occupies. Empty with no pools.
     default_pool: str = ""
+    # Whether each penalty application adds another penalty item, as Cairn's Fatigue does.
+    penalty_stacks: bool = False
 
 
 @dataclass(frozen=True)
@@ -4468,6 +4528,8 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "defense_bonus",
             "temporary_defense_bonus",
             "temporary_immunities",
+            "temporary_hit_points",
+            "grants_action",
             "picks",
             "repeatable",
             "level_hp_bonus",
@@ -5923,6 +5985,36 @@ def _whole_map(data: Mapping[str, Any], key: str, label: str) -> dict[str, int]:
     return result
 
 
+ROLL_MODES = ("normal", "advantage", "disadvantage")
+
+
+def _optional_roll_mode(data: Mapping[str, Any], key: str, label: str) -> str:
+    """A roll mode that affects a kind of attack, or empty when the key is absent."""
+    value = data.get(key, "")
+    if not isinstance(value, str) or value.strip().casefold() not in ("", *ROLL_MODES):
+        raise ContentError(
+            f"{label}: {key!r} must be normal, advantage, disadvantage, or empty"
+        )
+    return value.strip().casefold()
+
+
+def _roll_mode_map(data: Mapping[str, Any], key: str, label: str) -> dict[str, str]:
+    """A name-to-roll-mode map, such as long range imposing disadvantage."""
+    value = data.get(key, {})
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: {key!r} must map names to roll modes")
+    result: dict[str, str] = {}
+    for name, mode in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ContentError(f"{label}: {key!r} needs named entries")
+        if not isinstance(mode, str) or mode.strip().casefold() not in ROLL_MODES:
+            raise ContentError(
+                f"{label}: {key!r} {name!r} must be normal, advantage, or disadvantage"
+            )
+        result[name.strip().casefold()] = mode.strip().casefold()
+    return result
+
+
 def _optional_whole(data: Mapping[str, Any], key: str, label: str) -> int:
     if key not in data:
         return 0
@@ -6088,6 +6180,7 @@ def _load_combat(
             "modifiers",
             "dying_hours",
             "dying_rounds",
+            "death_saves",
             "armor_max",
             "aid_items",
             "unarmed",
@@ -6099,6 +6192,17 @@ def _load_combat(
             "natural_max_hits",
             "total_defense",
             "range_bands",
+            "range_band_modes",
+            "ranged_in_melee",
+            "ranged_in_melee_penalty",
+            "two_handed_ranged_in_melee",
+            "grapple_restricts_to_unarmed",
+            "grapple_both_conditions",
+            "grapple_attack_disadvantage",
+            "stabilize_conditions",
+            "frail_condition",
+            "frail_dies_at_zero",
+            "heal_ends_conditions",
             "ranges",
             "dual_wield_hit_penalty",
             "dual_wield_damage_bonus",
@@ -6226,6 +6330,7 @@ def _load_combat(
             outside_harm=outside_harm,
             dying_hours=_whole(data, "dying_hours", label, 0) if "dying_hours" in data else 0,
             dying_rounds=(_whole(data, "dying_rounds", label, 0) if "dying_rounds" in data else 0),
+            death_saves=bool(data.get("death_saves", False)),
             dying_conditions=tuple(c.id for c in conditions.values() if c.dying),
             fatal_conditions=tuple(c.id for c in conditions.values() if c.fatal),
             aid_items=_names(data, "aid_items", label),
@@ -6249,6 +6354,28 @@ def _load_combat(
         module=module,
         total_defense_bonus=_optional_whole(data, "total_defense", label) or 0,
         range_penalties=_signed_map(data, "range_bands", label),
+        range_modes=_roll_mode_map(data, "range_band_modes", label),
+        ranged_in_melee_mode=_optional_roll_mode(data, "ranged_in_melee", label),
+        ranged_in_melee_penalty=_optional_signed_whole(
+            data, "ranged_in_melee_penalty", label
+        )
+        or 0,
+        two_handed_ranged_in_melee=(
+            required_text(data, "two_handed_ranged_in_melee", label)
+            if "two_handed_ranged_in_melee" in data
+            else ""
+        ),
+        grapple_restricts_to_unarmed=_flag(data, "grapple_restricts_to_unarmed", label),
+        grapple_both_conditions=(
+            _flag(data, "grapple_both_conditions", label)
+            if "grapple_both_conditions" in data
+            else True
+        ),
+        grapple_attack_disadvantage=_flag(data, "grapple_attack_disadvantage", label),
+        stabilize_conditions=_names(data, "stabilize_conditions", label),
+        frail_condition=_optional_text(data, "frail_condition", label) or "",
+        frail_dies_at_zero=_flag(data, "frail_dies_at_zero", label),
+        heal_ends_conditions=_names(data, "heal_ends_conditions", label),
         dual_wield_hit_penalty=(
             _whole(data, "dual_wield_hit_penalty", label, -99)
             if "dual_wield_hit_penalty" in data
@@ -6408,7 +6535,7 @@ def _load_morale(
     morale_label = f"{label}: morale"
     morale_data = check_object_keys(
         morale_data,
-        {"save_stat", "triggers", "lone_at", "retreat_stat"},
+        {"save_stat", "triggers", "lone_at", "retreat_stat", "dice", "mode", "per_member", "on_failure"},
         morale_label,
     )
     stats = {
@@ -6439,7 +6566,27 @@ def _load_morale(
         triggers=tuple(triggers),
         lone_at=stats["lone_at"],
         retreat_stat=stats["retreat_stat"],
+        dice=_optional_text(morale_data, "dice", morale_label) or "",
+        mode=_morale_mode(morale_data, morale_label),
+        per_member=_flag(morale_data, "per_member", morale_label),
+        on_failure=_morale_failure(morale_data, morale_label),
     )
+
+
+def _morale_mode(data: Mapping[str, Any], label: str) -> str:
+    """A morale save's comparison mode, empty when it follows the combat save."""
+    mode = _optional_text(data, "mode", label) or ""
+    if mode and mode.strip().casefold() not in ("roll_under", "roll_over"):
+        raise ContentError(f"{label}: 'mode' must be roll_under or roll_over")
+    return mode.strip().casefold()
+
+
+def _morale_failure(data: Mapping[str, Any], label: str) -> str:
+    """What a failed morale check does, either fleeing or surrendering."""
+    failure = _optional_text(data, "on_failure", label) or "flee"
+    if failure.strip().casefold() not in ("flee", "surrender"):
+        raise ContentError(f"{label}: 'on_failure' must be flee or surrender")
+    return failure.strip().casefold()
 
 
 def _load_injury_table_ref(
@@ -6467,7 +6614,7 @@ def _load_injury_table_ref(
     stat = required_text(ref, "stat", injury_label)
     if stat not in character.stats:
         raise ContentError(f"{label}: 'injuries' names no stat ({stat!r})")
-    trigger = _choice(ref, "trigger", ("depleted", "damage"), "", injury_label)
+    trigger = _choice(ref, "trigger", ("depleted", "damage", "exactly_zero"), "", injury_label)
     target_kinds = _names(ref, "target_kinds", injury_label)
     if not target_kinds:
         raise ContentError(f"{injury_label}: 'target_kinds' must be a non-empty list")
@@ -7136,9 +7283,23 @@ def _load_encounter_objects(
         label = f"{template}: encounter object {d.id}"
         check_keys(
             d.data,
-            {"type", "id", "name", "icon", "color", "blocks", "solid", "category", "description"},
+            {
+                "type",
+                "id",
+                "name",
+                "icon",
+                "color",
+                "blocks",
+                "solid",
+                "cover",
+                "category",
+                "description",
+            },
             label,
         )
+        cover = _optional_whole(d.data, "cover", label) or 0
+        if cover not in (0, 2, 5):
+            raise ContentError(f"{label}: 'cover' must be 0, 2, or 5")
         objects[d.id] = EncounterObject(
             id=d.id,
             name=required_text(d.data, "name", label),
@@ -7146,6 +7307,7 @@ def _load_encounter_objects(
             color=_color(d.data, label),
             blocks=_flag(d.data, "blocks", label),
             solid=_flag(d.data, "solid", label),
+            cover=cover,
             description=_optional_text(d.data, "description", label) or "",
             category=_optional_category(d.data, label),
         )
@@ -7713,6 +7875,7 @@ def _load_inventory(
             "pools",
             "size_pools",
             "default_pool",
+            "penalty_stacks",
         },
         label,
     )
@@ -7758,6 +7921,7 @@ def _load_inventory(
         pools=pools,
         size_pools=size_pools,
         default_pool=default_pool,
+        penalty_stacks=_flag(definition.data, "penalty_stacks", label),
     )
 
 
@@ -8798,6 +8962,7 @@ def _load_conditions(
     stored = frozenset(
         d.id for d in definitions if d.type == "condition" and d.data.get("derived") is None
     )
+    counter_ids = {d.id for d in definitions if d.type == "counter"}
     conditions: dict[str, ConditionRules] = {}
     for d in definitions:
         if d.type != "condition":
@@ -8817,6 +8982,18 @@ def _load_conditions(
                 "derived",
                 "modifies",
                 "roll_modes",
+                "prevents_actions",
+                "speed_zero",
+                "auto_fail_saves",
+                "save_disadvantage",
+                "auto_crit_within",
+                "attack_against_far",
+                "level_counter",
+                "level_max",
+                "modifies_per_level",
+                "speed_penalty_per_level",
+                "resistance_all",
+                "condition_immunities",
                 "dying",
                 "fatal",
             },
@@ -8830,6 +9007,15 @@ def _load_conditions(
         derived = _load_derived(d.data.get("derived"), character, label)
         if derived is not None and (ends or on_end):
             raise ContentError(f"{label}: a derived condition cannot have 'ends' or 'on_end'")
+        level_counter = _optional_text(d.data, "level_counter", label) or ""
+        if level_counter and level_counter not in counter_ids:
+            raise ContentError(f"{label}: 'level_counter' names no counter ({level_counter!r})")
+        far_mode = _optional_text(d.data, "attack_against_far", label) or ""
+        if far_mode and far_mode not in CONDITION_ROLL_MODES:
+            raise ContentError(
+                f"{label}: 'attack_against_far' must be advantage or disadvantage"
+            )
+        condition_immunities = _names(d.data, "condition_immunities", label)
         conditions[d.id] = ConditionRules(
             id=d.id,
             label=required_text(d.data, "label", label),
@@ -8839,9 +9025,32 @@ def _load_conditions(
             derived=derived,
             modifies=_load_modifies(d.data.get("modifies", {}), character, label),
             roll_modes=_load_roll_modes(d.data.get("roll_modes", {}), label),
+            prevents_actions=_flag_default(d.data, "prevents_actions", label, False),
+            speed_zero=_flag_default(d.data, "speed_zero", label, False),
+            auto_fail_saves=_names(d.data, "auto_fail_saves", label),
+            save_disadvantage=_names(d.data, "save_disadvantage", label),
+            auto_crit_within=_optional_whole(d.data, "auto_crit_within", label) or 0,
+            attack_against_far=far_mode,
+            level_counter=level_counter,
+            level_max=_optional_whole(d.data, "level_max", label) or 0,
+            modifies_per_level=_load_modifies(
+                d.data.get("modifies_per_level", {}), character, label
+            ),
+            speed_penalty_per_level=(
+                _optional_whole(d.data, "speed_penalty_per_level", label) or 0
+            ),
+            resistance_all=_flag_default(d.data, "resistance_all", label, False),
+            condition_immunities=condition_immunities,
             dying=_flag_default(d.data, "dying", label, False),
             fatal=_flag_default(d.data, "fatal", label, False),
         )
+    for rules in conditions.values():
+        for condition_id in rules.condition_immunities:
+            if condition_id not in conditions:
+                raise ContentError(
+                    f"{template}: condition {rules.id!r} is immune to unknown "
+                    f"condition {condition_id!r}"
+                )
     return conditions
 
 
@@ -9651,6 +9860,7 @@ def _load_checks(definitions: list[Definition], template: str) -> dict[str, Chec
                 "default_difficulty",
                 "minimum_difficulty",
                 "maximum_difficulty",
+                "modifier_cap",
             },
             label,
         )
@@ -9672,6 +9882,7 @@ def _load_checks(definitions: list[Definition], template: str) -> dict[str, Chec
             default_difficulty=default,
             minimum_difficulty=minimum,
             maximum_difficulty=maximum,
+            modifier_cap=_integer(d.data, "modifier_cap", label, 0),
         )
     return checks
 

@@ -426,6 +426,14 @@ class CoreWorld(Protocol):
         """Add a feature's short-term armor bonus, such as the Shield spell's. The engine removes
         it when the character's next turn begins, when the encounter ends, or after a rest."""
 
+    def grant_temporary_hit_points(
+        self, name: str, amount: int, source: str = "", replace: bool = False
+    ) -> dict[str, Any]:
+        """Give a character a pool of temporary hit points that absorbs damage before hit points."""
+
+    def grant_extra_action(self, name: str, amount: int = 1) -> dict[str, Any]:
+        """Grant extra actions this turn, such as Action Surge."""
+
     def roll_check(
         self,
         check: str,

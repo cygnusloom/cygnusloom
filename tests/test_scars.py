@@ -191,7 +191,7 @@ def test_a_hit_that_leaves_hp_above_zero_gives_no_scar(client_factory):
     assert _character(app, campaign_id, PC).injuries == []
 
 
-def test_a_hit_that_takes_hp_to_zero_and_overflows_gains_a_scar_and_owes_a_save(client_factory):
+def test_a_hit_that_takes_hp_to_zero_and_overflows_owes_a_save_but_no_scar(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _foe(tools, "Grave Thing", claw="1d20")
     _set_max(app, campaign_id, "hp", 3)
@@ -200,8 +200,8 @@ def test_a_hit_that_takes_hp_to_zero_and_overflows_gains_a_scar_and_owes_a_save(
 
     assert result["harm"] == {"hp": 3, "str": 2}
     assert result["save_due"] == "str"
-    assert result["injury"] == "Walloped"
-    assert _character(app, campaign_id, PC).injuries == ["Walloped"]
+    assert "injury" not in result
+    assert _character(app, campaign_id, PC).injuries == []
 
 
 def test_a_foe_brought_to_zero_gains_no_scar(client_factory):
@@ -421,7 +421,7 @@ def test_the_loaded_scar_table_has_twelve_entries_in_order():
     table = CAIRN.combat.injury_table
     assert table is not None
     assert table.stat == "hp"
-    assert table.trigger == "depleted"
+    assert table.trigger == "exactly_zero"
     assert table.target_kinds == ("pc",)
     assert [entry.roll for entry in table.entries] == list(range(1, 13))
     assert [entry.name for entry in table.entries][:3] == [

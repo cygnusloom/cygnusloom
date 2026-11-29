@@ -230,17 +230,12 @@ def test_deprivation_costs_one_fatigue_each_day_after_its_first(client_factory):
     assert [i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]
 
 
-def test_a_deprived_character_is_refused_manual_fatigue_unless_forced(client_factory):
+def test_a_deprived_character_can_still_gain_fatigue_from_another_cause(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _set_condition(tools, PC, True, cause="no food")
-    with pytest.raises(
-        InvalidInput,
-        match="is held back by no food, so set force only if something besides that causes this Fatigue",
-    ):
-        tools.add_penalty(PC, "a shock")
-    assert not [i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]
-    tools.add_penalty(PC, "a shock", force=True)
-    assert [i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]
+    tools.add_penalty(PC, "a shock")
+    tools.add_penalty(PC, "a second shock")
+    assert len([i for i in _character(app, campaign_id, PC).items if i.kind == "fatigue"]) == 2
 
 
 def test_a_night_rest_clears_fatigue_from_a_character_who_is_not_deprived(client_factory):

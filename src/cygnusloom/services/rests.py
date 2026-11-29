@@ -223,6 +223,25 @@ def take_rest(
                 if cond_rules is None:
                     continue
                 how = next((t for t in triggers if t in cond_rules.ends), None)
+                if how is not None and cond_rules.level_counter:
+                    counter = cond_rules.level_counter
+                    before = int(member.counters.get(counter, 0))
+                    after = max(0, before - 1)
+                    if after != before:
+                        record(
+                            db,
+                            campaign_id,
+                            CounterChanged(
+                                name=member.name,
+                                counter=counter,
+                                label=counter.replace("_", " ").title(),
+                                before=before,
+                                after=after,
+                                cause=f"a {rest.id} rest",
+                            ),
+                        )
+                    if after > 0:
+                        continue
                 if how is not None:
                     end_condition(
                         db,

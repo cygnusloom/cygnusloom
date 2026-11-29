@@ -22,7 +22,7 @@
     "injuries": {
       "table": "injuries",
       "stat": "hp",
-      "trigger": "depleted",
+      "trigger": "exactly_zero",
       "target_kinds": ["pc"]
     },
     "outside_harm": ["str", "dex", "wil"],

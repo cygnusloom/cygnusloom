@@ -1670,6 +1670,7 @@
     "tag": "necromancy",
     "rank": 1,
     "turn_resource": "action",
+    "temporary_hit_points": "2d4+4",
     "groups": [
       "sorcerer",
       "wizard"

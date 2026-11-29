@@ -108,7 +108,7 @@ from cygnusloom.services.common import (
     session_scope,
     whole_number,
 )
-from cygnusloom.services.conditions import add_condition, end_condition
+from cygnusloom.services.conditions import add_condition, end_condition, prevents_actions
 from cygnusloom.services.dice_tables import roll_creative as roll_creative_tables
 from cygnusloom.services.dice_tables import roll_tables as roll_dice_tables
 from cygnusloom.services.documents import DocumentToolsMixin
@@ -121,10 +121,13 @@ from cygnusloom.services.events import (
     PARTY_SIDE,
     PC_KIND,
     ActionRefused,
+    CharacterRevived,
     CharacterSaved,
     CheckMade,
+    ConditionAdded,
     CurrencyChanged,
     DiceRolled,
+    EncounterActionGranted,
     EncounterResourceUsed,
     ExecutionPrepared,
     ExecutionTaken,
@@ -139,11 +142,13 @@ from cygnusloom.services.events import (
     ItemAmmoChanged,
     ItemRemoved,
     ItemUsesSet,
+    MarkSet,
     MaxChanged,
     ModuleUsed,
     MusicCued,
     NarrationUndone,
     NpcAgendaSet,
+    ParticipantPlaced,
     ProjectAbandoned,
     ProjectAdvanced,
     ProjectStarted,
@@ -153,6 +158,7 @@ from cygnusloom.services.events import (
     SkillChanged,
     Surprised,
     TemporaryDefenseTaken,
+    TemporaryHitPointsChanged,
     TotalDefenseTaken,
     alias_key,
     current,
@@ -624,7 +630,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
 
     def add_penalty(self, name: str, cause: str, force: bool = False) -> dict[str, Any]:
         with session_scope(self.engine) as db:
-            if not force and self.hooks is not None:
+            if not force and self.hooks is not None and not self.inventory.penalty_stacks:
                 hc = HookContext(db, self.campaign_id, self.hooks, self.inventory)
                 hc.survival_needs = survival_needs_enabled(db, self.campaign_id)
                 character = inventory_service.character_named(hc.state(), name)
@@ -2274,6 +2280,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 self.rng,
                 plus=self.plus,
                 rules=dungeon_rules(self.rule_data),
+                clock_rules=self.clock_rules,
+                hooks=self.hooks,
+                inventory=self.inventory,
             )
 
     def wilderness_action(
@@ -2676,6 +2685,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 nonlethal=nonlethal,
                 roll_mode=roll_mode,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def _cell_feet(self) -> int | None:
@@ -2724,6 +2734,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 force=force,
                 cell_feet=self._cell_feet(),
                 roll_mode=roll_mode,
+                objects=self.encounter_objects,
             )
 
     def player_attack(
@@ -2780,6 +2791,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 extra_from=extra_from,
                 gm_played=gm_played,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def attack_dice(self, weapon: str, modifier: str = "", two_handed: bool = False) -> str:
@@ -2831,6 +2843,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 extra=extra,
                 extra_from=extra_from,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def gm_plays(self, character: str) -> bool:
@@ -3459,6 +3472,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 damage_roll=damage,
                 conditions=self.conditions,
                 cell_feet=self._cell_feet(),
+                objects=self.encounter_objects,
             )
             db.commit()
             return {**result, "execution": True, "damage": damage}
@@ -3475,9 +3489,79 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 raise InvalidInput(f"there is no character named {target!r}")
             if attacker.name == struck.name:
                 raise InvalidInput("a character cannot grapple themselves")
-            record(db, self.campaign_id, GrappleStarted(holder=attacker.name, target=struck.name))
+            record(
+                db,
+                self.campaign_id,
+                GrappleStarted(
+                    holder=attacker.name,
+                    target=struck.name,
+                    holder_condition=self._rules().grapple_both_conditions,
+                ),
+            )
             db.commit()
             return {"holder": attacker.name, "target": struck.name}
+
+    def shove(
+        self,
+        name: str,
+        target: str,
+        prone: bool = False,
+        distance: int = 5,
+        cause: str = "",
+    ) -> dict[str, Any]:
+        """Record a successful Shove after the target's failed save: either knock it Prone or
+        push it `distance` feet directly away."""
+        if isinstance(distance, bool) or not isinstance(distance, int) or distance < 0:
+            raise InvalidInput("a shove distance must be a whole number, 0 or more")
+        if not prone and distance < 1:
+            raise InvalidInput("a shove either knocks the target Prone or pushes it at least 1 foot")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            shover = state.characters.get(name_key(name))
+            struck = state.characters.get(name_key(target))
+            if shover is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if struck is None:
+                raise InvalidInput(f"there is no character named {target!r}")
+            if shover.name == struck.name:
+                raise InvalidInput("a character cannot shove themselves")
+            reason = cause or f"{shover.name}'s shove"
+            if prone:
+                record(
+                    db,
+                    self.campaign_id,
+                    ConditionAdded(name=struck.name, condition="prone", cause=reason),
+                )
+            if distance:
+                encounter = state.encounter
+                cells = self._cell_feet()
+                if encounter is None or cells is None:
+                    raise InvalidInput("pushing a target needs an encounter on a grid")
+                start = encounter.cells.get(name_key(shover.name))
+                end = encounter.cells.get(name_key(struck.name))
+                if start is None or end is None:
+                    raise InvalidInput("both characters must be placed on the map to push one")
+                steps = max(1, (distance + cells - 1) // cells)
+                dx = end[0] - start[0]
+                dy = end[1] - start[1]
+                step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+                step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+                record(
+                    db,
+                    self.campaign_id,
+                    ParticipantPlaced(
+                        name=struck.name,
+                        column=end[0] + step_x * steps,
+                        row=end[1] + step_y * steps,
+                    ),
+                )
+            db.commit()
+            return {
+                "character": shover.name,
+                "target": struck.name,
+                "prone": prone,
+                "pushed": distance,
+            }
 
     def break_grapple(self, name: str) -> dict[str, Any]:
         """End a grapple, freeing both characters."""
@@ -3565,6 +3649,96 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 .armor,
             }
 
+    def combat_action(
+        self, name: str, action: str, target: str = "", trigger: str = ""
+    ) -> dict[str, Any]:
+        """Take a named combat action that is not an attack: Dash, Disengage, Dodge, Help,
+        Hide, Ready, or Search. The action is spent and its lasting effect is recorded."""
+        action = action.strip().casefold()
+        allowed = {"dash", "disengage", "dodge", "help", "hide", "ready", "search"}
+        if action not in allowed:
+            raise InvalidInput("action must be one of: " + ", ".join(sorted(allowed)))
+        if action == "ready" and not trigger.strip():
+            raise InvalidInput("a Readied action needs the trigger that releases it")
+        if action == "help" and not target.strip():
+            raise InvalidInput("Help needs the creature being helped")
+        if action == "help":
+            # The creature being helped must exist before the action is spent.
+            with session_scope(self.engine) as db:
+                if load_state(db, self.campaign_id).characters.get(name_key(target)) is None:
+                    raise InvalidInput(f"there is no character named {target!r}")
+        self.use_turn_resource(
+            name,
+            "action",
+            cause=f"the {action.title()} action",
+            disengage=action == "disengage",
+        )
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            result: dict[str, Any] = {"character": character.name, "action": action}
+            if action in {"dodge", "hide"}:
+                condition = "dodging" if action == "dodge" else "hidden"
+                record(
+                    db,
+                    self.campaign_id,
+                    ConditionAdded(
+                        name=character.name,
+                        condition=condition,
+                        cause=f"the {action.title()} action",
+                        until=character.name,
+                    ),
+                )
+                result["condition"] = condition
+            elif action == "help":
+                helped = state.characters[name_key(target)]
+                record(
+                    db,
+                    self.campaign_id,
+                    ConditionAdded(
+                        name=helped.name,
+                        condition="helped",
+                        cause=f"{character.name}'s Help action",
+                        until=character.name,
+                    ),
+                )
+                result["target"] = helped.name
+            elif action == "ready":
+                record(
+                    db,
+                    self.campaign_id,
+                    MarkSet(
+                        name=character.name,
+                        key="readied",
+                        value={"trigger": trigger.strip()},
+                        text=f"{character.name} readies an action for: {trigger.strip()}",
+                    ),
+                )
+                result["trigger"] = trigger.strip()
+            db.commit()
+            return result
+
+    def grant_extra_action(self, name: str, amount: int = 1) -> dict[str, Any]:
+        """Grant extra actions this turn, such as Action Surge."""
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+            raise InvalidInput("an extra action grant must be a whole number, 1 or more")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if state.encounter is None:
+                raise InvalidInput("extra actions are only granted in an encounter")
+            record(
+                db,
+                self.campaign_id,
+                EncounterActionGranted(name=character.name, amount=amount),
+            )
+            db.commit()
+            return {"character": character.name, "extra_actions": amount}
+
     def use_turn_resource(
         self,
         name: str,
@@ -3591,6 +3765,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             character = state.characters.get(name_key(name))
             if character is None:
                 raise InvalidInput(f"there is no character named {name!r}")
+            if prevents_actions(character, self.conditions):
+                raise InvalidInput(f"{character.name} is incapacitated and cannot act")
             encounter = state.encounter
             if encounter is None:
                 raise InvalidInput("turn resources are only spent in an encounter")
@@ -3614,7 +3790,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 if error is not None:
                     raise InvalidInput(error)
             limit = (
-                rules.actions_per_turn
+                rules.actions_per_turn + encounter.extra_actions
                 if resource == "action"
                 else rules.bonus_actions_per_turn
                 if resource == "bonus_action"
@@ -3709,6 +3885,35 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 result["immunities"] = list(immunities)
             return result
 
+    def grant_temporary_hit_points(
+        self, name: str, amount: int, source: str = "", replace: bool = False
+    ) -> dict[str, Any]:
+        """Give a character temporary hit points. Temporary hit points do not stack, so a new
+        grant keeps the larger pool unless `replace` says the new effect replaces it."""
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+            raise InvalidInput("temporary hit points must be a whole number, 0 or more")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if character.out_of_play:
+                raise InvalidInput(f"{character.name} can no longer act")
+            new_value = amount if replace else max(character.temporary_hp, amount)
+            record(
+                db,
+                self.campaign_id,
+                TemporaryHitPointsChanged(
+                    name=character.name, amount=new_value, source=source
+                ),
+            )
+            db.commit()
+            return {
+                "character": character.name,
+                "temporary_hp": new_value,
+                "source": source,
+            }
+
     def recalculate_defense(self, name: str) -> dict[str, Any]:
         rules = self.combat
         if rules is None or not rules.defense_base:
@@ -3722,6 +3927,32 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             )
             db.commit()
             return {"character": found.name, "armor": value}
+
+    def revive_character(
+        self, name: str, hp: int = 1, cause: str = "", by: str = ""
+    ) -> dict[str, Any]:
+        """Return a dead character to play with `hp` hit points."""
+        if isinstance(hp, bool) or not isinstance(hp, int) or hp < 1:
+            raise InvalidInput("revival must restore at least 1 hit point")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if not character.dead:
+                raise InvalidInput(f"{character.name} is not dead")
+            record(
+                db,
+                self.campaign_id,
+                CharacterRevived(
+                    name=character.name,
+                    hp=hp,
+                    cause=cause or "a revival spell",
+                    by=by,
+                ),
+            )
+            db.commit()
+            return {"character": character.name, "revived": True, "hp": hp}
 
     def recover_character(self, name: str, explanation: str, consequence: str) -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -3879,6 +4110,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 self.encounter_objects,
                 force=force,
                 player_control=player_control,
+                conditions=self.conditions,
             )
 
     def add_note(self, text: str, subject: str | None = None) -> dict[str, Any]:

@@ -17,6 +17,20 @@
     "outside_harm": ["hp"],
     "healing_stat": "hp",
     "retreat_stat": "dex",
+    "morale": {
+      "save_stat": "morale",
+      "lone_at": "hp",
+      "retreat_stat": "dex",
+      "dice": "2d6",
+      "mode": "roll_under",
+      "per_member": true,
+      "on_failure": "flee",
+      "triggers": [
+        {"tag": "first casualty", "when": "first_casualty"},
+        {"tag": "half strength", "when": "half_strength"},
+        {"tag": "lone", "when": "lone"}
+      ]
+    },
     "hit_mode": "roll_vs_defense",
     "hit_bonus_stat": "attack_bonus",
     "unskilled_attack_penalty": 2,
@@ -34,6 +48,13 @@
     "natural_max_hits": true,
     "total_defense": 2,
     "range_bands": {"short": 0, "long": -2},
+    "grapple_restricts_to_unarmed": true,
+    "ranged_in_melee_penalty": -4,
+    "two_handed_ranged_in_melee": "refuse",
+    "frail_condition": "frail",
+    "frail_dies_at_zero": true,
+    "stabilize_conditions": ["frail"],
+    "heal_ends_conditions": ["frail"],
     "ranges": {
       "melee": 5,
       "sight_blocked_by": ["wall", "tree", "boulder", "pillar", "statue", "altar", "gate",

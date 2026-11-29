@@ -27,10 +27,12 @@ from cygnusloom.services.events import (
     CharacterDied,
     CharacterRecovered,
     CharacterSurrendered,
+    ConditionEnded,
     EffectNoted,
     EncounterEnded,
     Harmed,
     Recovered,
+    TemporaryHitPointsChanged,
     current,
     defeat_status,
     load_state,
@@ -157,6 +159,36 @@ def _harm_stat(combat: CombatRules) -> str | None:
     return combat.hit_pool
 
 
+def absorb_temporary_hp(
+    db: Session,
+    campaign_id: int,
+    combat: CombatRules,
+    target: Character,
+    harm: dict[str, int],
+) -> int:
+    """Spend temporary hit points before the character's own hit points. Returns how much of the
+    harm the temporary pool absorbed, and records the pool's new value."""
+    if target.temporary_hp <= 0:
+        return 0
+    stat = combat.hit_pool
+    if stat is None or harm.get(stat, 0) <= 0:
+        return 0
+    absorbed = min(target.temporary_hp, harm[stat])
+    harm[stat] -= absorbed
+    if harm[stat] == 0:
+        del harm[stat]
+    record(
+        db,
+        campaign_id,
+        TemporaryHitPointsChanged(
+            name=target.name,
+            amount=target.temporary_hp - absorbed,
+            source="absorbing damage",
+        ),
+    )
+    return absorbed
+
+
 def _defeat_after_harm(
     combat: CombatRules, target: Character, harm: Mapping[str, int], *, nonlethal: bool = False
 ) -> tuple[bool, str]:
@@ -195,6 +227,10 @@ def _injury_from_hit(
     if character.kind not in table.target_kinds:
         return None
     if table.trigger == "depleted" and current(character, table.stat) != 0:
+        return None
+    if table.trigger == "exactly_zero" and (
+        damage.save is not None or current(character, table.stat) != 0
+    ):
         return None
     roll = min(lost, len(table.entries))
     entry = gain_injury(
@@ -335,6 +371,17 @@ def heal_character(
             ),
         )
         recovered = True
+    if combat is not None and restored > 0:
+        for condition in combat.heal_ends_conditions:
+            if condition in character.conditions:
+                record(
+                    db,
+                    campaign_id,
+                    ConditionEnded(name=character.name, condition=condition, how="healing"),
+                )
+        hook = getattr(combat.module, "healed", None) if combat.module is not None else None
+        if callable(hook):
+            hook(db, campaign_id, character.name, restored)
     db.commit()
     return {
         "character": character.name,
@@ -383,6 +430,7 @@ def harm_character(
         raise InvalidInput(f"hazard harm can only take {options}, not {stat!r}")
     value = whole_number(amount, "amount", 1, MAX_DAMAGE)
     before = current(character, stat)
+    temporary_absorbed = 0
     immunity = _matching_immunity(character, cause) if stat == "hp" else ""
     if immunity:
         record(
@@ -406,14 +454,22 @@ def harm_character(
             "immune": True,
             "immunity": immunity,
         }
-    if character.invincible:
-        return {
+    if stat == "hp" and character.temporary_hp > 0:
+        harm = {stat: value}
+        temporary_absorbed = absorb_temporary_hp(db, campaign_id, combat, character, harm)
+        value -= temporary_absorbed
+    if character.invincible or value < 1:
+        db.commit()
+        result = {
             "character": character.name,
             "stat": stat,
             "taken": 0,
             "current": before,
             "defeated": False,
         }
+        if temporary_absorbed:
+            result["temporary"] = temporary_absorbed
+        return result
     if before == 0:
         raise InvalidInput(f"{character.name} has no {stat.upper()} left to lose")
     taken = min(value, before)
@@ -463,6 +519,8 @@ def harm_character(
         "current": before - taken,
         "defeated": defeats,
     }
+    if temporary_absorbed:
+        result["temporary"] = temporary_absorbed
     result.update(
         notify_damage_taken(
             db,

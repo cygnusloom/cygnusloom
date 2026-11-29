@@ -26,7 +26,12 @@ from cygnusloom.rules.context import ToolContext
 from cygnusloom.rules.dice import ROLL_MODES, is_formula, roll_mode_values, roll_total
 from cygnusloom.services import spell_targets
 from cygnusloom.services.common import InvalidInput, whole_number
-from cygnusloom.services.conditions import condition_modifier, condition_roll_mode
+from cygnusloom.services.conditions import (
+    condition_modifier,
+    condition_roll_mode,
+    prevents_actions,
+    save_outcome,
+)
 from cygnusloom.services.events import (
     PC_KIND,
     CharacterDied,
@@ -1845,17 +1850,23 @@ def roll_save(
     difficulty = whole_number(dc, "dc", 1, 40)
     found = _read_character(name, ctx)
     ctx.world.require_effect_turn(found.name, "roll a save for", force=force)
+    conditions = getattr(ctx.world, "conditions", None)
     bonus = _save_bonus(found, spec, require_progression(ctx.world), stat_id)
-    bonus += condition_modifier(found, getattr(ctx.world, "conditions", None), "save")
+    bonus += condition_modifier(found, conditions, "save")
+    auto_fail, condition_mode = save_outcome(found, conditions, stat_id)
     if roll_mode == "normal":
-        roll_mode = condition_roll_mode(found, getattr(ctx.world, "conditions", None), "save")
+        roll_mode = condition_roll_mode(found, conditions, "save")
+    if condition_mode != "normal":
+        roll_mode = condition_mode
     mode = _roll_mode(roll_mode)
-    if roll:
+    if auto_fail:
+        rolled = whole_number(roll, "roll", 1, 20) if roll else 1
+    elif roll:
         rolled = whole_number(roll, "roll", 1, 20)
     else:
         _, rolled = roll_mode_values("1d20", ctx.world.rng, mode=mode)
     total = rolled + bonus
-    passed = total >= difficulty
+    passed = not auto_fail and total >= difficulty
 
     def action(hc: HookContext) -> None:
         db, campaign_id = hc.session()
@@ -1898,6 +1909,45 @@ def roll_save(
         "passed": passed,
         "roll_mode": mode,
     }
+
+
+def _reset_death_saves_events(db: Session, campaign_id: int, name: str) -> None:
+    """Clear both death-save counters in a service hook, where no ToolContext is available."""
+    character = load_state(db, campaign_id).characters.get(name_key(name))
+    if character is None:
+        return
+    for counter, label in (
+        ("death_saves", "Death Save Failures"),
+        ("death_successes", "Death Save Successes"),
+    ):
+        before = int(character.counters.get(counter, 0))
+        if before:
+            record(
+                db,
+                campaign_id,
+                CounterChanged(
+                    name=character.name,
+                    counter=counter,
+                    label=label,
+                    before=before,
+                    after=0,
+                    cause="regaining hit points or becoming stable",
+                ),
+            )
+            character.counters[counter] = 0
+
+
+def healed(
+    db: Session, campaign_id: int, name: str, amount: int, *, spec: CharacterSpec | None = None
+) -> None:
+    """Any healing resets the death-save counters (SRD 5.2.1)."""
+    if amount > 0:
+        _reset_death_saves_events(db, campaign_id, name)
+
+
+def stabilized(db: Session, campaign_id: int, name: str) -> None:
+    """Becoming stable also resets the death-save counters."""
+    _reset_death_saves_events(db, campaign_id, name)
 
 
 def death_save(name: str, ctx: ToolContext, roll: int = 0) -> dict[str, Any]:
@@ -2550,7 +2600,7 @@ def spell_attack(
     progression = require_progression(ctx.world)
     spec = ctx.world.character
     found = _read_character(name, ctx)
-    _require_conscious(found)
+    _require_conscious(found, getattr(ctx.world, "conditions", None))
     _require_able_to_cast(found)
     feature = _find_spell(spec, spell)
     ctx.world.require_turn(found.name, f"attack with {feature.name}", force=force)
@@ -2634,7 +2684,7 @@ def use_class_resource(
     """Spend uses from a class resource pool, such as Rages, Focus Points, or Sorcery Points."""
     spec = ctx.world.character
     found = _read_character(character, ctx)
-    _require_conscious(found)
+    _require_conscious(found, getattr(ctx.world, "conditions", None))
     if resource not in RESOURCE_COUNTERS:
         raise InvalidInput("resource must be one of: " + ", ".join(sorted(RESOURCE_COUNTERS)))
     if resource not in spec.counters or resource not in found.counters:
@@ -2659,7 +2709,7 @@ def use_feature(
     """Use a class or species feature, spending its resource counter and turn resource."""
     spec = ctx.world.character
     found = _read_character(character, ctx)
-    _require_conscious(found)
+    _require_conscious(found, getattr(ctx.world, "conditions", None))
     wanted = feature.strip().casefold()
     matches = [
         source
@@ -2715,6 +2765,9 @@ def use_feature(
         "turn_resource": source.turn_resource,
         "active_mark": source.active_mark,
     }
+    if source.grants_action:
+        granted = ctx.world.grant_extra_action(found.name)
+        result["extra_action"] = granted["extra_actions"]
     if source.temporary_defense_bonus or source.temporary_immunities:
         applied = ctx.world.apply_temporary_defense(
             found.name,
@@ -2745,7 +2798,7 @@ def cast_spell(
     progression = require_progression(ctx.world)
     spec = ctx.world.character
     found = _read_character(name, ctx)
-    _require_conscious(found)
+    _require_conscious(found, getattr(ctx.world, "conditions", None))
     _require_able_to_cast(found)
     feature = _find_spell(spec, spell)
     if not _knows_spell(found, feature, progression, spec):
@@ -3184,6 +3237,15 @@ def _cast_result(
         result["armor"] = applied["armor"]
         if feature.temporary_immunities:
             result["immunities"] = list(feature.temporary_immunities)
+    if feature.temporary_hit_points:
+        formula = feature.temporary_hit_points.strip()
+        amount = int(formula) if formula.isdigit() else roll_total(
+            formula, ctx.world.rng, plus="sum"
+        )
+        applied = ctx.world.grant_temporary_hit_points(
+            found.name, amount, source=feature.name
+        )
+        result["temporary_hp"] = applied["temporary_hp"]
     return result
 
 
@@ -3565,13 +3627,15 @@ def _read_character(name: str, ctx: ToolContext) -> Any:
     return holder["character"]
 
 
-def _require_conscious(found: Any) -> None:
-    """A defeated D&D character is unconscious or dead, and cannot take actions, Bonus
-    Actions, or Reactions until healing revives it."""
+def _require_conscious(found: Any, conditions: Any = None) -> None:
+    """A defeated D&D character is unconscious or dead, and a condition such as Paralyzed or
+    Stunned also stops actions until it ends."""
     if found.dead:
         raise InvalidInput(f"{found.name} is dead and cannot act")
     if found.defeated:
         raise InvalidInput(f"{found.name} is unconscious and cannot act")
+    if prevents_actions(found, conditions):
+        raise InvalidInput(f"{found.name} is incapacitated and cannot act")
 
 
 def _learn(ctx: ToolContext, character: str, feature_id: str, *, cause: str) -> dict[str, Any]:

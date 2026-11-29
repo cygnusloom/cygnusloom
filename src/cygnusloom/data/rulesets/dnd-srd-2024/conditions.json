@@ -44,10 +44,51 @@
     "ends": [
       "long_rest"
     ],
-    "modifies": {
+    "level_counter": "exhaustion",
+    "level_max": 6,
+    "modifies_per_level": {
       "attack": -2,
       "check": -2,
       "save": -2
+    },
+    "speed_penalty_per_level": 1
+  },
+  {
+    "type": "condition",
+    "id": "dodging",
+    "label": "Dodging",
+    "description": "Until the start of your next turn, attack rolls against you have Disadvantage.",
+    "ends": [
+      "turn start"
+    ],
+    "roll_modes": {
+      "attack_against": "disadvantage"
+    }
+  },
+  {
+    "type": "condition",
+    "id": "helped",
+    "label": "Helped",
+    "description": "You have Advantage on the next ability check you make, or on your next attack roll against the creature the helper chose.",
+    "ends": [
+      "turn start"
+    ],
+    "roll_modes": {
+      "check": "advantage",
+      "attack": "advantage"
+    }
+  },
+  {
+    "type": "condition",
+    "id": "hidden",
+    "label": "Hidden",
+    "description": "You are concealed. Your attack rolls have Advantage and attack rolls against you have Disadvantage until you attack or the start of your next turn.",
+    "ends": [
+      "turn start"
+    ],
+    "roll_modes": {
+      "attack": "advantage",
+      "attack_against": "disadvantage"
     }
   },
   {
@@ -74,7 +115,8 @@
       "save",
       "time",
       "magic"
-    ]
+    ],
+    "speed_zero": true
   },
   {
     "type": "condition",
@@ -88,7 +130,8 @@
     ],
     "roll_modes": {
       "initiative": "disadvantage"
-    }
+    },
+    "prevents_actions": true
   },
   {
     "type": "condition",
@@ -119,7 +162,11 @@
     "roll_modes": {
       "attack_against": "advantage",
       "initiative": "disadvantage"
-    }
+    },
+    "prevents_actions": true,
+    "speed_zero": true,
+    "auto_fail_saves": ["str", "dex"],
+    "auto_crit_within": 5
   },
   {
     "type": "condition",
@@ -134,7 +181,12 @@
     "roll_modes": {
       "attack_against": "advantage",
       "initiative": "disadvantage"
-    }
+    },
+    "prevents_actions": true,
+    "speed_zero": true,
+    "auto_fail_saves": ["str", "dex"],
+    "resistance_all": true,
+    "condition_immunities": ["poisoned"]
   },
   {
     "type": "condition",
@@ -164,7 +216,8 @@
     "roll_modes": {
       "attack": "disadvantage",
       "attack_against": "advantage"
-    }
+    },
+    "attack_against_far": "disadvantage"
   },
   {
     "type": "condition",
@@ -179,7 +232,9 @@
     "roll_modes": {
       "attack": "disadvantage",
       "attack_against": "advantage"
-    }
+    },
+    "speed_zero": true,
+    "save_disadvantage": ["dex"]
   },
   {
     "type": "condition",
@@ -194,7 +249,9 @@
     "roll_modes": {
       "attack_against": "advantage",
       "initiative": "disadvantage"
-    }
+    },
+    "prevents_actions": true,
+    "auto_fail_saves": ["str", "dex"]
   },
   {
     "type": "condition",
@@ -209,7 +266,11 @@
     "roll_modes": {
       "attack_against": "advantage",
       "initiative": "disadvantage"
-    }
+    },
+    "prevents_actions": true,
+    "speed_zero": true,
+    "auto_fail_saves": ["str", "dex"],
+    "auto_crit_within": 5
   },
   {
     "type": "condition",
