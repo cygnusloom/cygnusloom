@@ -2481,6 +2481,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 use_optional=use_optional,
                 player_rolls_reaction=player_rolls_reaction,
                 modifier=modifier,
+                conditions=self.conditions,
             )
 
     def place_names(self) -> list[str]:

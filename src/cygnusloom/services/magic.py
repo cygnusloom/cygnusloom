@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sqlmodel import Session
@@ -16,15 +17,18 @@ from cygnusloom.content.character import Feature
 from cygnusloom.content.library import (
     CharacterSpec,
     CombatRules,
+    ConditionRules,
     InventoryRules,
     ItemKind,
     MagicRules,
 )
 from cygnusloom.content.lookup import AmbiguousId, resolve_id
+from cygnusloom.rules.dice import roll_mode_values
 from cygnusloom.services import inventory as inventory_service
 from cygnusloom.services import reactions
 from cygnusloom.services.combat import resolve_save
 from cygnusloom.services.common import InvalidInput
+from cygnusloom.services.conditions import save_outcome
 from cygnusloom.services.events import (
     CampaignState,
     CharacterSaved,
@@ -239,6 +243,7 @@ def roll_save(
     use_optional: bool = True,
     player_rolls_reaction: bool = False,
     modifier: int = 0,
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> dict[str, Any]:
     """A save against a stat, recorded with its reason. The engine rolls unless the player's own
     roll is passed as `natural`. `modifier` is a situational bonus to the save (a penalty is
@@ -265,7 +270,14 @@ def roll_save(
     # A bonus helps the roll. In a roll-over save that lowers the score to beat; in a
     # roll-under save it raises the score to stay at or under.
     effective = score - modifier if combat.save.mode == "roll_over" else score + modifier
-    result = resolve_save(combat, effective, rng=rng, roll=natural, plus=plus)
+    auto_fail, condition_mode = save_outcome(character, conditions, stat)
+    if natural is None and condition_mode != "normal":
+        _, rolled = roll_mode_values(combat.check_die, rng, plus=plus, mode=condition_mode)
+        result = resolve_save(combat, effective, roll=rolled, plus=plus)
+    else:
+        result = resolve_save(combat, effective, rng=rng, roll=natural, plus=plus)
+    if auto_fail:
+        result = replace(result, passed=False)
     triggered = reactions.match_save(
         character, spec, features, stat, result.roll, result.passed, reason, use_optional
     )
@@ -328,6 +340,10 @@ def roll_save(
         "score": result.score,
         "passed": result.passed,
     }
+    if condition_mode != "normal":
+        payload["roll_mode"] = condition_mode
+    if auto_fail:
+        payload["automatic"] = True
     if modifier:
         payload["modifier"] = modifier
         payload["base_score"] = score

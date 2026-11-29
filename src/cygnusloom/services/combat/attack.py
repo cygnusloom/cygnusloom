@@ -546,17 +546,16 @@ def _strike(
         )
     if target.save_due is not None:
         raise InvalidInput(f"{target.name} must make their {target.save_due} save first")
-    if damage_type:
-        resisted = damage_resisted(target, conditions, damage_type)
-        if not resisted and spec is not None:
-            resisted = any(
-                damage_type.casefold() in (feature.resistances or ())
-                and (not feature.active_mark or target.marks.get(feature.active_mark))
-                for feature_id in target.features
-                if (feature := spec.features.get(feature_id)) is not None
-            )
-        if resisted:
-            raw = max(0, raw // 2)
+    resisted = damage_resisted(target, conditions)
+    if not resisted and spec is not None and damage_type:
+        resisted = any(
+            damage_type.casefold() in (feature.resistances or ())
+            and (not feature.active_mark or target.marks.get(feature.active_mark))
+            for feature_id in target.features
+            if (feature := spec.features.get(feature_id)) is not None
+        )
+    if resisted:
+        raw = max(0, raw // 2)
     defense = 0 if ignores_armor else target.armor
     defense += cover
     # Total defense also turns aside Shock until the character's next turn; the source grants
