@@ -30,6 +30,8 @@ def derived_holds(character: Character, rules: ConditionRules) -> bool:
     the stat's maximum is above 0."""
     derived = rules.derived
     assert derived is not None
+    if derived.stat not in character.stats:
+        return False
     if current(character, derived.stat) != derived.current:
         return False
     return not derived.needs_max or character.stats.get(derived.stat, 0) > 0
