@@ -202,6 +202,9 @@ STATE_LOG_LINES = 30
 # What the record says has already happened, before the turn's own changes. The chat history is
 # only the last few messages and the world state is a snapshot, so without this a GM can charge
 # twice for a room it paid for last turn, or replay a scene it already played.
+# The record lookups reach the whole log; this short tail still rides in the prompt because
+# live play showed the GM can replay a charge or a rest it already recorded when the newest
+# lines are left for it to look up.
 RECENT_LOG_LINES = 12
 # Only the newest tool round's thinking is useful. Earlier reasoning is a draft of work
 # already done and costs thousands of tokens on every later round.

@@ -482,9 +482,92 @@
   },
   {
     "type": "tool_call",
+    "id": "search_log",
+    "lookup": true,
+    "description": "Search the campaign's whole record back to the opening, the chat transcript and the Log, by words, event type, character, or campaign day, sorted newest, oldest, or by relevance, and page it with before_id and after_id. A query ranks events by how many of its question words they hold, so a near match is returned rather than dropped, and each result says how many it matched; with no query it reads the record in order. A textless engine event is returned only when a type names it. Each result gives its event id, sequence number, day, and how many events and turns ago it happened, so you can tell how far it is from now. Search the record before charging, awarding, or reciting something again, and use list_log_types to learn the event types it holds.",
+    "parameters": {
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words to look for; more matches rank higher. Empty lists events in order."
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Event types or families, such as combat or chat."
+        },
+        "character": {
+          "type": "string",
+          "description": "Only events naming this character."
+        },
+        "day": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Only this campaign day."
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "record",
+            "all",
+            "transcript",
+            "log",
+            "internal"
+          ],
+          "default": "record",
+          "description": "record (default), all, transcript, log, or internal; textless engine events need a type filter."
+        },
+        "order": {
+          "type": "string",
+          "enum": [
+            "relevance",
+            "newest",
+            "oldest"
+          ],
+          "default": "relevance",
+          "description": "relevance, newest, or oldest."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10,
+          "description": "At most 50; default 10."
+        },
+        "before_id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Only events before this id."
+        },
+        "after_id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Only events after this id."
+        }
+      }
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "list_log_types",
+    "lookup": true,
+    "description": "List the event types this campaign's record holds, with how many of each, so you know what search_log can filter by. Give a prefix for one family's types with a one-line brief and whether the player sees them.",
+    "parameters": {
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "description": "A family such as combat or chat; empty for every type."
+        }
+      }
+    }
+  },
+  {
+    "type": "tool_call",
     "id": "search_notes",
     "lookup": true,
-    "description": "Search your GM notes on events, updates, and situations, to stay consistent. Every word in the query must appear in the note's text or in its subject's name. Each result includes the note's id. Use it only when the notes and turn log already shown do not answer the question, and do not search the same word again later in the turn.",
+    "description": "Search your own GM notes on events, updates, and situations, to stay consistent. Every word in the query must appear in the note's text or in its subject's name. Each result includes the note's id. Use search_log instead for what actually happened in play. Use it only when the notes already shown do not answer the question, and do not search the same word again later in the turn.",
     "parameters": {
       "properties": {
         "query": {
