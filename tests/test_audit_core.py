@@ -218,6 +218,35 @@ def test_an_extra_action_allows_a_second_action_in_the_same_turn(
     assert _state(app, campaign_id).encounter.actions_used == 2
 
 
+def test_a_combat_action_beyond_the_budget_needs_the_story_override(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.use_turn_resource("Rook", "action", "Dodge")
+
+    with pytest.raises(InvalidInput, match="no action left"):
+        tools.combat_action("Rook", "dash")
+
+    result = tools.combat_action("Rook", "dash", force=True)
+
+    assert result["action"] == "dash"
+    assert _state(app, campaign_id).encounter.actions_used == 2
+
+
+def test_spending_another_characters_turn_resource_needs_the_override(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _client, _campaign_id, _ctx, tools = _ready_fight(client_factory)
+
+    with pytest.raises(InvalidInput):
+        tools.use_turn_resource("Foe", "action", "a surprise thrust")
+
+    result = tools.use_turn_resource("Foe", "action", "a surprise thrust", force=True)
+
+    assert result["forced"] is True
+    assert result["resource"] == "action"
+
+
 def test_cover_adds_to_the_targets_armor_and_a_long_range_shot_has_disadvantage(
     client_factory: Callable[[], TestClient],
 ) -> None:
