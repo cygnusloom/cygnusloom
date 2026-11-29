@@ -127,10 +127,9 @@ def save_outcome(
 def damage_resisted(
     character: Character,
     conditions: Mapping[str, ConditionRules] | None,
-    damage_type: str,
 ) -> bool:
-    """Whether a condition makes the character resistant to every damage type."""
-    if not conditions or not damage_type:
+    """Whether a condition makes the character resistant to every kind of damage, typed or not."""
+    if not conditions:
         return False
     return any(
         rules.resistance_all for rules in active_conditions(character, conditions)
