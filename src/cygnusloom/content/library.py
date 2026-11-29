@@ -1591,6 +1591,14 @@ class MoraleRules:
     triggers: tuple[MoraleTrigger, ...]
     lone_at: str
     retreat_stat: str
+    # The dice a morale check rolls; empty uses the combat check die.
+    dice: str = ""
+    # "roll_under" or "roll_over"; empty follows the combat save mode.
+    mode: str = ""
+    # Whether each NPC checks instead of the side's leader checking for all.
+    per_member: bool = False
+    # What a failed check does: "flee" or "surrender".
+    on_failure: str = "flee"
 
 
 @dataclass(frozen=True)
@@ -1644,6 +1652,8 @@ class CheckRules:
     default_difficulty: int = 8
     minimum_difficulty: int = 2
     maximum_difficulty: int = 30
+    # The largest situational modifier either way, or 0 for no cap.
+    modifier_cap: int = 0
 
 
 @dataclass(frozen=True)
@@ -1766,12 +1776,24 @@ class CombatRules:
     range_modes: Mapping[str, str] = field(default_factory=dict)
     # The roll mode a ranged attack takes when an enemy is within reach, or empty.
     ranged_in_melee_mode: str = ""
+    # The hit penalty a ranged attack takes when an enemy is within reach, such as WWN's -4.
+    ranged_in_melee_penalty: int = 0
+    # "refuse" forbids a two-handed ranged weapon while an enemy is within reach.
+    two_handed_ranged_in_melee: str = ""
     # Whether grappling restricts both sides to unarmed attacks, as in Worlds Without Number.
     grapple_restricts_to_unarmed: bool = False
     # Whether both the holder and the target carry the Grappled condition.
     grapple_both_conditions: bool = True
     # Whether a grappled attacker has disadvantage against anyone but their grappler.
     grapple_attack_disadvantage: bool = False
+    # Conditions gained when a character is stabilized, such as WWN's Frail.
+    stabilize_conditions: tuple[str, ...] = ()
+    # The condition that makes a character die at 0 hit points, or empty.
+    frail_condition: str = ""
+    # Whether the Frail condition turns a drop to 0 into immediate death.
+    frail_dies_at_zero: bool = False
+    # Conditions end when healing restores hit points.
+    heal_ends_conditions: tuple[str, ...] = ()
     # Two-weapon fighting's hit penalty and damage bonus. Zero when the rule set has no such
     # action.
     dual_wield_hit_penalty: int = 0
@@ -6170,9 +6192,15 @@ def _load_combat(
             "range_bands",
             "range_band_modes",
             "ranged_in_melee",
+            "ranged_in_melee_penalty",
+            "two_handed_ranged_in_melee",
             "grapple_restricts_to_unarmed",
             "grapple_both_conditions",
             "grapple_attack_disadvantage",
+            "stabilize_conditions",
+            "frail_condition",
+            "frail_dies_at_zero",
+            "heal_ends_conditions",
             "ranges",
             "dual_wield_hit_penalty",
             "dual_wield_damage_bonus",
@@ -6326,6 +6354,15 @@ def _load_combat(
         range_penalties=_signed_map(data, "range_bands", label),
         range_modes=_roll_mode_map(data, "range_band_modes", label),
         ranged_in_melee_mode=_optional_roll_mode(data, "ranged_in_melee", label),
+        ranged_in_melee_penalty=_optional_signed_whole(
+            data, "ranged_in_melee_penalty", label
+        )
+        or 0,
+        two_handed_ranged_in_melee=(
+            required_text(data, "two_handed_ranged_in_melee", label)
+            if "two_handed_ranged_in_melee" in data
+            else ""
+        ),
         grapple_restricts_to_unarmed=_flag(data, "grapple_restricts_to_unarmed", label),
         grapple_both_conditions=(
             _flag(data, "grapple_both_conditions", label)
@@ -6333,6 +6370,10 @@ def _load_combat(
             else True
         ),
         grapple_attack_disadvantage=_flag(data, "grapple_attack_disadvantage", label),
+        stabilize_conditions=_names(data, "stabilize_conditions", label),
+        frail_condition=_optional_text(data, "frail_condition", label) or "",
+        frail_dies_at_zero=_flag(data, "frail_dies_at_zero", label),
+        heal_ends_conditions=_names(data, "heal_ends_conditions", label),
         dual_wield_hit_penalty=(
             _whole(data, "dual_wield_hit_penalty", label, -99)
             if "dual_wield_hit_penalty" in data
@@ -6492,7 +6533,7 @@ def _load_morale(
     morale_label = f"{label}: morale"
     morale_data = check_object_keys(
         morale_data,
-        {"save_stat", "triggers", "lone_at", "retreat_stat"},
+        {"save_stat", "triggers", "lone_at", "retreat_stat", "dice", "mode", "per_member", "on_failure"},
         morale_label,
     )
     stats = {
@@ -6523,7 +6564,27 @@ def _load_morale(
         triggers=tuple(triggers),
         lone_at=stats["lone_at"],
         retreat_stat=stats["retreat_stat"],
+        dice=_optional_text(morale_data, "dice", morale_label) or "",
+        mode=_morale_mode(morale_data, morale_label),
+        per_member=_flag(morale_data, "per_member", morale_label),
+        on_failure=_morale_failure(morale_data, morale_label),
     )
+
+
+def _morale_mode(data: Mapping[str, Any], label: str) -> str:
+    """A morale save's comparison mode, empty when it follows the combat save."""
+    mode = _optional_text(data, "mode", label) or ""
+    if mode and mode.strip().casefold() not in ("roll_under", "roll_over"):
+        raise ContentError(f"{label}: 'mode' must be roll_under or roll_over")
+    return mode.strip().casefold()
+
+
+def _morale_failure(data: Mapping[str, Any], label: str) -> str:
+    """What a failed morale check does, either fleeing or surrendering."""
+    failure = _optional_text(data, "on_failure", label) or "flee"
+    if failure.strip().casefold() not in ("flee", "surrender"):
+        raise ContentError(f"{label}: 'on_failure' must be flee or surrender")
+    return failure.strip().casefold()
 
 
 def _load_injury_table_ref(
@@ -9795,6 +9856,7 @@ def _load_checks(definitions: list[Definition], template: str) -> dict[str, Chec
                 "default_difficulty",
                 "minimum_difficulty",
                 "maximum_difficulty",
+                "modifier_cap",
             },
             label,
         )
@@ -9816,6 +9878,7 @@ def _load_checks(definitions: list[Definition], template: str) -> dict[str, Chec
             default_difficulty=default,
             minimum_difficulty=minimum,
             maximum_difficulty=maximum,
+            modifier_cap=_integer(d.data, "modifier_cap", label, 0),
         )
     return checks
 

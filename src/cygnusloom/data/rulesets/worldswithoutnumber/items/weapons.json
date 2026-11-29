@@ -62,6 +62,7 @@
   {
     "type": "item",
     "id": "bow_large",
+    "weapon_properties": ["two-handed"],
     "attributes": [
       "dex"
     ],
@@ -84,6 +85,7 @@
   {
     "type": "item",
     "id": "bow_small",
+    "weapon_properties": ["two-handed"],
     "attributes": [
       "dex"
     ],
@@ -159,6 +161,7 @@
   {
     "type": "item",
     "id": "crossbow",
+    "weapon_properties": ["two-handed"],
     "attributes": [
       "dex"
     ],
@@ -262,6 +265,7 @@
   {
     "type": "item",
     "id": "hurlant_great",
+    "weapon_properties": ["two-handed"],
     "attributes": [
       "dex"
     ],
@@ -306,6 +310,7 @@
   {
     "type": "item",
     "id": "hurlant_long",
+    "weapon_properties": ["two-handed"],
     "attributes": [
       "dex"
     ],

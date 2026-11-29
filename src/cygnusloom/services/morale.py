@@ -17,6 +17,7 @@ from typing import Any
 from sqlmodel import Session
 
 from cygnusloom.content.library import CombatRules, MoraleRules
+from cygnusloom.rules.dice import roll_total
 from cygnusloom.services.combat import (
     _end_if_one_side_left,
     _living,
@@ -32,6 +33,7 @@ from cygnusloom.services.events import (
     CampaignState,
     Character,
     CharacterFled,
+    CharacterSurrendered,
     MoraleChecked,
     RetreatRolled,
     load_state,
@@ -71,8 +73,13 @@ def check_morale(
             break
         group = _side_npcs(state, side)
         living = [member for member in group if not out_of_fight(member)]
+        if morale.per_member:
+            checks.extend(
+                _check_each_member(db, campaign_id, combat, morale, rng, side, tag, living, plus=plus)
+            )
+            continue
         leader = living[0]
-        result = resolve_save(combat, current(leader, morale.save_stat), rng=rng, plus=plus)
+        result = _morale_result(combat, morale, leader, rng, plus=plus)
         record(
             db,
             campaign_id,
@@ -89,7 +96,11 @@ def check_morale(
         db.commit()
         if not result.passed:
             for member in living:
-                record(db, campaign_id, CharacterFled(name=member.name, reason="morale"))
+                record(
+                    db,
+                    campaign_id,
+                    _failure_event(member.name, morale.on_failure),
+                )
             db.commit()
         checks.append(
             {
@@ -105,6 +116,79 @@ def check_morale(
         )
     if checks:
         _end_if_one_side_left(db, campaign_id)
+    return checks
+
+
+def _morale_result(
+    combat: CombatRules,
+    morale: MoraleRules,
+    member: Character,
+    rng: random.Random,
+    *,
+    plus: str,
+) -> RollResult:
+    """Resolve one morale check with the dice and comparison the rule set names."""
+    score = current(member, morale.save_stat)
+    if morale.dice:
+        rolled = roll_total(morale.dice, rng, plus=plus)
+        if morale.mode:
+            passed = rolled <= score if morale.mode == "roll_under" else rolled >= score
+            return RollResult(roll=rolled, score=score, passed=passed)
+        return resolve_save(combat, score, roll=rolled)
+    return resolve_save(combat, score, rng=rng, plus=plus)
+
+
+def _failure_event(name: str, on_failure: str) -> object:
+    """The event that removes a failed NPC from the fight."""
+    if on_failure == "surrender":
+        return CharacterSurrendered(name=name, reason="morale")
+    return CharacterFled(name=name, reason="morale")
+
+
+def _check_each_member(
+    db: Session,
+    campaign_id: int,
+    combat: CombatRules,
+    morale: MoraleRules,
+    rng: random.Random,
+    side: str,
+    tag: str,
+    living: Sequence[Character],
+    *,
+    plus: str,
+) -> list[dict[str, Any]]:
+    """Roll one morale check for every living NPC and remove each that fails."""
+    checks: list[dict[str, Any]] = []
+    for member in living:
+        result = _morale_result(combat, morale, member, rng, plus=plus)
+        record(
+            db,
+            campaign_id,
+            MoraleChecked(
+                side=side,
+                tag=tag,
+                leader=member.name,
+                stat=morale.save_stat,
+                roll=result.roll,
+                score=result.score,
+                passed=result.passed,
+            ),
+        )
+        if not result.passed:
+            record(db, campaign_id, _failure_event(member.name, morale.on_failure))
+        checks.append(
+            {
+                "side": side,
+                "tag": tag,
+                "leader": member.name,
+                "stat": morale.save_stat,
+                "roll": result.roll,
+                "score": result.score,
+                "passed": result.passed,
+                "fled": [] if result.passed else [member.name],
+            }
+        )
+    db.commit()
     return checks
 
 

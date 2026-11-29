@@ -23,6 +23,7 @@ from cygnusloom.services import timers as timers_service
 from cygnusloom.services.combat import damage as damage_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import end_condition
+from cygnusloom.services.effects import gain_condition
 from cygnusloom.services.events import (
     PC_KIND,
     CharacterStabilized,
@@ -50,7 +51,7 @@ def stabilize(
     character = load_state(db, campaign_id).characters.get(name_key(name))
     if character is None:
         raise InvalidInput(f"there is no character named {name!r}")
-    if character.kind != PC_KIND:
+    if character.kind != PC_KIND and not character.important:
         raise InvalidInput(f"{character.name} is not a player character")
     if character.dead:
         raise InvalidInput(f"{character.name} is dead and cannot be stabilized")
@@ -61,6 +62,15 @@ def stabilize(
     ):
         raise InvalidInput(f"{character.name} is not dying")
     record(db, campaign_id, CharacterStabilized(name=character.name, by=by))
+    for condition in combat.stabilize_conditions:
+        gain_condition(
+            db,
+            campaign_id,
+            character.name,
+            condition,
+            "stabilization",
+            combat,
+        )
     hook = getattr(combat.module, "stabilized", None) if combat.module is not None else None
     if callable(hook):
         hook(db, campaign_id, character.name)

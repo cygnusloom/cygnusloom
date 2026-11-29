@@ -53,6 +53,18 @@ def begin_dying(
         return
     if character.dying_hours is not None or character.dying_rounds is not None:
         return
+    if (
+        combat.frail_condition
+        and combat.frail_dies_at_zero
+        and combat.frail_condition in character.conditions
+    ):
+        record(
+            db,
+            campaign_id,
+            CharacterDied(name=character.name, cause=f"from {combat.frail_condition}"),
+        )
+        db.commit()
+        return
     if combat.dying_hours < 1 and combat.dying_rounds < 1 and not combat.dying.death_saves:
         return
     stabilizer = _stabilizing_feature(character, spec)
@@ -214,7 +226,10 @@ def tick_dying_rounds(db: Session, campaign_id: int) -> None:
     state = load_state(db, campaign_id)
     changed = False
     for character in state.characters.values():
-        if character.kind != PC_KIND or character.dead or character.dying_rounds is None:
+        if (
+            character.kind != PC_KIND
+            and not character.important
+        ) or character.dead or character.dying_rounds is None:
             continue
         rounds = max(0, character.dying_rounds - 1)
         record(db, campaign_id, DyingRoundsPassed(name=character.name, rounds=rounds))

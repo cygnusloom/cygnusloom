@@ -27,6 +27,7 @@ from cygnusloom.services.events import (
     CharacterDied,
     CharacterRecovered,
     CharacterSurrendered,
+    ConditionEnded,
     EffectNoted,
     EncounterEnded,
     Harmed,
@@ -367,6 +368,13 @@ def heal_character(
         )
         recovered = True
     if combat is not None and restored > 0:
+        for condition in combat.heal_ends_conditions:
+            if condition in character.conditions:
+                record(
+                    db,
+                    campaign_id,
+                    ConditionEnded(name=character.name, condition=condition, how="healing"),
+                )
         hook = getattr(combat.module, "healed", None) if combat.module is not None else None
         if callable(hook):
             hook(db, campaign_id, character.name, restored)

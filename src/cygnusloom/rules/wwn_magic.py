@@ -27,6 +27,7 @@ from cygnusloom.rules.wwn import (
 )
 from cygnusloom.rules.wwn_progression import require_wwn_progression
 from cygnusloom.services.common import InvalidInput, whole_number
+from cygnusloom.services.custom_features import merged_features
 from cygnusloom.services.events import (
     Character,
     CheckMade,
@@ -68,21 +69,23 @@ def prepare_spells(character: str, spells: Sequence[str], ctx: ToolContext) -> d
     """Prepare a set of known spells. The list replaces the old set, and may hold no more spells
     than the character's class, level, and tradition allow."""
     spec = ctx.world.character
-    chosen: list[str] = []
-    for spell in spells:
-        chosen.append(_spell(spec, str(spell)).id)
-    if len(set(chosen)) != len(chosen):
-        raise InvalidInput("a prepared spell may not be listed twice")
-    if len(chosen) > MAX_SPELLS:
-        raise InvalidInput(f"prepare at most {MAX_SPELLS} spells")
+    wanted = [str(spell) for spell in spells]
     progression = require_wwn_progression(ctx.world)
 
     def check(hc: HookContext) -> dict[str, Any]:
         found = hc.character(character)
+        chosen: list[str] = []
+        for spell in wanted:
+            chosen.append(_spell(spec, spell, found).id)
+        if len(set(chosen)) != len(chosen):
+            raise InvalidInput("a prepared spell may not be listed twice")
+        features = merged_features(spec, found)
         for spell in chosen:
-            feature = _spell(spec, spell)
+            feature = features[spell]
             if spell not in found.features:
                 raise InvalidInput(f"{found.name} does not know {feature.name}")
+        if len(chosen) > MAX_SPELLS:
+            raise InvalidInput(f"prepare at most {MAX_SPELLS} spells")
         traditions = [
             found.templates[kind]
             for kind in ("tradition", "tradition2")
@@ -111,13 +114,15 @@ def prepare_spells(character: str, spells: Sequence[str], ctx: ToolContext) -> d
                 f"{found.name} may prepare {row.prepared} spells at level "
                 f"{found.counters.get('level', 1)}, not {len(chosen)}"
             )
-        return {"limit": row.prepared, "tradition": tradition}
+        return {"limit": row.prepared, "tradition": tradition, "chosen": chosen}
 
     allowed = ctx.world.with_hook_context(check)
 
     def write(hc: HookContext) -> dict[str, Any]:
         found = hc.character(character)
-        names = ", ".join(spec.features[spell].name for spell in chosen) or "no spells"
+        chosen = allowed["chosen"]
+        features = merged_features(spec, found)
+        names = ", ".join(features[spell].name for spell in chosen) or "no spells"
         hc.set_mark(
             found.name,
             PREPARED_MARK,
@@ -140,7 +145,7 @@ def cast_spell(character: str, spell: str, ctx: ToolContext) -> dict[str, Any]:
 
     def action(hc: HookContext) -> dict[str, Any]:
         found = hc.character(character)
-        feature = _spell(spec, spell)
+        feature = _spell(spec, spell, found)
         _require_conscious(found)
         prepared = [str(item) for item in found.marks.get(PREPARED_MARK) or []]
         if feature.id not in prepared:
@@ -404,16 +409,17 @@ def first_aid(healer: str, target: str, ctx: ToolContext) -> dict[str, Any]:
     return ctx.world.with_hook_context(action)
 
 
-def _spell(spec: CharacterSpec, spell: str) -> Any:
+def _spell(spec: CharacterSpec, spell: str, character: Character | None = None) -> Any:
+    features = merged_features(spec, character) if character is not None else spec.features
     try:
         ident = resolve_id(
-            spec.features, spell, kind="feature", names=lambda feature: (feature.name,)
+            features, spell, kind="feature", names=lambda feature: (feature.name,)
         )
     except AmbiguousId as exc:
         raise InvalidInput(str(exc)) from exc
     except LookupError:
         raise InvalidInput(f"there is no feature named {spell!r}") from None
-    feature = spec.features[ident]
+    feature = features[ident]
     if feature.feature_type != "spell":
         raise InvalidInput(f"{feature.name} is not a spell")
     return feature
