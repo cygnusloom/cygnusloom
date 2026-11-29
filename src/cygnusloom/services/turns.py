@@ -2000,6 +2000,8 @@ def _finish_reply(run: _Run, turn: Turn, reply: str, reasoning: str) -> int:
     """Record the end of the NPC encounter turn a final reply plays out, then the final reply
     itself. Both go through the same driver path, so a resumed or continued reply ends its turn
     too, and a rollback to the reply keeps the turn-end event before it."""
+    if not reply.strip():
+        raise LLMError("the model returned an empty reply")
     actor = turn.actor
     # The GM may have adjusted whose turn is running during the reply, so end the NPC actually
     # taking it, not only the one the reply opened with.

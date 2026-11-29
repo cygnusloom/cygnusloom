@@ -167,8 +167,8 @@ def check_attack(
         ):
             raise InvalidInput(
                 f"{attacker.name} cannot fire {target.name} with a two-handed ranged weapon "
-                "while an enemy is within reach; move away, use a one-handed weapon, or pass "
-                "force true when the story allows the shot"
+                "while an enemy is within reach; the player can move away on their own turn, "
+                "use a one-handed weapon, or pass force true when the story allows the shot"
             )
         if in_melee:
             result = replace(

@@ -122,7 +122,12 @@ def create_custom_feature(
     )
     db.commit()
     state = load_state(db, campaign_id)
-    return feature_view(state.characters[name_key(character_name)].custom_features[feature_id])
+    created = feature_view(state.characters[name_key(character_name)].custom_features[feature_id])
+    return {
+        **created,
+        "learned": True,
+        "note": "The character knows this feature now; no further work is needed before using it.",
+    }
 
 
 def update_custom_feature(
