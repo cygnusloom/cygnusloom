@@ -148,6 +148,7 @@ from cygnusloom.services.events import (
     MusicCued,
     NarrationUndone,
     NpcAgendaSet,
+    ParticipantPlaced,
     ProjectAbandoned,
     ProjectAdvanced,
     ProjectStarted,
@@ -2681,6 +2682,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 nonlethal=nonlethal,
                 roll_mode=roll_mode,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def _cell_feet(self) -> int | None:
@@ -2729,6 +2731,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 force=force,
                 cell_feet=self._cell_feet(),
                 roll_mode=roll_mode,
+                objects=self.encounter_objects,
             )
 
     def player_attack(
@@ -2785,6 +2788,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 extra_from=extra_from,
                 gm_played=gm_played,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def attack_dice(self, weapon: str, modifier: str = "", two_handed: bool = False) -> str:
@@ -2836,6 +2840,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 extra=extra,
                 extra_from=extra_from,
                 reaction=reaction,
+                objects=self.encounter_objects,
             )
 
     def gm_plays(self, character: str) -> bool:
@@ -3464,6 +3469,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 damage_roll=damage,
                 conditions=self.conditions,
                 cell_feet=self._cell_feet(),
+                objects=self.encounter_objects,
             )
             db.commit()
             return {**result, "execution": True, "damage": damage}
@@ -3480,9 +3486,79 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 raise InvalidInput(f"there is no character named {target!r}")
             if attacker.name == struck.name:
                 raise InvalidInput("a character cannot grapple themselves")
-            record(db, self.campaign_id, GrappleStarted(holder=attacker.name, target=struck.name))
+            record(
+                db,
+                self.campaign_id,
+                GrappleStarted(
+                    holder=attacker.name,
+                    target=struck.name,
+                    holder_condition=self._rules().grapple_both_conditions,
+                ),
+            )
             db.commit()
             return {"holder": attacker.name, "target": struck.name}
+
+    def shove(
+        self,
+        name: str,
+        target: str,
+        prone: bool = False,
+        distance: int = 5,
+        cause: str = "",
+    ) -> dict[str, Any]:
+        """Record a successful Shove after the target's failed save: either knock it Prone or
+        push it `distance` feet directly away."""
+        if isinstance(distance, bool) or not isinstance(distance, int) or distance < 0:
+            raise InvalidInput("a shove distance must be a whole number, 0 or more")
+        if not prone and distance < 1:
+            raise InvalidInput("a shove either knocks the target Prone or pushes it at least 1 foot")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            shover = state.characters.get(name_key(name))
+            struck = state.characters.get(name_key(target))
+            if shover is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if struck is None:
+                raise InvalidInput(f"there is no character named {target!r}")
+            if shover.name == struck.name:
+                raise InvalidInput("a character cannot shove themselves")
+            reason = cause or f"{shover.name}'s shove"
+            if prone:
+                record(
+                    db,
+                    self.campaign_id,
+                    ConditionAdded(name=struck.name, condition="prone", cause=reason),
+                )
+            if distance:
+                encounter = state.encounter
+                cells = self._cell_feet()
+                if encounter is None or cells is None:
+                    raise InvalidInput("pushing a target needs an encounter on a grid")
+                start = encounter.cells.get(name_key(shover.name))
+                end = encounter.cells.get(name_key(struck.name))
+                if start is None or end is None:
+                    raise InvalidInput("both characters must be placed on the map to push one")
+                steps = max(1, (distance + cells - 1) // cells)
+                dx = end[0] - start[0]
+                dy = end[1] - start[1]
+                step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+                step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+                record(
+                    db,
+                    self.campaign_id,
+                    ParticipantPlaced(
+                        name=struck.name,
+                        column=end[0] + step_x * steps,
+                        row=end[1] + step_y * steps,
+                    ),
+                )
+            db.commit()
+            return {
+                "character": shover.name,
+                "target": struck.name,
+                "prone": prone,
+                "pushed": distance,
+            }
 
     def break_grapple(self, name: str) -> dict[str, Any]:
         """End a grapple, freeing both characters."""

@@ -1014,5 +1014,71 @@
       },
       "required": ["name", "action"]
     }
+  },
+  {
+    "type": "tool_call",
+    "id": "grapple",
+    "description": "Record a successful Grapple after the target failed its Strength or Dexterity save against your Unarmed Strike escape DC. The target gains the Grappled condition (Speed 0); you do not. Use use_turn_resource to spend the Unarmed Strike attack.",
+    "parameters": {
+      "properties": {
+        "holder": {
+          "type": "string",
+          "description": "The character doing the grappling."
+        },
+        "target": {
+          "type": "string",
+          "description": "The character being grappled."
+        }
+      },
+      "required": ["holder", "target"]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "break_grapple",
+    "description": "End a Grapple after the target succeeds on its escape check, or when the holder lets go. Both characters lose the Grappled condition.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Either character in the grapple."
+        }
+      },
+      "required": ["name"]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "shove",
+    "description": "Record a successful Shove after the target failed its Strength or Dexterity save: knock it Prone, push it 5 feet away, or both. Use use_turn_resource to spend the Unarmed Strike attack.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The character doing the shoving."
+        },
+        "target": {
+          "type": "string",
+          "description": "The character being shoved."
+        },
+        "prone": {
+          "type": "boolean",
+          "default": false,
+          "description": "Knock the target Prone."
+        },
+        "distance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 5,
+          "description": "Feet to push the target directly away; 0 leaves it in place."
+        },
+        "cause": {
+          "type": "string",
+          "description": "How the shove happened."
+        }
+      },
+      "required": ["name", "target"]
+    }
   }
 ]

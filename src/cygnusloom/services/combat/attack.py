@@ -12,6 +12,7 @@ from cygnusloom.content.library import (
     ALL_STATS,
     CombatRules,
     ConditionRules,
+    EncounterObject,
     GroupRules,
 )
 from cygnusloom.rules.dice import ROLL_MODES, roll_mode_values, roll_total, roll_values
@@ -43,6 +44,8 @@ from cygnusloom.services.combat.save import _save
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import (
     active_conditions,
+    attack_against_mode,
+    auto_critical,
     condition_roll_mode,
     damage_resisted,
     prevents_actions,
@@ -481,6 +484,7 @@ def _strike(
     graze_ability: int = 0,
     mastery_dc: int = 0,
     reaction: bool = False,
+    cover: int = 0,
 ) -> dict[str, Any]:
     """Apply a hit through the rule set's damage steps. A target that owes a save takes no more
     hits. An NPC saves at once; a player character saves when the player rolls. A hit on an NPC
@@ -513,6 +517,7 @@ def _strike(
         if resisted:
             raw = max(0, raw // 2)
     defense = 0 if ignores_armor else target.armor
+    defense += cover
     # Total defense also turns aside Shock until the character's next turn; the source grants
     # the immunity alongside the AC bonus. A thrown or ranged attack never inflicts Shock.
     shock_applies = (
@@ -805,6 +810,7 @@ def attack(
     nonlethal: bool = False,
     roll_mode: str = "normal",
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """An NPC's attack. Under the auto hit mode it always hits, so the attack's damage is the roll.
     A modifier rolls its own dice instead of the attack's. An attack with Blast hits every target in
@@ -830,7 +836,11 @@ def attack(
             )
     else:
         _require_attack(state, source, combat, force)
-    if source.grappled_by and name_key(attack_name) not in combat.unarmed_names:
+    if (
+        combat.grapple_restricts_to_unarmed
+        and source.grappled_by
+        and name_key(attack_name) not in combat.unarmed_names
+    ):
         raise InvalidInput(f"{source.name} is grappled and can only make unarmed attacks")
     if source.surprised_turns > 0:
         raise InvalidInput(f"{source.name} is surprised and cannot act this turn")
@@ -839,7 +849,6 @@ def attack(
     _living(source, combat)
     struck = _participant(state, target)
     _living(struck, combat)
-    roll_mode = _attack_roll_mode(source, struck, conditions, roll_mode)
     name = _attack_named(source, attack_name)
     profile = ranges.AttackRange.for_attack(source, name, combat)
     if reaction and profile.bands:
@@ -858,8 +867,17 @@ def attack(
             attacker=source,
             target=struck,
             profile=profile,
+            objects=objects,
         )
     placement = {"range": distance.as_dict()} if distance.cells else {}
+    roll_mode = _attack_roll_mode(
+        source,
+        struck,
+        conditions,
+        roll_mode,
+        distance.feet if distance.cells else None,
+        combat,
+    )
     if reaction and source.large_group:
         raise InvalidInput(
             f"an opportunity attack is one melee attack; {source.name} is a group that strikes "
@@ -1013,7 +1031,7 @@ def attack(
         combat.critical_dice
         and natural is not None
         and natural >= _critical_threshold(spec, source, combat)
-    )
+    ) or auto_critical(struck, conditions, distance.feet if distance.cells else None)
     if critical:
         extra_values, _ = roll_values(dice, rng, plus=plus)
         raw += sum(extra_values)
@@ -1048,6 +1066,7 @@ def attack(
         roll_mode=roll_mode,
         critical=critical,
         reaction=reaction,
+        cover=distance.cover,
     )
     if state.encounter is not None and not reaction:
         _mark_attack(
@@ -1255,6 +1274,7 @@ def resolve_attacks(
     force: bool = False,
     cell_feet: int | None = None,
     roll_mode: str = "normal",
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """Several NPC attacks on one character, such as two NPCs of the foe side or one NPC's two
     weapons. Every attack rolls its own dice. Under the rule set's "highest" multi-attack the
@@ -1304,6 +1324,7 @@ def resolve_attacks(
             attacker=source,
             target=struck,
             profile=ranges.AttackRange.for_attack(source, name, combat),
+            objects=objects,
         )
         if distance.cells:
             placements.append({"attacker": source.name, "attack": name, **distance.as_dict()})
@@ -1330,6 +1351,7 @@ def resolve_attacks(
                 shock_ac=shock_ac,
                 lucky_damage=spec is not None
                 and reactions.has_trigger(source, spec, None, "damage"),
+                cover=distance.cover,
             )
         )
     rolls = [
@@ -1386,6 +1408,7 @@ def resolve_attacks(
         nonlethal=chosen.nonlethal,
         spec=spec,
         roll_mode=roll_mode,
+        cover=chosen.cover,
     )
     if state.encounter is not None:
         _mark_attacks(db, campaign_id, [attack.attacker for attack in planned])
@@ -1407,6 +1430,7 @@ class PlannedAttack:
     shock: int = 0
     shock_ac: int = 0
     lucky_damage: bool = False
+    cover: int = 0
 
 
 def _strike_each(
@@ -1452,6 +1476,7 @@ def _strike_each(
                 spec=spec,
                 conditions=conditions,
                 roll_mode=roll_mode,
+                cover=attack.cover,
             )
         )
     return {**results[-1], "attacks": results}
@@ -1510,6 +1535,7 @@ def player_attack(
     extra_from: str = "",
     gm_played: bool = False,
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> dict[str, Any]:
     """A player character's hit. The engine rolls the damage unless the player's roll is passed as
     `damage_roll`. The hit mode decides whether it lands. A group takes only impaired attacks.
@@ -1559,6 +1585,7 @@ def player_attack(
         extra_from=extra_from,
         gm_played=gm_played,
         reaction=reaction,
+        objects=objects,
     )
     state, pc, struck = prepared.state, prepared.pc, prepared.struck
     if prevents_actions(pc, conditions):
@@ -1570,7 +1597,16 @@ def player_attack(
         stat = "dex" if weapon_feature is not None and weapon_feature.ranges else "str"
         if int(pc.stats.get(stat, 10)) < 13:
             roll_mode = "normal" if roll_mode == "advantage" else "disadvantage"
-    roll_mode = _attack_roll_mode(pc, struck, conditions, roll_mode)
+    roll_mode = _attack_roll_mode(
+        pc,
+        struck,
+        conditions,
+        roll_mode,
+        prepared.distance.feet if prepared.distance.cells else None,
+        combat,
+    )
+    if prepared.distance.roll_mode != "normal":
+        roll_mode = _combine_roll_modes(roll_mode, prepared.distance.roll_mode)
     attack_dice = prepared.dice
     if roll_mode == "advantage" and spec is not None:
         level = int(pc.counters.get("level", 1))
@@ -1663,6 +1699,8 @@ def player_attack(
         combat.critical_dice
         and natural is not None
         and natural >= _critical_threshold(spec, pc, combat)
+    ) or auto_critical(
+        struck, conditions, prepared.distance.feet if prepared.distance.cells else None
     )
     if critical:
         extra_values, _ = roll_values(attack_dice, rng, plus=plus)
@@ -1734,6 +1772,7 @@ def player_attack_check(
     extra: str = "",
     extra_from: str = "",
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> None:
     """Refuse a player attack the same way `player_attack` would, without rolling or recording
     anything. The engine calls it before showing the player's roll prompt, so an attack outside
@@ -1758,6 +1797,7 @@ def player_attack_check(
         extra=extra,
         extra_from=extra_from,
         reaction=reaction,
+        objects=objects,
     )
 
 
@@ -1815,6 +1855,7 @@ def _prepare_player_attack(
     extra_from: str = "",
     gm_played: bool = False,
     reaction: bool = False,
+    objects: Mapping[str, EncounterObject] | None = None,
 ) -> _PreparedAttack:
     """Every check `player_attack` makes before it rolls: the attacker may act now, carries the
     weapon, and can reach the target. Both the attack and its prompt check share it, so the
@@ -1851,7 +1892,11 @@ def _prepare_player_attack(
         _require_attack(
             state, pc, combat, force, extra=extra, player_control=not (gm_played or gm_hireling)
         )
-    if pc.grappled_by and name_key(weapon) not in combat.unarmed_names:
+    if (
+        combat.grapple_restricts_to_unarmed
+        and pc.grappled_by
+        and name_key(weapon) not in combat.unarmed_names
+    ):
         raise InvalidInput(f"{pc.name} is grappled and can only make unarmed attacks")
     if pc.surprised_turns > 0:
         raise InvalidInput(f"{pc.name} is surprised and cannot act this turn")
@@ -1928,6 +1973,7 @@ def _prepare_player_attack(
             target=struck,
             profile=ranges.AttackRange.for_feature(weapon_feature, combat),
             band=range_band,
+            objects=objects,
         )
     range_penalty = distance.penalty
     if not distance.cells and range_band:
@@ -1962,11 +2008,21 @@ def _prepare_player_attack(
     )
 
 
+def _combine_roll_modes(first: str, second: str) -> str:
+    """Cancel advantage and disadvantage from different sources, as the d20 rules do."""
+    modes = {first, second} - {"", "normal"}
+    if "advantage" in modes and "disadvantage" in modes:
+        return "normal"
+    return "advantage" if "advantage" in modes else "disadvantage" if modes else "normal"
+
+
 def _attack_roll_mode(
     source: Character,
     target: Character,
     conditions: Mapping[str, ConditionRules] | None,
     requested: str,
+    distance_feet: int | None = None,
+    combat: CombatRules | None = None,
 ) -> str:
     """Choose the attack's roll mode from any explicit request and the conditions on both
     sides. An explicit advantage or disadvantage wins; otherwise the conditions decide."""
@@ -1974,10 +2030,17 @@ def _attack_roll_mode(
         return requested
     modes = [
         condition_roll_mode(source, conditions, "attack"),
-        condition_roll_mode(target, conditions, "attack_against"),
+        attack_against_mode(target, conditions, distance_feet),
     ]
     if source.marks.get(f"vex:{target.name}"):
         modes.append("advantage")
+    if (
+        combat is not None
+        and combat.grapple_attack_disadvantage
+        and source.grappled_by
+        and name_key(target.name) != name_key(source.grappled_by)
+    ):
+        modes.append("disadvantage")
     if "advantage" in modes and "disadvantage" in modes:
         return "normal"
     return (
@@ -1990,12 +2053,15 @@ def _attack_roll_mode(
 
 
 def _altitude_attack_mode(
-    target: Character, conditions: Mapping[str, ConditionRules] | None, requested: str
+    target: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    requested: str,
+    distance_feet: int | None = None,
 ) -> str:
     """The target-side condition mode for a combined resolution where each attacker may differ."""
     if requested != "normal":
         return requested
-    return condition_roll_mode(target, conditions, "attack_against")
+    return attack_against_mode(target, conditions, distance_feet)
 
 
 def _condition_attack_modifier(

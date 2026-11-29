@@ -994,6 +994,8 @@ class EncounterObject:
     color: str
     blocks: bool = False
     solid: bool = False
+    # The AC bonus the object gives a target behind it: 2 for half cover, 5 for three-quarters.
+    cover: int = 0
     # A short player-facing description, such as what the object is for or how it looks.
     description: str = ""
     # A free-text grouping for map catalogs, such as furniture, nature, or hazard.
@@ -1760,6 +1762,16 @@ class CombatRules:
     total_defense_bonus: int = 0
     # The hit modifier for each attack range band, such as {"short": 0, "long": -2}.
     range_penalties: Mapping[str, int] = field(default_factory=dict)
+    # The roll mode each range band imposes, such as {"long": "disadvantage"}.
+    range_modes: Mapping[str, str] = field(default_factory=dict)
+    # The roll mode a ranged attack takes when an enemy is within reach, or empty.
+    ranged_in_melee_mode: str = ""
+    # Whether grappling restricts both sides to unarmed attacks, as in Worlds Without Number.
+    grapple_restricts_to_unarmed: bool = False
+    # Whether both the holder and the target carry the Grappled condition.
+    grapple_both_conditions: bool = True
+    # Whether a grappled attacker has disadvantage against anyone but their grappler.
+    grapple_attack_disadvantage: bool = False
     # Two-weapon fighting's hit penalty and damage bonus. Zero when the rule set has no such
     # action.
     dual_wield_hit_penalty: int = 0
@@ -5949,6 +5961,36 @@ def _whole_map(data: Mapping[str, Any], key: str, label: str) -> dict[str, int]:
     return result
 
 
+ROLL_MODES = ("normal", "advantage", "disadvantage")
+
+
+def _optional_roll_mode(data: Mapping[str, Any], key: str, label: str) -> str:
+    """A roll mode that affects a kind of attack, or empty when the key is absent."""
+    value = data.get(key, "")
+    if not isinstance(value, str) or value.strip().casefold() not in ("", *ROLL_MODES):
+        raise ContentError(
+            f"{label}: {key!r} must be normal, advantage, disadvantage, or empty"
+        )
+    return value.strip().casefold()
+
+
+def _roll_mode_map(data: Mapping[str, Any], key: str, label: str) -> dict[str, str]:
+    """A name-to-roll-mode map, such as long range imposing disadvantage."""
+    value = data.get(key, {})
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: {key!r} must map names to roll modes")
+    result: dict[str, str] = {}
+    for name, mode in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ContentError(f"{label}: {key!r} needs named entries")
+        if not isinstance(mode, str) or mode.strip().casefold() not in ROLL_MODES:
+            raise ContentError(
+                f"{label}: {key!r} {name!r} must be normal, advantage, or disadvantage"
+            )
+        result[name.strip().casefold()] = mode.strip().casefold()
+    return result
+
+
 def _optional_whole(data: Mapping[str, Any], key: str, label: str) -> int:
     if key not in data:
         return 0
@@ -6126,6 +6168,11 @@ def _load_combat(
             "natural_max_hits",
             "total_defense",
             "range_bands",
+            "range_band_modes",
+            "ranged_in_melee",
+            "grapple_restricts_to_unarmed",
+            "grapple_both_conditions",
+            "grapple_attack_disadvantage",
             "ranges",
             "dual_wield_hit_penalty",
             "dual_wield_damage_bonus",
@@ -6277,6 +6324,15 @@ def _load_combat(
         module=module,
         total_defense_bonus=_optional_whole(data, "total_defense", label) or 0,
         range_penalties=_signed_map(data, "range_bands", label),
+        range_modes=_roll_mode_map(data, "range_band_modes", label),
+        ranged_in_melee_mode=_optional_roll_mode(data, "ranged_in_melee", label),
+        grapple_restricts_to_unarmed=_flag(data, "grapple_restricts_to_unarmed", label),
+        grapple_both_conditions=(
+            _flag(data, "grapple_both_conditions", label)
+            if "grapple_both_conditions" in data
+            else True
+        ),
+        grapple_attack_disadvantage=_flag(data, "grapple_attack_disadvantage", label),
         dual_wield_hit_penalty=(
             _whole(data, "dual_wield_hit_penalty", label, -99)
             if "dual_wield_hit_penalty" in data
@@ -7164,9 +7220,23 @@ def _load_encounter_objects(
         label = f"{template}: encounter object {d.id}"
         check_keys(
             d.data,
-            {"type", "id", "name", "icon", "color", "blocks", "solid", "category", "description"},
+            {
+                "type",
+                "id",
+                "name",
+                "icon",
+                "color",
+                "blocks",
+                "solid",
+                "cover",
+                "category",
+                "description",
+            },
             label,
         )
+        cover = _optional_whole(d.data, "cover", label) or 0
+        if cover not in (0, 2, 5):
+            raise ContentError(f"{label}: 'cover' must be 0, 2, or 5")
         objects[d.id] = EncounterObject(
             id=d.id,
             name=required_text(d.data, "name", label),
@@ -7174,6 +7244,7 @@ def _load_encounter_objects(
             color=_color(d.data, label),
             blocks=_flag(d.data, "blocks", label),
             solid=_flag(d.data, "solid", label),
+            cover=cover,
             description=_optional_text(d.data, "description", label) or "",
             category=_optional_category(d.data, label),
         )

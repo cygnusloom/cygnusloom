@@ -34,6 +34,7 @@
     "natural_max_hits": true,
     "total_defense": 2,
     "range_bands": {"short": 0, "long": -2},
+    "grapple_restricts_to_unarmed": true,
     "ranges": {
       "melee": 5,
       "sight_blocked_by": ["wall", "tree", "boulder", "pillar", "statue", "altar", "gate",

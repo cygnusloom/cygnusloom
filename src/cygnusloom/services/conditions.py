@@ -148,6 +148,43 @@ def condition_immunities(
     }
 
 
+def auto_critical(
+    character: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    distance_feet: int | None,
+) -> bool:
+    """Whether a condition makes any hit on the character a critical hit at this distance."""
+    if not conditions or distance_feet is None:
+        return False
+    return any(
+        rules.auto_crit_within and distance_feet <= rules.auto_crit_within
+        for rules in active_conditions(character, conditions)
+    )
+
+
+def attack_against_mode(
+    character: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    distance_feet: int | None,
+) -> str:
+    """The roll mode attacks against a character take at this distance. Prone grants advantage
+    within reach and disadvantage beyond it, while most conditions apply the same either way."""
+    if not conditions:
+        return "normal"
+    modes: list[str] = []
+    for rules in active_conditions(character, conditions):
+        near = rules.auto_crit_within or 5
+        if rules.attack_against_far and distance_feet is not None and distance_feet > near:
+            modes.append(rules.attack_against_far)
+        else:
+            modes.append(rules.roll_modes.get("attack_against", ""))
+            modes.append(rules.roll_modes.get("all", ""))
+    modes = [mode for mode in modes if mode]
+    if "advantage" in modes and "disadvantage" in modes:
+        return "normal"
+    return "advantage" if "advantage" in modes else "disadvantage" if "disadvantage" in modes else "normal"
+
+
 def condition_modifier(
     character: Character, conditions: Mapping[str, ConditionRules] | None, kind: str
 ) -> int:

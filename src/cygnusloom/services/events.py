@@ -3696,13 +3696,16 @@ class GrappleStarted(GameEvent):
 
     holder: str
     target: str
+    # Whether the holder also carries the Grappled condition, as WWN does.
+    holder_condition: bool = True
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         holder = state.characters[name_key(self.holder)]
         target = state.characters[name_key(self.target)]
         holder.grappling = target.name
         target.grappled_by = holder.name
-        for character in (holder, target):
+        conditioned = (holder, target) if self.holder_condition else (target,)
+        for character in conditioned:
             if "grappled" not in character.conditions:
                 character.conditions.append("grappled")
 

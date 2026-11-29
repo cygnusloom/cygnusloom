@@ -43,6 +43,12 @@
       "normal": 0,
       "long": 0
     },
+    "range_band_modes": {
+      "long": "disadvantage"
+    },
+    "ranged_in_melee": "disadvantage",
+    "grapple_both_conditions": false,
+    "grapple_attack_disadvantage": true,
     "ranges": {
       "melee": 5,
       "sight_blocked_by": [
@@ -64,11 +70,7 @@
         "shelf",
         "shrine",
         "wagon",
-        "fireplace",
-        "barrel",
-        "crate",
-        "table",
-        "counter"
+        "fireplace"
       ]
     },
     "attacks_per_turn": 1,
