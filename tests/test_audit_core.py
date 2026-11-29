@@ -277,6 +277,61 @@ def test_dnd_grapple_conditions_only_the_target_and_shove_knocks_prone(
     assert "prone" in character_named(app, campaign_id, "Foe").conditions
 
 
+def test_a_potion_of_healing_restores_hit_points_and_is_used_up(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
+    tools.give_item("Rook", "Potion of Healing")
+    before = current(character_named(app, campaign_id, "Rook"), "hp")
+    tools.harm_character("Rook", "hp", 10, "a test wound")
+
+    result = tools.use_item("Rook", "Potion of Healing")
+
+    character = character_named(app, campaign_id, "Rook")
+    assert result["used_up"] is True
+    assert result["healing"]["restored"] >= 3
+    assert current(character, "hp") == before - 10 + result["healing"]["restored"]
+    assert all(item.name != "Potion of Healing" for item in character.items)
+
+
+def test_a_longbow_spends_one_arrow_per_shot_and_refuses_an_empty_quiver(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, campaign_id, _ctx, tools = _range_fight(client_factory)
+    tools.give_item("Rook", "Longbow")
+    tools.give_item("Rook", "Arrows (20)")
+    tools.ready_item("Rook", "Longbow")
+    tools.place_participant("Rook", 0, 0)
+    tools.place_participant("Foe", 0, 3)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+
+    tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+    arrows = next(
+        item for item in character_named(_app, campaign_id, "Rook").items
+        if item.name == "Arrows (20)"
+    )
+    assert arrows.uses == 19
+
+    with Session(_app.state.engine) as db:
+        from cygnusloom.services.events import ItemRemoved, record
+
+        carried = sum(
+            1
+            for item in character_named(_app, campaign_id, "Rook").items
+            if item.name == "Arrows (20)"
+        )
+        for _ in range(carried):
+            record(db, campaign_id, ItemRemoved(name="Rook", item="Arrows (20)"))
+        db.commit()
+    assert all(
+        item.name != "Arrows (20)" for item in character_named(_app, campaign_id, "Rook").items
+    )
+    next_turn(tools, "Rook")
+    with pytest.raises(InvalidInput, match="has no Arrows \\(20\\) left"):
+        tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
+
+
 def _state(app: FastAPI, campaign_id: int) -> object:
     with Session(app.state.engine) as db:
         return load_state(db, campaign_id)

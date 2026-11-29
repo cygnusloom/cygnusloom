@@ -17,8 +17,10 @@ from cygnusloom.content.library import (
     InventoryRules,
     Marketplace,
 )
+from cygnusloom.rules.dice import roll_total
 from cygnusloom.services import inventory as inventory_service
 from cygnusloom.services import timers as timers_service
+from cygnusloom.services.combat import damage as damage_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import end_condition
 from cygnusloom.services.events import (
@@ -126,12 +128,14 @@ def use_item(
         )
     timer_hours = feature.timer_hours if feature is not None else 0
     timer_label = feature.timer_label if feature is not None else ""
+    healing = feature.healing if feature is not None else ""
     if not timer_hours and marketplace is not None:
         listed = next(
             (entry for entry in marketplace.items if same_item_name(entry.name, item)), None
         )
         if listed is not None:
             timer_hours, timer_label = listed.timer_hours, listed.timer_label
+            healing = healing or listed.healing
     if timer_hours > 0 and clock_rules is not None:
         result["timer"] = timers_service.start_timer(
             db,
@@ -142,6 +146,20 @@ def use_item(
             hours=timer_hours,
             label=timer_label,
         )
+    if healing and combat is not None and combat.healing_stat:
+        patient = load_state(db, campaign_id).characters.get(name_key(target))
+        if patient is not None and not patient.dead:
+            amount = roll_total(healing, rng, plus=plus)
+            healed = damage_service.heal_character(
+                db,
+                campaign_id,
+                patient.name,
+                combat.healing_stat,
+                amount,
+                f"drinking {item}",
+                combat,
+            )
+            result["healing"] = healed
     if aid and combat is not None:
         result["stabilized"] = stabilize(
             db,

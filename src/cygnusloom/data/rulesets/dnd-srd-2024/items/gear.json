@@ -97,7 +97,8 @@
     "category": "gear",
     "price": 10,
     "size": "tiny",
-    "icon": "ammunition"
+    "icon": "ammunition",
+    "uses": 20
   },
   {
     "type": "item",
@@ -187,7 +188,8 @@
     "category": "gear",
     "price": 10,
     "size": "tiny",
-    "icon": "ammunition"
+    "icon": "ammunition",
+    "uses": 20
   },
   {
     "type": "item",
@@ -247,7 +249,8 @@
     "category": "gear",
     "price": 0,
     "size": "tiny",
-    "icon": "ammunition"
+    "icon": "ammunition",
+    "uses": 20
   },
   {
     "type": "item",
@@ -667,7 +670,8 @@
     "category": "gear",
     "price": 50,
     "size": "normal",
-    "icon": "herbalism-kit"
+    "icon": "herbalism-kit",
+    "uses": 10
   },
   {
     "type": "item",
@@ -1197,7 +1201,9 @@
     "category": "gear",
     "price": 500,
     "size": "tiny",
-    "icon": "potion"
+    "icon": "potion",
+    "uses": 1,
+    "healing": "2d4+2"
   },
   {
     "type": "item",
@@ -1207,7 +1213,9 @@
     "category": "gear",
     "price": 0,
     "size": "tiny",
-    "icon": "potion"
+    "icon": "potion",
+    "uses": 1,
+    "healing": "2d4+2"
   },
   {
     "type": "item",

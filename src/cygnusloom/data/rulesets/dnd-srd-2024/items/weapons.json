@@ -580,6 +580,7 @@
   {
     "type": "item",
     "id": "weapon-light-crossbow",
+    "ammunition": "Bolts (20)",
     "name": "Light Crossbow",
     "description": "Simple weapon. Damage 1d8 Piercing.\n\nAmmunition (Range 80/320; Bolt). You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost.\n\nLoading. You can fire only one piece of ammunition from a Loading weapon when you use an action, a Bonus Action, or a Reaction to fire it, regardless of the number of attacks you can normally make.\n\nSlow. If you hit a creature with this weapon and deal damage to it, you can reduce its Speed by 10 feet until the start of your next turn. If the creature is hit more than once by weapons that have this property, the Speed reduction doesn't exceed 10 feet.\n\nTwo-Handed. A Two-Handed weapon requires two hands when you attack with it.",
     "category": "weapon",
@@ -660,6 +661,7 @@
   {
     "type": "item",
     "id": "weapon-longbow",
+    "ammunition": "Arrows (20)",
     "name": "Longbow",
     "description": "Martial weapon. Damage 1d8 Piercing.\n\nAmmunition (Range 150/600; Arrow). You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost.\n\nHeavy. You have Disadvantage on attack rolls with a Heavy weapon if it's a Melee weapon and your Strength score isn't at least 13 or if it's a Ranged weapon and your Dexterity score isn't at least 13.\n\nSlow. If you hit a creature with this weapon and deal damage to it, you can reduce its Speed by 10 feet until the start of your next turn. If the creature is hit more than once by weapons that have this property, the Speed reduction doesn't exceed 10 feet.\n\nTwo-Handed. A Two-Handed weapon requires two hands when you attack with it.",
     "category": "weapon",
@@ -1032,6 +1034,7 @@
   {
     "type": "item",
     "id": "weapon-shortbow",
+    "ammunition": "Arrows (20)",
     "name": "Shortbow",
     "description": "Simple weapon. Damage 1d6 Piercing.\n\nAmmunition (Range 80/320; Arrow). You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost.\n\nTwo-Handed. A Two-Handed weapon requires two hands when you attack with it.\n\nVex. If you hit a creature with this weapon and deal damage to the creature, you have Advantage on your next attack roll against that creature before the end of your next turn.",
     "category": "weapon",
@@ -1137,6 +1140,7 @@
   {
     "type": "item",
     "id": "weapon-sling",
+    "ammunition": "Bullets, Sling (20)",
     "name": "Sling",
     "description": "Simple weapon. Damage 1d4 Bludgeoning.\n\nAmmunition (Range 30/120; Bullet). You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost.\n\nSlow. If you hit a creature with this weapon and deal damage to it, you can reduce its Speed by 10 feet until the start of your next turn. If the creature is hit more than once by weapons that have this property, the Speed reduction doesn't exceed 10 feet.",
     "category": "weapon",

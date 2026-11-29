@@ -106,6 +106,8 @@ ITEM_KEYS = frozenset(
         "description",
         "size",
         "uses",
+        "healing",
+        "ammunition",
         "armor",
         "damage",
         "damage_type",
@@ -510,6 +512,10 @@ class ItemTemplate:
     size: str = "normal"
     # How many uses a consumable has. Zero when it is not consumed.
     uses: int = 0
+    # Hit points a consumable restores, as a dice formula such as "2d4+2", or empty.
+    healing: str = ""
+    # The ammunition a ranged weapon consumes, such as "Arrows", or empty.
+    ammunition: str = ""
     # Armor Class added while the item is worn, or the shield's bonus.
     armor: int = 0
     # The weapon's damage dice, such as "1d6", or "1d6+1d6" for two weapons (keep the higher).
@@ -2309,6 +2315,12 @@ def load_item(
     if not isinstance(size, str) or not size:
         raise ContentError(f"{label}: 'size' must name an item size")
     uses = _amount(data, "uses", label)
+    healing = data.get("healing", "")
+    if not isinstance(healing, str) or (healing and not is_formula(healing)):
+        raise ContentError(f"{label}: 'healing' must be a dice formula such as '2d4+2'")
+    ammunition = data.get("ammunition", "")
+    if not isinstance(ammunition, str):
+        raise ContentError(f"{label}: 'ammunition' must be an item name")
     armor = _amount(data, "armor", label)
     damage = data.get("damage", "")
     if not isinstance(damage, str) or (damage and not is_formula(damage)):
@@ -2414,6 +2426,8 @@ def load_item(
         description=description,
         size=size,
         uses=uses,
+        healing=healing,
+        ammunition=ammunition,
         armor=armor,
         damage=damage,
         damage_type=damage_type,

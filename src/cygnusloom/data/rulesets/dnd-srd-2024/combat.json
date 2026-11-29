@@ -32,6 +32,7 @@
     "dying_hours": 0,
     "dying_rounds": 0,
     "death_saves": true,
+    "aid_items": ["Healer's Kit"],
     "armor_max": 0,
     "multi_attack": "each",
     "defense_base": 10,

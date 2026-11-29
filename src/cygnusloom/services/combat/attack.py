@@ -62,6 +62,8 @@ from cygnusloom.services.events import (
     ConditionAdded,
     EncounterAttacked,
     EncounterResourceUsed,
+    ItemRemoved,
+    ItemUsesSet,
     MarkSet,
     ParticipantPlaced,
     ShieldBashed,
@@ -80,6 +82,45 @@ def _damage_total(dice: str, rng: random.Random, *, plus: str, lucky: bool) -> i
     """Roll damage, and roll it twice and keep the better when Lucky applies."""
     total = roll_total(dice, rng, plus=plus)
     return max(total, roll_total(dice, rng, plus=plus)) if lucky else total
+
+
+def _ammunition_item(character: Character, feature: ItemTemplate | None) -> object | None:
+    """The carried ammunition a weapon needs, or None when the weapon needs none."""
+    if feature is None or not feature.ammunition:
+        return None
+    found = next(
+        (item for item in character.items if same_item_name(item.name, feature.ammunition)), None
+    )
+    if found is None or found.uses < 1:
+        raise InvalidInput(
+            f"{character.name} has no {feature.ammunition} left for {feature.name}"
+        )
+    return found
+
+
+def _spend_ammunition(
+    db: Session,
+    campaign_id: int,
+    character: Character,
+    feature: ItemTemplate | None,
+) -> None:
+    """Expend one piece of ammunition after a shot."""
+    found = _ammunition_item(character, feature)
+    if found is None:
+        return
+    left = found.uses - 1
+    if left > 0:
+        record(
+            db,
+            campaign_id,
+            ItemUsesSet(name=character.name, item=found.name, uses=left, cause="fired"),
+        )
+    else:
+        record(
+            db,
+            campaign_id,
+            ItemRemoved(name=character.name, item=found.name, kind_of_item=found.kind),
+        )
 
 
 def _stat_bonus(combat: CombatRules, character: Character, stat: str) -> int:
@@ -1709,6 +1750,7 @@ def player_attack(
         damage_breakdown = roll_breakdown(
             attack_dice, damage_rolls, damage_parts, raw, note="critical hit"
         )
+    _spend_ammunition(db, campaign_id, pc, weapon_feature)
     result = _strike(
         db,
         campaign_id,
@@ -1901,6 +1943,7 @@ def _prepare_player_attack(
     if pc.surprised_turns > 0:
         raise InvalidInput(f"{pc.name} is surprised and cannot act this turn")
     _living(pc, combat)
+    _ammunition_item(pc, weapon_feature)
     if damage_roll is not None and damage_roll < 1:
         raise InvalidInput("the player's damage roll must be at least 1")
     struck = _participant(state, target)
