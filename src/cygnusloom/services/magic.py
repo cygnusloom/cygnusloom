@@ -45,6 +45,14 @@ def _slots(item_sizes: Mapping[str, int], size: str) -> int:
     return item_sizes[size]
 
 
+def _require_conscious(state: CampaignState, name: str) -> None:
+    """Item magic still needs a caster able to act."""
+    character = state.characters.get(name_key(name))
+    if character is not None and (character.dead or character.defeated):
+        state_name = "dead" if character.dead else "defeated"
+        raise InvalidInput(f"{character.name} is {state_name} and cannot use magic")
+
+
 def _held(state: CampaignState, name: str, item: str, kinds: tuple[str, ...]) -> tuple[str, Item]:
     """The character's name and the first item named `item` of one of `kinds`, in that order."""
     character = inventory_service.character_named(state, name)
@@ -120,6 +128,7 @@ def cast_spell(
     """Cast from a reusable item when held, or else from a single-use item."""
     state = load_state(db, campaign_id)
     character_name, held = _held(state, name, spell, (magic.reusable.kind, magic.single_use.kind))
+    _require_conscious(state, character_name)
     if held.kind == magic.single_use.kind:
         record(
             db,
@@ -163,6 +172,7 @@ def use_charge(
 ) -> dict[str, Any]:
     state = load_state(db, campaign_id)
     character_name, held = _held(state, name, item, (magic.charged.kind,))
+    _require_conscious(state, character_name)
     if held.uses < 1:
         raise InvalidInput(
             f"{character_name}'s {held.name} has no uses left and must recharge first"

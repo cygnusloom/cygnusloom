@@ -181,6 +181,14 @@ def _side_npcs(state: CampaignState, side: str) -> list[Character]:
     return members
 
 
+def _retreat_stat(combat: CombatRules) -> str:
+    """The stat a retreat saves against: the morale block's when there is one, otherwise the
+    rule set's own top-level retreat stat."""
+    if combat.morale is not None:
+        return combat.morale.retreat_stat
+    return combat.retreat_stat
+
+
 def retreat(
     db: Session,
     campaign_id: int,
@@ -196,10 +204,9 @@ def retreat(
     character = _retreat_ready(state, name, safe, combat)
     if character.kind == PC_KIND:
         raise InvalidInput(f"{character.name} is a player character; use player_retreat instead")
-    morale = combat.morale
-    assert morale is not None
-    result = resolve_save(combat, current(character, morale.retreat_stat), rng=rng, plus=plus)
-    return _run_retreat(db, campaign_id, character, morale.retreat_stat, result)
+    stat = _retreat_stat(combat)
+    result = resolve_save(combat, current(character, stat), rng=rng, plus=plus)
+    return _run_retreat(db, campaign_id, character, stat, result)
 
 
 def player_retreat(
@@ -216,16 +223,15 @@ def player_retreat(
         raise InvalidInput("there is no player character in this campaign")
     character = _retreat_ready(state, pc.name, safe, combat)
     roll = whole_number(roll, "roll", 1, combat.check_sides)
-    morale = combat.morale
-    assert morale is not None
-    result = resolve_save(combat, current(character, morale.retreat_stat), roll=roll)
-    return _run_retreat(db, campaign_id, character, morale.retreat_stat, result)
+    stat = _retreat_stat(combat)
+    result = resolve_save(combat, current(character, stat), roll=roll)
+    return _run_retreat(db, campaign_id, character, stat, result)
 
 
 def _retreat_ready(state: CampaignState, name: str, safe: bool, combat: CombatRules) -> Character:
     """Check a character may try to run now: in the encounter, living, owing no save, with a safe
     way out. Only then is a roll made."""
-    if combat.morale is None:
+    if not _retreat_stat(combat):
         raise InvalidInput("this rule set has no retreat")
     _no_initiative_pending(state)
     character = _participant(state, name)

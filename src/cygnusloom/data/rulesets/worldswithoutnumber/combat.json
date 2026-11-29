@@ -16,6 +16,7 @@
     },
     "outside_harm": ["hp"],
     "healing_stat": "hp",
+    "retreat_stat": "dex",
     "hit_mode": "roll_vs_defense",
     "hit_bonus_stat": "attack_bonus",
     "unskilled_attack_penalty": 2,
@@ -43,6 +44,7 @@
     "dual_wield_hit_penalty": -1,
     "dual_wield_damage_bonus": 2,
     "surprise_turns": 1,
+    "actions_per_turn": 1,
     "attacks_per_turn": 1,
     "level_damage": {
       "template_kind": "class",

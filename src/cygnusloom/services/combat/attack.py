@@ -404,7 +404,8 @@ def _player_bonuses(
     return WeaponBonuses(
         to_hit=sum(value for _, value in to_hit_parts),
         damage=sum(value for _, value in damage_parts),
-        shock=sum(value for _, value in shock_parts),
+        # Shock can never heal a target: a negative modifier leaves it at zero.
+        shock=max(0, sum(value for _, value in shock_parts)),
         shock_ac=feature.shock_ac if feature is not None and feature.shock else 0,
         attribute=attribute or 0,
         to_hit_parts=tuple(to_hit_parts),
@@ -942,7 +943,7 @@ def attack(
     else:
         # A thrown or ranged attack never inflicts Shock, even on a miss.
         shock_ac = 0
-    shock = sum(value for _, value in shock_parts)
+    shock = max(0, sum(value for _, value in shock_parts))
     shock_breakdown = (
         roll_breakdown(
             "",

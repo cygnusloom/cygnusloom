@@ -22,6 +22,7 @@ from tests.test_combat import (
     save_succeeds,
 )
 from tests.test_world import _db
+from tests.turns import next_turn
 
 SPELL = "Magic Missile"
 TEXT = "Fires a bolt of force that never misses."
@@ -59,6 +60,14 @@ def test_casting_from_a_spellbook_adds_exactly_one_fatigue(client_factory):
     assert result["penalty"] is True
     assert len(_fatigue(app, campaign_id)) == 1
     assert _named(app, campaign_id, SPELL), "a spellbook is kept after casting"
+
+
+def test_item_casting_spends_the_turn_action(client_factory):
+    _app, _campaign_id, tools = _fight(client_factory)
+    tools.give_spell_item(PC, SPELL, TEXT, role="reusable")
+    tools.cast_spell(PC, SPELL)
+    with pytest.raises(InvalidInput, match="no action left"):
+        tools.cast_spell(PC, SPELL)
 
 
 def test_a_spellbook_is_matched_by_spell_name_regardless_of_case(client_factory):
@@ -99,6 +108,8 @@ def test_a_scroll_cannot_be_cast_twice(client_factory):
     _app, _campaign_id, tools = _fight(client_factory)
     tools.give_spell_item(PC, SPELL, TEXT, role="single_use")
     tools.cast_spell(PC, SPELL)
+    tools.adjust_encounter_order([PC], current=PC)
+    next_turn(tools, PC)
     with pytest.raises(InvalidInput, match=SPELL):
         tools.cast_spell(PC, SPELL)
 
@@ -150,6 +161,14 @@ def test_a_deprived_character_can_still_cast_from_a_spellbook(client_factory):
     assert tools.cast_spell(PC, SPELL)["penalty"] is True
 
 
+def test_using_a_relic_spends_the_turn_action(client_factory):
+    _app, _campaign_id, tools = _fight(client_factory)
+    tools.give_charged_item(PC, "Ring of Sight", uses=2, recharge="Recharges at dawn.")
+    tools.use_charge(PC, "Ring of Sight")
+    with pytest.raises(InvalidInput, match="no action left"):
+        tools.use_charge(PC, "Ring of Sight")
+
+
 def test_a_relic_starts_at_its_uses_and_records_its_recharge_rule(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     tools.give_charged_item(PC, "Ring of Sight", uses=2, recharge="Recharges at dawn.")
@@ -172,6 +191,8 @@ def test_a_relic_with_no_uses_left_must_be_recharged_before_use(client_factory):
     _app, _campaign_id, tools = _fight(client_factory)
     tools.give_charged_item(PC, "Ring of Sight", uses=1, recharge="Recharges at dawn.")
     tools.use_charge(PC, "Ring of Sight")
+    tools.adjust_encounter_order([PC], current=PC)
+    next_turn(tools, PC)
     with pytest.raises(InvalidInput, match="recharg"):
         tools.use_charge(PC, "Ring of Sight")
 
@@ -180,6 +201,8 @@ def test_recharging_a_relic_restores_its_maximum_uses(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     tools.give_charged_item(PC, "Ring of Sight", uses=3, recharge="Recharges at dawn.")
     tools.use_charge(PC, "Ring of Sight")
+    tools.adjust_encounter_order([PC], current=PC)
+    next_turn(tools, PC)
     tools.use_charge(PC, "Ring of Sight")
     tools.advance_time(days=1)
     result = tools.recharge_charged_item(PC, "Ring of Sight")

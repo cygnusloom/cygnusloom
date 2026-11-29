@@ -27,6 +27,7 @@ from cygnusloom.services.events import (
     CharacterDied,
     CharacterRecovered,
     CharacterSurrendered,
+    EffectNoted,
     EncounterEnded,
     Harmed,
     Recovered,
@@ -344,6 +345,17 @@ def heal_character(
     }
 
 
+def _matching_immunity(character: Character, cause: str) -> str:
+    """The temporary immunity that covers this damage source, or "". The source name is
+    matched inside the cause text, so "Magic Missile" covers "Magic Missile damage"."""
+    wanted = name_key(cause)
+    for immunity in character.temporary_immunities:
+        key = name_key(immunity)
+        if key and key in wanted:
+            return immunity
+    return ""
+
+
 def harm_character(
     db: Session,
     campaign_id: int,
@@ -371,6 +383,29 @@ def harm_character(
         raise InvalidInput(f"hazard harm can only take {options}, not {stat!r}")
     value = whole_number(amount, "amount", 1, MAX_DAMAGE)
     before = current(character, stat)
+    immunity = _matching_immunity(character, cause) if stat == "hp" else ""
+    if immunity:
+        record(
+            db,
+            campaign_id,
+            EffectNoted(
+                name=character.name,
+                text=(
+                    f"{character.name} takes no damage from {cause.strip() or 'this source'}: "
+                    f"{immunity} wards them."
+                ),
+            ),
+        )
+        db.commit()
+        return {
+            "character": character.name,
+            "stat": stat,
+            "taken": 0,
+            "current": before,
+            "defeated": False,
+            "immune": True,
+            "immunity": immunity,
+        }
     if character.invincible:
         return {
             "character": character.name,
