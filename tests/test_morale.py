@@ -3,9 +3,12 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from fastapi import FastAPI
 
 from cygnusloom.content.library import SaveRules
+from cygnusloom.rules import wwn
 from cygnusloom.services import encounters
+from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import FOES_SIDE, MoraleChecked
 from tests.test_combat import (
@@ -22,6 +25,10 @@ from tests.test_combat import (
 )
 from tests.test_world import _db, _state
 from tests.turns import next_turn, take_turn
+
+from .test_wwn_combat import FOE, WWN
+from .test_wwn_combat import _fight as _wwn_fight
+from .test_wwn_combat import _foe as _wwn_foe
 
 LEADER_WIL = 15
 
@@ -340,3 +347,21 @@ def test_morale_checked_renders_its_tag():
         "The foes side checks morale at the half casualties: Grave Thing rolls 12 "
         "on a WIL save of 15 and the side holds."
     )
+
+
+def _wwn_context(app: FastAPI, campaign_id: int) -> object:
+    world = app.state.content.world_content("unwritten-world", "worldswithoutnumber")
+    return level_up_service.tool_context(app.state.engine, campaign_id, WWN, world)
+
+
+def test_check_morale_rolls_two_dice_under_the_score(app: FastAPI, client_factory) -> None:
+    _client, campaign_id, tools = _wwn_fight(client_factory)
+    _wwn_foe(tools, hp=6)
+    ctx = replace(_wwn_context(app, campaign_id), world=replace(tools, rng=Rolls(3, 4)))
+
+    held = wwn.check_morale(FOE, "a companion falls", ctx)
+    broken = replace(ctx, world=replace(tools, rng=Rolls(6, 6)))
+    routed = wwn.check_morale(FOE, "half the band is down", broken)
+
+    assert held["holds"] is True and held["roll"] == 7
+    assert routed["holds"] is False and routed["roll"] == 12

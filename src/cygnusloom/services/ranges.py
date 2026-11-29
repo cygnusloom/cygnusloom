@@ -117,6 +117,7 @@ def check_attack(
     band: str = "",
     target_cell: tuple[int, int] | None = None,
     objects: Mapping[str, EncounterObject] | None = None,
+    force: bool = False,
 ) -> AttackDistance:
     """Measure an attack from the attacker's cell to the target's. An attack within the profile's
     reach is a melee attack, and a reach of None means one cell. One beyond it must fit a ranged
@@ -158,10 +159,16 @@ def check_attack(
         or combat.two_handed_ranged_in_melee
     ):
         in_melee = _enemy_within_reach(state, encounter, attacker, target, start)
-        if in_melee and profile.two_handed and combat.two_handed_ranged_in_melee == "refuse":
+        if (
+            in_melee
+            and profile.two_handed
+            and combat.two_handed_ranged_in_melee == "refuse"
+            and not force
+        ):
             raise InvalidInput(
                 f"{attacker.name} cannot fire {target.name} with a two-handed ranged weapon "
-                "while an enemy is within reach; move away or use a one-handed weapon"
+                "while an enemy is within reach; move away, use a one-handed weapon, or pass "
+                "force true when the story allows the shot"
             )
         if in_melee:
             result = replace(

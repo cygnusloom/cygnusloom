@@ -1880,6 +1880,7 @@ def roll_save(
                 score=difficulty,
                 passed=passed,
                 cause=cause,
+                automatic=auto_fail,
             ),
         )
         record(
@@ -1888,9 +1889,14 @@ def roll_save(
             EffectNoted(
                 name=found.name,
                 text=(
-                    f"{found.name}'s {ABILITY_NAMES[stat_id]} save: {rolled} "
-                    f"{'+' if bonus >= 0 else '-'} {abs(bonus)} = {total} against DC "
-                    f"{difficulty} ({'success' if passed else 'failure'})."
+                    f"{found.name} automatically fails their {ABILITY_NAMES[stat_id]} save "
+                    f"against DC {difficulty} ({'success' if passed else 'failure'})."
+                    if auto_fail
+                    else (
+                        f"{found.name}'s {ABILITY_NAMES[stat_id]} save: {rolled} "
+                        f"{'+' if bonus >= 0 else '-'} {abs(bonus)} = {total} against DC "
+                        f"{difficulty} ({'success' if passed else 'failure'})."
+                    )
                 ),
             ),
         )
@@ -1899,7 +1905,7 @@ def roll_save(
         db.commit()
 
     ctx.world.with_hook_context(action)
-    return {
+    result: dict[str, Any] = {
         "character": found.name,
         "stat": stat_id,
         "roll": rolled,
@@ -1909,6 +1915,9 @@ def roll_save(
         "passed": passed,
         "roll_mode": mode,
     }
+    if auto_fail:
+        result["automatic"] = True
+    return result
 
 
 def _reset_death_saves_events(db: Session, campaign_id: int, name: str) -> None:

@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from cygnusloom.content.character import DefenseFloor, build_character
 from cygnusloom.content.definitions import ContentError, Definition
+from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services.combat import equipped_defense
 from cygnusloom.services.events import Character
-from tests.factories import rules_for
+from tests.factories import character_named, rules_for, tools_for
+
+from .test_dnd_srd import _prepared_wizard
 
 # The fixture rule set's character spec: a neutral base to hang a defense floor on. Its Resolve
 # stat has no modifier bands, so a score of 1 is a +1 modifier.
@@ -165,3 +171,21 @@ def test_defense_floor_can_require_empty_equipment_slots(
     )
 
     assert equipped_defense(character, spec, 10, "resolve") == expected
+
+
+def test_shield_prevents_magic_missile_damage(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.prepare_spells("Wren", ["shield"], ctx)
+    cast = dnd_srd_2024.cast_spell("Wren", "shield", ctx)
+    assert cast["immunities"] == ["Magic Missile", "spell-magic-missile"]
+    before = character_named(app, campaign_id, "Wren")
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+
+    result = tools.harm_character("Wren", "hp", 12, "Magic Missile")
+
+    assert result["immune"] is True and result["taken"] == 0
+    after = character_named(app, campaign_id, "Wren")
+    assert after.stats["hp"] == before.stats["hp"]
+    assert after.harm.get("hp", 0) == before.harm.get("hp", 0)

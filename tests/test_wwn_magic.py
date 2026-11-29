@@ -509,3 +509,41 @@ def test_first_aid_gives_no_benefit_at_maximum_system_strain(
     assert result["healed"] == 0
     assert result["roll"] is None
     assert _pc(app, campaign_id).harm["hp"] == 5
+
+
+def test_wwn_spellcasting_spends_the_turn_action(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _app, _campaign_id, tools, ctx = _mage(client_factory)
+    tools.create_location("Yard", "Cobbles around a dry well.")
+    tools.move_actor(NAME, "Yard")
+    tools.create_encounter_map("Yard Grid", "Yard", 10, 10, "Open cobbles.")
+    tools.start_encounter("Yard Grid")
+    tools.add_participant(NAME)
+    tools.adjust_encounter_order([NAME], current=NAME)
+    tools.set_stat_max(NAME, "castings", 3, cause="a test")
+    wwn.learn_spell(NAME, HIGH_SPELLS[0], ctx)
+    wwn_magic.prepare_spells(NAME, HIGH_SPELLS[:1], ctx)
+
+    wwn_magic.cast_spell(NAME, HIGH_SPELLS[0], ctx)
+    with pytest.raises(InvalidInput, match="no action left"):
+        wwn_magic.cast_spell(NAME, HIGH_SPELLS[0], ctx)
+
+
+def test_a_custom_spell_can_be_prepared(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    app, campaign_id = _campaign(client_factory, class_id="mage", tradition="high_mage")
+    tools = _world_tools(app, campaign_id)
+    created = tools.create_custom_feature(
+        NAME,
+        "Ember Sigil",
+        "spell",
+        "A sigil of waking fire.",
+        tag="High Magic",
+        rank=1,
+    )
+
+    result = wwn_magic.prepare_spells(NAME, [created["id"]], _ctx(tools))
+
+    assert created["id"] in result["prepared"]

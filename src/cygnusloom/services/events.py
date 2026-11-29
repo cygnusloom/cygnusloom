@@ -3772,7 +3772,6 @@ class TotalDefenseTaken(GameEvent):
     the character's next turn, when EncounterTurnBegun restores the armor before the action."""
 
     kind: ClassVar[str] = "combat.total_defense_taken"
-    hidden: ClassVar[bool] = True
 
     name: str
     bonus: int
@@ -5302,11 +5301,19 @@ class CharacterSaved(GameEvent):
     cause: str = ""
     # A feature reaction that changed the save and leaves no use to record, such as Lucky.
     reaction: str = ""
+    # A condition made the save fail without a roll, such as paralysis on a Strength save.
+    automatic: bool = False
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         return None
 
     def render(self) -> str:
+        if self.automatic:
+            text = (
+                f"{self.name} automatically fails a {_stat_label(self.stat)} save of {self.score}"
+            )
+            text = f"{text} ({self.cause})" if self.cause else text
+            return f"{text}."
         result = "succeeds" if self.passed else "fails"
         text = f"{self.name} rolls {self.roll} on a {_stat_label(self.stat)} save of {self.score} and {result}"
         text = f"{text} ({self.cause})" if self.cause else text

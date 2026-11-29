@@ -13,12 +13,15 @@ from typing import Any
 from sqlmodel import Session
 
 from cygnusloom.content.character import CharacterSpec, Feature
-from cygnusloom.content.library import ALL_STATS, CheckRules, ConditionRules
+from cygnusloom.content.library import CheckRules, ConditionRules
 from cygnusloom.content.lookup import AmbiguousId, resolve_id
 from cygnusloom.rules.dice import ROLL_MODES, roll_mode_values
 from cygnusloom.services import reactions, resolution
 from cygnusloom.services.common import InvalidInput, whole_number
-from cygnusloom.services.conditions import active_conditions, condition_roll_mode
+from cygnusloom.services.conditions import (
+    condition_modifier,
+    condition_roll_mode,
+)
 from cygnusloom.services.events import CheckMade, load_state, name_key, record, roll_breakdown
 
 
@@ -187,11 +190,8 @@ def roll_check(
     )
     if check.modifier_cap:
         modifier = max(-check.modifier_cap, min(check.modifier_cap, modifier))
-    condition_modifier = sum(
-        rules.modifies.get("check", 0) + rules.modifies.get(ALL_STATS, 0)
-        for rules in active_conditions(found, conditions or {})
-    )
-    bonus = skill_bonus + stat_bonus + modifier + condition_modifier + armor_penalty
+    condition_bonus = condition_modifier(found, conditions, "check")
+    bonus = skill_bonus + stat_bonus + modifier + condition_bonus + armor_penalty
     rolled_values: list[int] = list(dice_values or [])
     best = reactions.check_best(found, spec, features, skill_id) if skill_id else None
     best_die = _best_of_die(check.dice) if best is not None else ""
@@ -294,7 +294,7 @@ def roll_check(
                 skill_level=skill_bonus,
                 stat_modifier=stat_bonus,
                 difficulty=target,
-                modifier=modifier + condition_modifier + armor_penalty,
+                modifier=modifier + condition_bonus + armor_penalty,
                 plus=plus,
             )
             keep = "better" if effect.get("keep", "better") == "better" else "worse"
@@ -347,7 +347,7 @@ def roll_check(
             success=result.passed,
             cause=cause,
             stat_bonus=stat_bonus,
-            condition_modifier=condition_modifier,
+            condition_modifier=condition_bonus,
             situational_modifier=modifier,
             dice=check.dice,
             rolls=rolled_values,
@@ -358,7 +358,7 @@ def roll_check(
                     (skill_name, skill_bonus) if skill_name else ("", 0),
                     (stat_name, stat_bonus) if stat_name else ("", 0),
                     ("situational", modifier),
-                    ("conditions", condition_modifier),
+                    ("conditions", condition_bonus),
                     ("armor", armor_penalty),
                 ],
                 result.total,

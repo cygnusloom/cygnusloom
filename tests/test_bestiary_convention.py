@@ -39,3 +39,8 @@ def test_a_monster_present_brings_its_bullet_rules(client_factory: Callable[[], 
     text = present_rules_text(state, {**RULE_SET.rules, **RULE_SET.attached_rules})
     assert "- ghost-critical-damage (from Ghost):" in text
     assert "Target must save WIL or is possessed" in text
+
+
+def test_only_killer_bees_are_a_cairn_large_group() -> None:
+    groups = {monster.name for monster in RULE_SET.monsters.values() if monster.large_group}
+    assert groups == {"Killer Bees"}

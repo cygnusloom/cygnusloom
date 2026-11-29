@@ -323,6 +323,7 @@ def roll_save(
             score=result.score,
             passed=result.passed,
             cause=reason,
+            automatic=auto_fail,
             reaction=(
                 triggered.text
                 if triggered is not None and pending is None and triggered.reaction.uses <= 0

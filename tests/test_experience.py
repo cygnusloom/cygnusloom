@@ -1,10 +1,10 @@
 """Experience is paid once, and a fight pays what its fallen foes are worth.
 
-The live audit of a Phandelver campaign found the GM re-awarding experience for the same
-sentries, the same rescue, and the same standoff on consecutive turns. These tests cover the
-engine's answer: an award carries a cause and may carry a unique key, an identical amount paid
-the same day needs `force`, and an ended encounter leaves one pool that pays the bestiary
-experience (or the adventure's stated total) to the party once.
+A live Phandelver campaign found the GM re-awarding experience for the same sentries, the same
+rescue, and the same standoff on consecutive turns. These tests cover the engine's answer: an
+award carries a cause and may carry a unique key, an identical amount paid the same day needs
+`force`, and an ended encounter leaves one pool that pays the bestiary experience (or the
+adventure's stated total) to the party once.
 """
 
 from __future__ import annotations
