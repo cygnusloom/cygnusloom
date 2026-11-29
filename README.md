@@ -4,7 +4,7 @@
 
 You can play pre-made adventures, upload your own campaign modules, or have the AI GM generate a world for you.
 
-Cygnus Loom supports several rulesets, including the basic [Worlds Without Number](https://www.drivethrurpg.com/en/product/348809/worlds-without-number-free-edition) rules and [SRD 5.2.1 (5E compatible)](https://www.dndbeyond.com/srd) rules.
+Cygnus Loom supports several rulesets, including the basic [Worlds Without Number SRD](https://www.drivethrurpg.com/en/product/473939/worlds-without-number-system-reference-document) rules and [SRD 5.2.1 (5E compatible)](https://www.dndbeyond.com/srd) rules.
 
 Campaigns use a combination of random table generation, AI GM creativity, and injected human-written modules and scenarios to ensure that each campaign is unique and varied, avoiding AI regression to the average.
 
