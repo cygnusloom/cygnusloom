@@ -2777,6 +2777,10 @@ def use_feature(
     if source.grants_action:
         granted = ctx.world.grant_extra_action(found.name)
         result["extra_action"] = granted["extra_actions"]
+        result["action_note"] = (
+            f"{found.name} has another action this turn, and it can be spent on anything, "
+            "including another Attack action with all its attacks."
+        )
     if source.temporary_defense_bonus or source.temporary_immunities:
         applied = ctx.world.apply_temporary_defense(
             found.name,

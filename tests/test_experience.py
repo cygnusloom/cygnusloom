@@ -118,6 +118,8 @@ def test_an_ended_encounter_waits_with_the_bestiary_experience_of_its_fallen(
     assert result["awards"] == [{"character": "Rook", "amount": 100}]
     assert _campaign_state(app, campaign_id).characters["rook"].counters["xp"] == 100
     assert "Experience already paid" in _orientation(app, campaign_id)
+    paid = _orientation(app, campaign_id)
+    assert "paid in full" in paid and pool.defeated[0] in paid
     assert "worth 100 XP" not in _orientation(app, campaign_id)
     with pytest.raises(InvalidInput, match="no encounter experience is waiting"):
         dnd_srd_2024.award_encounter_xp(ctx)

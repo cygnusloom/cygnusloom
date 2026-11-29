@@ -810,6 +810,19 @@ def _experience_lines(
             for award in recent
         )
         lines.append(f"Experience already paid: {paid}. Never pay the same challenge again.")
+    paid_encounters: dict[str, Any] = {}
+    for award in state.experience_awards:
+        if award.encounter:
+            paid_encounters[award.encounter] = award
+    if paid_encounters:
+        covered = "; ".join(
+            f"{_short_cause(award.cause)} (day {award.day})"
+            for award in list(paid_encounters.values())[-2:]
+        )
+        lines.append(
+            f"Encounter awards already paid in full: {covered}. Those foes are paid, so do "
+            "not add experience for them again."
+        )
     pool = experience_service.unpaid_pool(state)
     if pool is not None:
         foes = ", ".join(pool.defeated[:4])

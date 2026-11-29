@@ -90,7 +90,7 @@
   {
     "type": "prompt",
     "id": "magic_loop",
-    "text": "A caster prepares spells with prepare_spells after a rest, casts with cast_spell, and commits Effort with commit_effort for arts. Recover scene Effort when the scene ends and day Effort on a night's rest with recover_effort. Read the spell or art with lookup_feature before you resolve it, and apply its healing with heal_character rather than narrating hit points back."
+    "text": "A caster prepares spells with prepare_spells after a rest, casts with cast_spell, and commits Effort with commit_effort for arts. Recover scene Effort when the scene ends and day Effort on a night's rest with recover_effort. Read the spell or art with lookup_feature before you resolve it, and apply its healing with heal_character rather than narrating hit points back. A spell made with create_custom_feature is learned at once: prepare it with prepare_spells and cast it like any known spell, and do not invent research that is still needed."
   },
   {
     "type": "prompt",

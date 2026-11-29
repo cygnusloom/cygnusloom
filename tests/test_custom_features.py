@@ -74,6 +74,8 @@ def test_a_custom_feature_is_created_listed_looked_up_updated_and_removed(
     )
     assert created["id"] == "custom-whispering-ledger"
     assert created["custom"] is True
+    assert created["learned"] is True
+    assert "knows this feature now" in created["note"]
     assert created["name"] == FEATURE
     assert created["feature_type"] == "spell"
     assert created["mods"] == ["quiet", "patient"]

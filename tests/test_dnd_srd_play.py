@@ -1511,6 +1511,7 @@ def test_action_surge_grants_an_extra_action(
     tools.use_turn_resource("Rook", "action", "Action Surge action")
 
     assert result["extra_action"] == 1
+    assert "another Attack action" in result["action_note"]
     with Session(tools.engine) as db:
         assert load_state(db, campaign_id).encounter.actions_used == 2
 
