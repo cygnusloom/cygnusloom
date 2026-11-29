@@ -42,6 +42,7 @@ from cygnusloom.services.events import (
     InitiativeSettled,
     MarkSet,
     SpellAttackMade,
+    SpellCast,
     current,
     load_state,
     name_key,
@@ -636,8 +637,13 @@ def _class_level(found: Any, rules: DndClass) -> int:
 def _caster_level(found: Any, progression: DndProgression) -> int:
     """The combined caster level the multiclass spellcaster table uses: full casters add
     their whole level, paladins and rangers half their level rounded up, and others nothing."""
+    return _caster_level_from(class_levels_of(found), progression)
+
+
+def _caster_level_from(levels: Mapping[str, int], progression: DndProgression) -> int:
+    """The combined caster level for a class-level map."""
     total = 0
-    for class_key, level in class_levels_of(found).items():
+    for class_key, level in levels.items():
         rules = progression.classes.get(class_key)
         if rules is None:
             continue
@@ -975,7 +981,16 @@ def apply_level_up_class(character: str, ctx: ToolContext, chosen: str = "") -> 
         int(found.stats.get("hp", 0)) + int(grants.values["hp_gain"]),
         cause=f"{class_name} level {new_class_level}",
     )
-    _set_slots(ctx, character, progression, rules, new_class_level, refill=True)
+    _set_slots(
+        ctx,
+        character,
+        progression,
+        rules,
+        new_class_level,
+        refill=False,
+        old_level=old_class_level,
+        class_key=class_key,
+    )
     ctx.world.adjust_counter(character, "hit_dice", 1)
     if grants.values.get("multiclass"):
         training = f"class-{class_key}-multiclass-training"
@@ -1029,10 +1044,13 @@ def apply_level_up_class(character: str, ctx: ToolContext, chosen: str = "") -> 
                 int(_read_character(character, ctx).stats.get("hp", 0)) + feature.flat_hp_bonus,
                 cause=f"{feature.name} at level {new_class_level}",
             )
+    old_resources = _resource_targets(found, rules, old_class_level)
     for counter, target in _resource_targets(found, rules, new_class_level).items():
         current = int(found.counters.get(counter, 0))
-        if target != current:
-            ctx.world.adjust_counter(character, counter, target - current)
+        spent = max(0, old_resources.get(counter, current) - current)
+        value = max(max(0, target - spent), current)
+        if value != current:
+            ctx.world.adjust_counter(character, counter, value - current)
     if new_class_level in rules.metamagic_levels:
         order = sorted(rules.metamagic_levels)
         index = order.index(new_class_level)
@@ -1096,6 +1114,40 @@ def _raise_proficient_skills(
         ctx.world.raise_skill(character, skill_id, level + amount, cause="proficiency bonus")
 
 
+def _slot_targets(
+    progression: DndProgression,
+    rules: DndClass,
+    level: int,
+    levels: Mapping[str, int],
+) -> tuple[dict[int, int], int]:
+    """The ordinary slot counts and pact-slot count a class-level map supports."""
+    targets = {index: 0 for index in range(1, 10)}
+    if not levels:
+        return targets, 0
+    if len(levels) > 1:
+        caster = _caster_level_from(levels, progression)
+        table = progression.slots.get("full", ())
+        if caster and table:
+            for index, count in enumerate(table[min(caster, len(table)) - 1], start=1):
+                targets[index] = count
+        warlock_level = levels.get("warlock", 0)
+        pact_count = progression.pact_slots[warlock_level - 1][0] if warlock_level else 0
+        return targets, pact_count
+    only_key = next(iter(levels), rules.id)
+    only_rules = progression.classes.get(only_key, rules)
+    only_level = levels.get(only_key, level)
+    if only_rules.slot_table == "pact":
+        index = min(only_level, len(progression.pact_slots)) - 1
+        count, slot_level = progression.pact_slots[index]
+        targets[slot_level] = count
+    elif only_rules.slot_table != "none":
+        table = progression.slots[only_rules.slot_table]
+        row = table[min(only_level, len(table)) - 1]
+        for index, count in enumerate(row, start=1):
+            targets[index] = count
+    return targets, 0
+
+
 def _set_slots(
     ctx: ToolContext,
     character: str,
@@ -1104,50 +1156,50 @@ def _set_slots(
     level: int,
     *,
     refill: bool,
+    old_level: int | None = None,
+    class_key: str = "",
 ) -> None:
-    """Set the character's spell-slot counters to the tables' values for its classes."""
+    """Set the character's spell-slot counters to the tables' values for its classes. A
+    level-up keeps spent slots spent; a rest refills every slot."""
     found = _read_character(character, ctx)
     levels = class_levels_of(found)
-    targets = {index: 0 for index in range(1, 10)}
-    if len(levels) > 1:
-        caster = _caster_level(found, progression)
-        table = progression.slots.get("full", ())
-        if caster and table:
-            for index, count in enumerate(table[min(caster, len(table)) - 1], start=1):
-                targets[index] = count
-        warlock_level = levels.get("warlock", 0)
-        pact_count = progression.pact_slots[warlock_level - 1][0] if warlock_level else 0
-        _set_pact_slots(ctx, character, pact_count, refill=refill)
-    else:
-        if rules.slot_table == "pact":
-            count, slot_level = progression.pact_slots[level - 1]
-            targets[slot_level] = count
-        elif rules.slot_table != "none":
-            table = progression.slots[rules.slot_table]
-            for index, count in enumerate(table[level - 1], start=1):
-                targets[index] = count
-        _set_pact_slots(ctx, character, 0, refill=refill)
+    targets, pact_count = _slot_targets(progression, rules, level, levels)
+    old_targets: dict[int, int] = {}
+    old_pact = 0
+    if not refill and old_level is not None and class_key:
+        old_levels = dict(levels)
+        if old_level > 0:
+            old_levels[class_key] = old_level
+        else:
+            old_levels.pop(class_key, None)
+        old_targets, old_pact = _slot_targets(progression, rules, old_level, old_levels)
     for index in range(1, 10):
         counter = f"slot_{index}"
         if counter not in prog_counter_ids(ctx):
             continue
         current_value = found.counters.get(counter, 0)
-        target = targets[index]
-        # A level-up refills slots the character has not spent; a rest refills all of them.
-        if not refill and current_value > target:
-            target = current_value
+        if refill:
+            target = targets[index]
+        else:
+            spent = max(0, old_targets.get(index, 0) - current_value)
+            target = max(max(0, targets[index] - spent), current_value)
         if target != current_value:
             ctx.world.adjust_counter(character, counter, target - current_value)
+    _set_pact_slots(ctx, character, pact_count, refill=refill, old_count=old_pact)
 
 
-def _set_pact_slots(ctx: ToolContext, character: str, count: int, *, refill: bool) -> None:
-    """Set the multiclass warlock's separate Pact Magic slots, keeping unspent slots on a
+def _set_pact_slots(
+    ctx: ToolContext, character: str, count: int, *, refill: bool, old_count: int | None = None
+) -> None:
+    """Set the multiclass warlock's separate Pact Magic slots, keeping spent slots spent on a
     level-up."""
     found = _read_character(character, ctx)
     current = int(found.counters.get("pact_slots", 0))
-    target = count
-    if not refill and current > target:
-        target = current
+    if refill:
+        target = count
+    else:
+        spent = max(0, (old_count if old_count is not None else current) - current)
+        target = max(max(0, count - spent), current)
     if target != current:
         ctx.world.adjust_counter(character, "pact_slots", target - current)
 
@@ -2502,9 +2554,7 @@ def spell_attack(
     _require_able_to_cast(found)
     feature = _find_spell(spec, spell)
     ctx.world.require_turn(found.name, f"attack with {feature.name}", force=force)
-    rules = _class_rules(found, progression)
-    if rules.casting == "none":
-        raise InvalidInput(f"{found.name}'s class cannot cast spells")
+    rules = _spell_class_rules(found, feature, progression)
     if not _knows_spell(found, feature, progression, spec):
         raise InvalidInput(f"{found.name} does not know {feature.name}")
     if feature.rank > 0 and not _is_prepared(found, feature.id, progression, spec):
@@ -2518,12 +2568,13 @@ def spell_attack(
         if not in_encounter:
             raise InvalidInput("start an encounter before making a spell attack at a creature")
         ctx.world.require_attack(found.name)
+    slot_used = _spend_spell_attack_slot(found, feature, name, ctx, progression, rules, spec)
     mode = _roll_mode(roll_mode)
     if roll:
         natural = whole_number(roll, "roll", 1, 20)
     else:
         _, natural = roll_mode_values("1d20", ctx.world.rng, mode=mode)
-    modifier = _modifier(found, spec, rules.ability or "int")
+    modifier = _modifier(found, spec, _spellcasting_ability(found, feature, spec, rules))
     bonus = proficiency_bonus(_stored_level(found)) + modifier
     total = natural + bonus
     hit = total >= struck.armor
@@ -2537,6 +2588,7 @@ def spell_attack(
         "target_ac": struck.armor,
         "hit": hit,
         "roll_mode": mode,
+        "slot_level": slot_used or None,
     }
 
     def action(hc: HookContext) -> dict[str, Any]:
@@ -2663,12 +2715,17 @@ def use_feature(
         "turn_resource": source.turn_resource,
         "active_mark": source.active_mark,
     }
-    if source.temporary_defense_bonus:
+    if source.temporary_defense_bonus or source.temporary_immunities:
         applied = ctx.world.apply_temporary_defense(
-            found.name, source.temporary_defense_bonus, source=source.name
+            found.name,
+            source.temporary_defense_bonus,
+            source=source.name,
+            immunities=source.temporary_immunities,
         )
         result["armor_bonus"] = applied["bonus"]
         result["armor"] = applied["armor"]
+        if source.temporary_immunities:
+            result["immunities"] = list(source.temporary_immunities)
     return result
 
 
@@ -2691,7 +2748,7 @@ def cast_spell(
     _require_conscious(found)
     _require_able_to_cast(found)
     feature = _find_spell(spec, spell)
-    if not _knows_spell(found, feature, progression):
+    if not _knows_spell(found, feature, progression, spec):
         raise InvalidInput(f"{found.name} does not know {feature.name}")
     _check_spell_targets(found, feature, targets, center, ctx)
     rank = feature.rank
@@ -2704,7 +2761,7 @@ def cast_spell(
         return _cast_result(found, feature, 0, ctx, spec, rules)
     # A wizard's Ritual Adept casts an unprepared ritual straight from the spellbook.
     adept_ritual = ritual and rules.id == "wizard" and is_ritual
-    if not adept_ritual and not _is_prepared(found, feature.id, progression):
+    if not adept_ritual and not _is_prepared(found, feature.id, progression, spec):
         raise InvalidInput(f"{found.name} has not prepared {feature.name}")
     if ritual:
         if not is_ritual:
@@ -3084,6 +3141,23 @@ def _cast_result(
     modifier = _modifier(found, spec, ability)
     bonus = proficiency_bonus(_stored_level(found))
     remaining = found.counters.get(f"slot_{slot_level}", 0) - 1 if slot_level else None
+    if ritual:
+        source = "ritual"
+    elif slot_level:
+        source = f"level {slot_level} slot"
+    else:
+        source = "cantrip" if feature.rank == 0 else "free casting"
+
+    def record_cast(hc: HookContext) -> None:
+        db, campaign_id = hc.session()
+        record(
+            db,
+            campaign_id,
+            SpellCast(name=found.name, spell=feature.name, source=source),
+        )
+        db.commit()
+
+    ctx.world.with_hook_context(record_cast)
     result: dict[str, Any] = {
         "character": found.name,
         "spell": feature.name,
@@ -3097,15 +3171,84 @@ def _cast_result(
         "description": feature.description,
         "concentration": "duration: concentration" in (feature.description or "").casefold(),
     }
-    if feature.temporary_defense_bonus:
-        # Shield and the like protect the caster now; the engine drops the bonus at the start
-        # of their next turn, so the triggering attack can use the raised armor.
+    if feature.temporary_defense_bonus or feature.temporary_immunities:
+        # Shield and the like protect the caster now; the engine drops the bonus and any
+        # immunity at the start of their next turn, so the triggering attack can use them.
         applied = ctx.world.apply_temporary_defense(
-            found.name, feature.temporary_defense_bonus, source=feature.name
+            found.name,
+            feature.temporary_defense_bonus,
+            source=feature.name,
+            immunities=feature.temporary_immunities,
         )
         result["armor_bonus"] = applied["bonus"]
         result["armor"] = applied["armor"]
+        if feature.temporary_immunities:
+            result["immunities"] = list(feature.temporary_immunities)
     return result
+
+
+def _spend_spell_attack_slot(
+    found: Any,
+    feature: Feature,
+    name: str,
+    ctx: ToolContext,
+    progression: DndProgression,
+    rules: DndClass,
+    spec: CharacterSpec,
+) -> int:
+    """Spend the slot a leveled spell attack costs, or its once-per-rest free casting. A
+    cantrip costs nothing. Returns the slot level spent, or 0 for a cantrip or free casting."""
+    rank = feature.rank
+    if rank == 0:
+        return 0
+    available = {
+        index: int(found.counters.get(f"slot_{index}", 0)) for index in range(1, 10)
+    }
+    levels = class_levels_of(found)
+    warlock_level = levels.get("warlock", 0)
+    pact_count = int(found.counters.get("pact_slots", 0))
+    pact_level = progression.pact_slots[warlock_level - 1][1] if warlock_level else 0
+    used = rank if available.get(rank, 0) > 0 else 0
+    if not used and len(levels) <= 1 and rules.casting == "pact":
+        candidates = [index for index, count in available.items() if count > 0 and index >= rank]
+        if candidates:
+            used = max(candidates)
+    if used:
+        ctx.world.adjust_counter(name, f"slot_{used}", -1)
+        return used
+    if len(levels) > 1 and pact_count > 0 and pact_level >= rank:
+        ctx.world.adjust_counter(name, "pact_slots", -1)
+        return pact_level
+    free_feature = _free_cast_feature(found, spec, feature.id)
+    free_used = [str(item) for item in found.marks.get(FREE_CAST_MARK) or []]
+    if free_feature is not None and feature.id not in free_used:
+
+        def mark_free(hc: HookContext) -> None:
+            hc.set_mark(
+                found.name,
+                FREE_CAST_MARK,
+                [*free_used, feature.id],
+                f"{found.name} casts {feature.name} without a spell slot.",
+            )
+
+        ctx.world.with_hook_context(mark_free)
+        return 0
+    magic_spells = found.feature_choices.get("feat-magic-initiate:spell", [])
+    if feature.id in magic_spells and found.marks.get(MAGIC_INITIATE_MARK) != feature.id:
+
+        def mark(hc: HookContext) -> None:
+            hc.set_mark(
+                found.name,
+                MAGIC_INITIATE_MARK,
+                feature.id,
+                f"{found.name} casts {feature.name} with Magic Initiate.",
+            )
+
+        ctx.world.with_hook_context(mark)
+        return 0
+    raise InvalidInput(
+        f"{found.name} has no spell slot of level {rank} or higher available"
+    )
 
 
 def _remember_prepared(ctx: ToolContext, character: str, spell_id: str) -> None:

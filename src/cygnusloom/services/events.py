@@ -2710,11 +2710,12 @@ def _carry_cells_to_map(
 
 
 def _restore_temporary_defense(character: Character) -> None:
-    """Remove a feature's short-term armor bonus when its duration ends."""
-    if not character.temporary_defense:
+    """Remove a feature's short-term armor bonus and immunities when its duration ends."""
+    if not character.temporary_defense and not character.temporary_immunities:
         return
     character.armor = max(0, character.armor - character.temporary_defense)
     character.temporary_defense = 0
+    character.temporary_immunities = []
 
 
 @dataclass(frozen=True)
@@ -3778,13 +3779,19 @@ class TemporaryDefenseTaken(GameEvent):
     name: str
     bonus: int
     source: str = ""
+    # Damage sources warded off for the same short time, such as Magic Missile under Shield.
+    immunities: tuple[str, ...] = ()
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
-        if self.bonus <= 0:
+        if self.bonus <= 0 and not self.immunities:
             return
-        character.temporary_defense += self.bonus
-        character.armor += self.bonus
+        if self.bonus > 0:
+            character.temporary_defense += self.bonus
+            character.armor += self.bonus
+        for immunity in self.immunities:
+            if immunity not in character.temporary_immunities:
+                character.temporary_immunities.append(immunity)
 
     def render(self) -> str:
         source = f" from {self.source}" if self.source else ""

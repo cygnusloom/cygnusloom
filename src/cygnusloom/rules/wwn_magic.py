@@ -45,6 +45,25 @@ MAX_EFFORT_COMMIT = 100
 MAX_SPELLS = 50
 
 
+def _require_conscious(found: Character) -> None:
+    """A dying or defeated caster cannot cast a spell."""
+    if found.dead or found.defeated:
+        state = "dead" if found.dead else "defeated"
+        raise InvalidInput(f"{found.name} is {state} and cannot cast spells")
+
+
+def _spend_cast_action(found: Character, feature: Any, ctx: ToolContext) -> None:
+    """Spend the caster's action when an encounter is running, so a spell and an attack cannot
+    both fit in one turn. Outside an encounter a spell costs no tracked action."""
+    in_encounter = ctx.world.with_hook_context(lambda hc: hc.state().encounter is not None)
+    if not in_encounter:
+        return
+    ctx.world.require_turn(found.name, f"cast {feature.name}")
+    ctx.world.use_turn_resource(
+        found.name, "action", cause=f"casting {feature.name}"
+    )
+
+
 def prepare_spells(character: str, spells: Sequence[str], ctx: ToolContext) -> dict[str, Any]:
     """Prepare a set of known spells. The list replaces the old set, and may hold no more spells
     than the character's class, level, and tradition allow."""
@@ -122,6 +141,7 @@ def cast_spell(character: str, spell: str, ctx: ToolContext) -> dict[str, Any]:
     def action(hc: HookContext) -> dict[str, Any]:
         found = hc.character(character)
         feature = _spell(spec, spell)
+        _require_conscious(found)
         prepared = [str(item) for item in found.marks.get(PREPARED_MARK) or []]
         if feature.id not in prepared:
             raise InvalidInput(f"{found.name} has not prepared {feature.name}")
@@ -129,6 +149,7 @@ def cast_spell(character: str, spell: str, ctx: ToolContext) -> dict[str, Any]:
             raise InvalidInput(f"{found.name} has no castings stat")
         if current(found, "castings") < 1:
             raise InvalidInput(f"{found.name} has no spell castings left")
+        _spend_cast_action(found, feature, ctx)
         db, campaign_id = hc.session()
         record(
             db,

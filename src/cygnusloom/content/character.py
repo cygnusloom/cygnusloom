@@ -472,6 +472,9 @@ class Feature:
     # Armor Class this feature adds when it is used, such as the Shield spell's, until the start
     # of the character's next turn or the end of the encounter.
     temporary_defense_bonus: int = 0
+    # Damage sources this feature makes the character immune to for the same short time, such
+    # as the Shield spell's immunity to Magic Missile.
+    temporary_immunities: tuple[str, ...] = ()
     # A feature that may be taken again as a distinct choice.
     repeatable: bool = False
     # Extra maximum hit points this feature adds for every character level, such as Die Hard's 2.
@@ -2200,6 +2203,15 @@ def load_feature(
         raise ContentError(
             f"{label}: 'temporary_defense_bonus' must be a whole number, 0 or more"
         )
+    temporary_immunities = data.get("temporary_immunities", [])
+    if not isinstance(temporary_immunities, list) or not all(
+        isinstance(entry, str) and entry.strip() for entry in temporary_immunities
+    ):
+        raise ContentError(
+            f"{label}: 'temporary_immunities' must be a list of damage source names"
+        )
+    if len(set(temporary_immunities)) != len(temporary_immunities):
+        raise ContentError(f"{label}: 'temporary_immunities' names a source more than once")
     icon = data.get("icon")
     if icon is not None and (not isinstance(icon, str) or not icon.strip()):
         raise ContentError(f"{label}: 'icon' must be the name of an icon")
@@ -2252,6 +2264,7 @@ def load_feature(
         defense_floor=_defense_floor(data.get("defense_floor"), counters, stats, label),
         defense_bonus=defense_bonus,
         temporary_defense_bonus=temporary_defense_bonus,
+        temporary_immunities=tuple(temporary_immunities),
         repeatable=repeatable,
         level_hp_bonus=level_hp_bonus,
         stabilizes=stabilizes,

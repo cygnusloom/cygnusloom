@@ -418,7 +418,6 @@
     "attacks": {
       "sharpened arms": "1d8+1d8"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "bone-construct-rule-1",
@@ -796,7 +795,6 @@
     "attacks": {
       "bite": "1d12"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "green-dragon-chlorine-gas",
@@ -819,7 +817,6 @@
     "attacks": {
       "claws": "1d6+1d6"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "griffon-rule-1",
@@ -955,7 +952,6 @@
         "flags": ["blast"]
       }
     },
-    "large_group": true,
     "rules": [
       {
         "id": "hydra-rule-1",
@@ -1365,7 +1361,6 @@
     "attacks": {
       "bite": "1d12"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "purple-worm-critical-damage",
@@ -1557,7 +1552,6 @@
     "attacks": {
       "tendrils": "1d8+1d8"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "shambling-mound-critical-damage",
@@ -1605,7 +1599,6 @@
     "attacks": {
       "mace": "1d10"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "sky-giant-rule-1",
@@ -1663,7 +1656,6 @@
     "attacks": {
       "great sword": "1d12"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "storm-giant-rule-1",
@@ -1717,7 +1709,6 @@
     "attacks": {
       "lightning sword": "1d12"
     },
-    "large_group": true,
     "rules": [
       {
         "id": "titan-rule-1",

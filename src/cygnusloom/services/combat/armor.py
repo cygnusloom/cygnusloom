@@ -22,6 +22,21 @@ from cygnusloom.services.events import (
 from cygnusloom.services.state import same_item_name
 
 
+def trained_for_armor(spec: CharacterSpec, character: Character, category: str) -> bool:
+    """Whether a character's features train them in an armor category such as "medium"."""
+    if not category:
+        return True
+    wanted = category.casefold()
+    for feature_id in character.features:
+        feature = spec.features.get(feature_id)
+        if feature is None:
+            continue
+        training = {entry.casefold() for entry in feature.armor_training}
+        if wanted in training or "all" in training:
+            return True
+    return False
+
+
 def armor_after(current: int, listed: int, mode: str, defense: int = 0) -> int:
     """Combine an armor value with the current defense according to its configured mode.
     `shield_flat` adds the shield's full listed value whether or not body armor is worn."""

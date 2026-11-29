@@ -818,18 +818,11 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 raise InvalidInput(f"{held.name} is not equippable armor or a shield")
             if equipped:
                 category = listed.armor_category
-                if category:
-                    trained = any(
-                        category in self.character.features[feature_id].armor_training
-                        or "all" in self.character.features[feature_id].armor_training
-                        for feature_id in found.features
-                        if feature_id in self.character.features
+                if category and not combat.trained_for_armor(self.character, found, category):
+                    raise InvalidInput(
+                        f"{found.name} is not trained with {category} armor and cannot "
+                        f"benefit from {held.name}"
                     )
-                    if not trained:
-                        raise InvalidInput(
-                            f"{found.name} is not trained with {category} armor and cannot "
-                            f"benefit from {held.name}"
-                        )
             if equipped and not held.ready:
                 raise InvalidInput(f"{held.name} is stowed; ready it before equipping it")
             is_shield = listed.armor_mode in {"shield", "shield_flat"}
@@ -1055,7 +1048,26 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 size,
             )
 
+    def _spend_item_action(self, name: str, cause: str) -> None:
+        """Spend an action for an item that acts in the caster's turn. Rule sets without an
+        encounter action budget, or a character acting outside an encounter, spend nothing."""
+        rules = self.combat
+        if rules is None or rules.actions_per_turn <= 0:
+            return
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            if state.encounter is None:
+                return
+            character = state.characters.get(name_key(name))
+            if character is None:
+                raise InvalidInput(f"there is no character named {name!r}")
+            if character.name not in state.encounter.order:
+                raise InvalidInput(f"{character.name} is not in the encounter")
+        self.require_turn(name, cause)
+        self.use_turn_resource(name, "action", cause=cause)
+
     def cast_spell(self, name: str, spell: str) -> dict[str, Any]:
+        self._spend_item_action(name, f"casting {spell}")
         with session_scope(self.engine) as db:
             return magic_service.cast_spell(
                 db,
@@ -2239,6 +2251,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             )
 
     def use_charge(self, name: str, item: str) -> dict[str, Any]:
+        self._spend_item_action(name, f"using {item}")
         with session_scope(self.engine) as db:
             return magic_service.use_charge(
                 db, self.campaign_id, _required(self.magic, "magic"), name, item
@@ -3654,10 +3667,19 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 result["disengage"] = True
             return result
 
-    def apply_temporary_defense(self, name: str, bonus: int, source: str = "") -> dict[str, Any]:
-        """Add a feature's short-term armor bonus, such as the Shield spell's. It ends at the
-        start of the character's next turn, when the encounter ends, or after a rest."""
-        if bonus <= 0:
+    def apply_temporary_defense(
+        self,
+        name: str,
+        bonus: int,
+        source: str = "",
+        immunities: Sequence[str] = (),
+    ) -> dict[str, Any]:
+        """Add a feature's short-term armor bonus and immunities, such as the Shield spell's.
+        They end at the start of the character's next turn, when the encounter ends, or after a
+        rest."""
+        if bonus <= 0 and not immunities:
+            raise InvalidInput("a temporary defense needs a bonus or an immunity")
+        if bonus < 0:
             raise InvalidInput("a temporary defense bonus must be at least 1")
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
@@ -3669,15 +3691,23 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             record(
                 db,
                 self.campaign_id,
-                TemporaryDefenseTaken(name=character.name, bonus=bonus, source=source),
+                TemporaryDefenseTaken(
+                    name=character.name,
+                    bonus=bonus,
+                    source=source,
+                    immunities=tuple(immunities),
+                ),
             )
             db.commit()
-            return {
+            result = {
                 "character": character.name,
                 "bonus": bonus,
                 "armor": character.armor + bonus,
                 "source": source,
             }
+            if immunities:
+                result["immunities"] = list(immunities)
+            return result
 
     def recalculate_defense(self, name: str) -> dict[str, Any]:
         rules = self.combat

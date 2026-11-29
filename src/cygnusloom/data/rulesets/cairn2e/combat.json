@@ -44,6 +44,7 @@
     "aid_items": ["Bandages"],
     "hit_mode": "auto",
     "multi_attack": "highest",
+    "actions_per_turn": 1,
     "attacks_per_turn": 1,
     "ranges": {
       "sight_blocked_by": ["wall", "tree", "boulder", "pillar", "well", "crate", "barrel",
