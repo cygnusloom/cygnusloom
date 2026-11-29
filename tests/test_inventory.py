@@ -31,7 +31,7 @@ def _used(app: FastAPI, campaign_id: int) -> int:
 def _fill(app: FastAPI, campaign_id: int, tools: WorldTools) -> list[dict[str, Any]]:
     """Give normal items until full; the last result is the one that fills it."""
     needed = CAPACITY - _used(app, campaign_id)
-    return [tools.give_item(PC, f"Rope {n}") for n in range(needed)]
+    return [tools.give_item(PC, f"Rope {n}", force=True) for n in range(needed)]
 
 
 def test_give_item_adds_a_normal_item_for_one_slot(client_factory: Callable[[], TestClient]):

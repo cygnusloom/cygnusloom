@@ -1793,7 +1793,15 @@ def player_attack(
             hit=result.get("hit", True) is not False,
         )
     placement = {"range": prepared.distance.as_dict()} if prepared.distance.cells else {}
-    return {**result, **placement}
+    result = {**result, **placement}
+    if hit_modifier and prepared.distance.penalty:
+        # The engine already applied the band or melee penalty; a matching hit_modifier would
+        # count it twice. Say so on the result the state step reads next round.
+        result["range_note"] = (
+            "The engine already applied the range penalty to this attack; pass hit_modifier only "
+            "for other circumstances."
+        )
+    return result
 
 
 def player_attack_check(
@@ -2394,8 +2402,12 @@ def _attack_dice(
     elif name_key(weapon) in combat.unarmed_names:
         weapon_dice = combat.unarmed_damage
     else:
+        carried = sorted({item.name for item in pc.items if item.damage})
+        suggestions = [name for name in carried if name_key(name).startswith(name_key(weapon))]
+        hint = f" Did you mean {', '.join(suggestions)}?" if suggestions else ""
+        listed = f" Carried weapons: {', '.join(carried)}." if carried else ""
         raise InvalidInput(
-            f"{pc.name} carries no weapon named {weapon!r}; give it with give_item first, "
-            "naming its damage if it is not in the catalogue"
+            f"{pc.name} carries no weapon named {weapon!r}.{hint}{listed} Use the exact name, "
+            "or give the item with give_item, naming its damage if it is not in the catalogue"
         )
     return modifier_dice(combat.modifiers, modifier) or weapon_dice

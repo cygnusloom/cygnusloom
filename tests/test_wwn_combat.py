@@ -2133,6 +2133,33 @@ def test_a_one_handed_ranged_attack_in_melee_takes_the_penalty(client_factory):
 
     assert result["range"]["ranged_in_melee"] is True
     assert result["range"]["penalty"] <= -4
+    assert "range_note" not in result
+
+    doubled = tools.player_attack(
+        "Far", "Dagger", range_band="short", attack_roll=10, hit_modifier=-4, force=True
+    )
+
+    assert "already applied the range penalty" in doubled["range_note"]
+
+
+def test_an_unknown_weapon_name_names_the_weapon_carried(client_factory):
+    _app, _campaign_id, tools = _ranged_fight(client_factory)
+    tools.give_item(PC, BOW)
+
+    with pytest.raises(InvalidInput, match="Did you mean Bow, Large"):
+        tools.player_attack("Far", "Bow", range_band="short", attack_roll=10)
+
+
+def test_giving_an_unknown_item_points_at_the_catalogue_name(client_factory):
+    _app, _campaign_id, tools = _ranged_fight(client_factory)
+
+    for invented in ("Bow", "Long Bow", "Short Bow"):
+        with pytest.raises(InvalidInput, match="it may mean Bow, Large"):
+            tools.give_item(PC, invented)
+
+    forced = tools.give_item(PC, "Bow", force=True)
+
+    assert forced["item"] == "Bow"
 
 
 def test_frail_kills_at_zero_and_a_heal_ends_it(client_factory):
