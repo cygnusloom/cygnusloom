@@ -18,6 +18,7 @@ from cygnusloom.services.state import (
     token_icon,
 )
 from cygnusloom.web.icons import icon_path, token_icon_path
+from tests.factories import handle_of
 from tests.test_encounters import _call, _encounter_with, _place
 from tests.test_local_maps import MAP, TOWN, _campaign_id, _create_local_map, _place_pc
 
@@ -65,14 +66,14 @@ def test_the_local_map_board_and_roster_show_actor_icons(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     for name, column, row in (("Ada", 5, 5), ("Pip", 2, 1), ("Wooden Crate", 6, 3)):
         _call(
             client.app,
             campaign_id,
             "place_map_token",
-            {"map": MAP, "name": name, "column": column, "row": row},
+            {"map": handle_of(client.app, campaign_id, MAP), "name": name, "column": column, "row": row},
         )
 
     page = client.get(f"/campaigns/{campaign_id}").text

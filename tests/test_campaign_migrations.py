@@ -24,6 +24,7 @@ from tests.factories import (
     create_campaign_direct,
     create_character_direct,
     db,
+    handle_of,
     pinned_stats,
     signed_in_client,
 )
@@ -692,7 +693,7 @@ def test_conversion_starts_a_waiting_player_turn(tmp_path, settings: Settings, c
     from tests.test_encounters import _call, _encounter, _encounter_with
 
     client, campaign_id = _encounter_with(client_factory, columns=10, rows=10)
-    _call(client.app, campaign_id, "remove_participant", {"name": "Pip"})
+    _call(client.app, campaign_id, "remove_participant", {"ref": handle_of(client.app, campaign_id, "Pip")})
     assert _encounter(client.app, campaign_id).encounter.acting is None
     document = _v4_document(client, campaign_id)
 

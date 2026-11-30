@@ -551,3 +551,16 @@ def to_handles(app: FastAPI, campaign_id: int, arguments: dict[str, Any]) -> dic
                 continue
         rewritten[key] = value
     return rewritten
+
+
+def handle_of(app: FastAPI, campaign_id: int, name: str) -> str:
+    """The handle of the thing a display name refers to.
+
+    A tool call takes a handle and nothing else, so a test that says what the table would say has to
+    turn that name into one. This is the explicit form of that: it reads the campaign, finds the
+    entity by the name the test gave it, and returns the handle the engine stored.
+    """
+    entity = open_campaign(app, campaign_id).refs.by_name.get(name.strip().casefold())
+    if entity is None or not getattr(entity, "ref", ""):
+        raise AssertionError(f"no entity is named {name!r}")
+    return entity.ref

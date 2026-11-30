@@ -44,6 +44,7 @@ from tests.factories import (
     campaign_ready,
     campaign_ready_fast,
     create_character,
+    handle_of,
     place_pc,
     send_message,
 )
@@ -137,26 +138,26 @@ def _encounter_with(
         "create_encounter_map",
         {
             "name": MAP,
-            "location": TOWN,
+            "location": handle_of(app, campaign_id, TOWN),
             "columns": columns,
             "rows": rows,
             "description": "Open ground.",
         },
     )
     assert created["created"] == "encounter map"
-    assert _call(app, campaign_id, "start_encounter", {"map": MAP})["started"] == "encounter"
+    assert _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, MAP)})["started"] == "encounter"
     _call(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     assert (
-        _call(app, campaign_id, "add_participant", {"name": "Pip", "auto_place": False})["added"]
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Pip"), "auto_place": False})["added"]
         == "Pip"
     )
     assert (
-        _call(app, campaign_id, "add_participant", {"name": "Ada", "auto_place": False})["added"]
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada"), "auto_place": False})["added"]
         == "Ada"
     )
     return client, campaign_id
@@ -191,7 +192,7 @@ def _place(
         app,
         campaign_id,
         "place_participant",
-        {"name": name, "column": column, "row": row},
+        {"ref": handle_of(app, campaign_id, name), "column": column, "row": row},
         grid,
     )
 
@@ -225,7 +226,7 @@ def test_only_one_encounter_runs_and_participants_join_in_order(
     assert state.encounter.order == ["Pip", "Ada"]
     assert (
         "already in the encounter"
-        in _call(app, campaign_id, "add_participant", {"name": "Pip"})["error"]
+        in _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Pip")})["error"]
     )
     _call(
         app,
@@ -233,13 +234,13 @@ def test_only_one_encounter_runs_and_participants_join_in_order(
         "create_encounter_map",
         {
             "name": "Other Green",
-            "location": TOWN,
+            "location": handle_of(app, campaign_id, TOWN),
             "columns": 5,
             "rows": 5,
             "description": "Elsewhere.",
         },
     )
-    refused = _call(app, campaign_id, "start_encounter", {"map": "Other Green"})
+    refused = _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, "Other Green")})
     assert "already in progress" in refused["error"]
 
 
@@ -252,10 +253,10 @@ def test_a_joining_participant_is_placed_at_their_side_edge(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Moss", "location": TOWN, "description": "A bramble."},
+        {"name": "Moss", "location": handle_of(app, campaign_id, TOWN), "description": "A bramble."},
     )
 
-    added = _call(app, campaign_id, "add_participant", {"name": "Moss", "auto_place": True})
+    added = _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Moss"), "auto_place": True})
 
     assert added["side"] == "foes"
     assert (added["column"], added["row"]) == (9, 0)
@@ -263,7 +264,7 @@ def test_a_joining_participant_is_placed_at_their_side_edge(
     assert state.encounter is not None
     assert state.encounter.cells[name_key("Moss")] == (9, 0)
 
-    manual = _call(app, campaign_id, "add_participant", {"name": "Pip"})
+    manual = _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Pip")})
     assert "column" not in manual
 
 
@@ -277,7 +278,7 @@ def test_stage_encounter_starts_and_places_a_whole_roster(
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "columns": 12, "rows": 12, "description": "Yard."},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "columns": 12, "rows": 12, "description": "Yard."},
     )
     assert "error" not in _call(
         app,
@@ -285,7 +286,7 @@ def test_stage_encounter_starts_and_places_a_whole_roster(
         "create_npc",
         {
             "name": "Mott",
-            "location": TOWN,
+            "location": handle_of(app, campaign_id, TOWN),
             "description": "A foreman.",
             "armor": 12,
             "attacks": [{"name": "hook", "dice": "1d6+1"}],
@@ -298,7 +299,7 @@ def test_stage_encounter_starts_and_places_a_whole_roster(
         "create_npc",
         {
             "name": "Oss",
-            "location": TOWN,
+            "location": handle_of(app, campaign_id, TOWN),
             "description": "A hired man.",
             "attacks": [{"name": "hatchet", "dice": "1d6"}],
         },
@@ -309,7 +310,7 @@ def test_stage_encounter_starts_and_places_a_whole_roster(
         campaign_id,
         "stage_encounter",
         {
-            "map": MAP,
+            "map": handle_of(app, campaign_id, MAP),
             "roster": [
                 {"name": "Mott", "side": "foes", "column": 10, "row": 2},
                 {"name": "Oss", "side": "foes"},
@@ -340,7 +341,7 @@ def test_stage_encounter_can_add_reinforcements_and_refuses_a_wrong_map(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Moss", "location": TOWN, "description": "A bramble."},
+        {"name": "Moss", "location": handle_of(app, campaign_id, TOWN), "description": "A bramble."},
     )
 
     added = _call(app, campaign_id, "stage_encounter", {"roster": [{"name": "Moss"}]})
@@ -350,7 +351,7 @@ def test_stage_encounter_can_add_reinforcements_and_refuses_a_wrong_map(
         app,
         campaign_id,
         "stage_encounter",
-        {"map": "Other", "roster": [{"name": "Moss"}]},
+        {"map": "other", "roster": [{"name": "Moss"}]},
     )
     assert "there is no map with ref" in wrong["error"]
 
@@ -364,7 +365,7 @@ def test_stage_encounter_validates_the_roster(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Moss", "location": TOWN, "description": "A bramble."},
+        {"name": "Moss", "location": handle_of(app, campaign_id, TOWN), "description": "A bramble."},
     )
     duplicate = _call(
         app,
@@ -448,12 +449,12 @@ def test_participant_off_the_encounter_location_gets_a_warning(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Wren", "location": "Far Shore", "description": "A ferry hand."},
+        {"name": "Wren", "location": handle_of(app, campaign_id, "Far Shore"), "description": "A ferry hand."},
     )
-    added = _call(app, campaign_id, "add_participant", {"name": "Wren"})
+    added = _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Wren")})
     assert added["added"] == "Wren"
     assert "not at Mossbell Hollow" in added["warning"]
-    assert _call(app, campaign_id, "remove_participant", {"name": "Wren"}) == {"removed": "Wren"}
+    assert _call(app, campaign_id, "remove_participant", {"ref": handle_of(app, campaign_id, "Wren")}) == {"removed": "Wren"}
 
 
 def test_participant_with_no_attacks_gets_a_warning(
@@ -467,10 +468,10 @@ def test_participant_with_no_attacks_gets_a_warning(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Wren", "location": TOWN, "description": "A ferry hand."},
+        {"name": "Wren", "location": handle_of(app, campaign_id, TOWN), "description": "A ferry hand."},
     )
 
-    added = _call(app, campaign_id, "add_participant", {"name": "Wren"})
+    added = _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Wren")})
 
     assert added["added"] == "Wren"
     assert "has no attacks" in added["warning"]
@@ -498,7 +499,7 @@ def test_placement_is_bounded_occupied_and_movement_limited(
         app,
         campaign_id,
         "place_participant",
-        {"name": "Pip", "column": 9, "row": 0, "force": True},
+        {"ref": handle_of(app, campaign_id, "Pip"), "column": 9, "row": 0, "force": True},
         CAIRN_GRID,
     )
     assert forced["placed"] == "Pip"
@@ -507,7 +508,7 @@ def test_placement_is_bounded_occupied_and_movement_limited(
         app,
         campaign_id,
         "place_participant",
-        {"name": "Pip", "column": 19, "row": 19, "force": True},
+        {"ref": handle_of(app, campaign_id, "Pip"), "column": 19, "row": 19, "force": True},
         CAIRN_GRID,
     )
     assert occupied["placed"] == "Pip"
@@ -535,9 +536,9 @@ def test_only_the_acting_participant_may_move_during_a_turn(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Wren", "location": TOWN, "description": "A ferry hand."},
+        {"name": "Wren", "location": handle_of(app, campaign_id, TOWN), "description": "A ferry hand."},
     )
-    assert _call(app, campaign_id, "add_participant", {"name": "Wren"})["added"] == "Wren"
+    assert _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Wren")})["added"] == "Wren"
     assert _place(app, campaign_id, "Wren", 0, 0)["placed"] == "Wren"
 
     # The acting character still moves normally.
@@ -547,7 +548,7 @@ def test_only_the_acting_participant_may_move_during_a_turn(
         app,
         campaign_id,
         "place_participant",
-        {"name": "Ada", "column": 2, "row": 1, "force": True},
+        {"ref": handle_of(app, campaign_id, "Ada"), "column": 2, "row": 1, "force": True},
         CAIRN_GRID,
     )
     assert forced["placed"] == "Ada"
@@ -644,9 +645,9 @@ def test_an_ended_encounter_leaves_everyone_on_the_map(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Wren", "location": "Far Shore", "description": "A ferry hand."},
+        {"name": "Wren", "location": handle_of(app, campaign_id, "Far Shore"), "description": "A ferry hand."},
     )
-    _call(app, campaign_id, "add_participant", {"name": "Wren"})
+    _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Wren")})
     _place(app, campaign_id, "Wren", 1, 2)
 
     assert _call(app, campaign_id, "end_encounter", {})["ended"] == "encounter"
@@ -663,7 +664,7 @@ def test_removing_the_acting_participant_passes_the_turn_on(
     client, campaign_id = _encounter_with(client_factory, columns=10, rows=10)
     app = client.app
     _begin(app, campaign_id, "Pip")
-    assert _call(app, campaign_id, "remove_participant", {"name": "Pip"}) == {"removed": "Pip"}
+    assert _call(app, campaign_id, "remove_participant", {"ref": handle_of(app, campaign_id, "Pip")}) == {"removed": "Pip"}
     state = _encounter(app, campaign_id).encounter
     assert state.acting is None
     assert state.order == ["Ada"]
@@ -879,10 +880,10 @@ def test_guards_protect_participants_maps_and_locations(client_factory: Callable
     app = client.app
     _place(app, campaign_id, "Ada", 19, 19, grid=None)
 
-    assert "in the encounter" in _call(app, campaign_id, "delete_npc", {"name": "Pip"})["error"]
+    assert "in the encounter" in _call(app, campaign_id, "delete_npc", {"ref": handle_of(app, campaign_id, "Pip")})["error"]
     assert (
         "in use by the encounter"
-        in _call(app, campaign_id, "delete_encounter_map", {"name": MAP})["error"]
+        in _call(app, campaign_id, "delete_encounter_map", {"ref": handle_of(app, campaign_id, MAP)})["error"]
     )
     shrink = {"name": MAP, "columns": 10, "rows": 10, "description": "Smaller."}
     assert "error" in _call(app, campaign_id, "update_encounter_map", shrink)
@@ -894,7 +895,7 @@ def test_guards_protect_participants_maps_and_locations(client_factory: Callable
         "create_encounter_map",
         {
             "name": "Shore Green",
-            "location": "Far Shore",
+            "location": handle_of(app, campaign_id, "Far Shore"),
             "columns": 5,
             "rows": 5,
             "description": "Pebbles.",
@@ -902,7 +903,7 @@ def test_guards_protect_participants_maps_and_locations(client_factory: Callable
     )
     assert (
         "encounter map"
-        in _call(app, campaign_id, "delete_location", {"name": "Far Shore"})["error"]
+        in _call(app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Far Shore")})["error"]
     )
 
 
@@ -1133,7 +1134,7 @@ def test_player_turn_starts_automatically_and_ends_by_button(
     assert state.encounter.round == 2
 
     # With only the party left, ending a player turn still starts the next round's turn.
-    _call(app, campaign_id, "remove_participant", {"name": "Pip"})
+    _call(app, campaign_id, "remove_participant", {"ref": handle_of(app, campaign_id, "Pip")})
     assert _end(app, campaign_id, "Ada", by_player=True) == {"ended_turn": "Ada"}
     assert _encounter(app, campaign_id).encounter.acting == "Ada"
 
@@ -1245,7 +1246,7 @@ def test_an_idle_player_turn_has_no_explicit_begin_form(
 ):
     client, campaign_id = _encounter_with(client_factory, columns=10, rows=10)
     app = client.app
-    _call(app, campaign_id, "remove_participant", {"name": "Pip"})
+    _call(app, campaign_id, "remove_participant", {"ref": handle_of(app, campaign_id, "Pip")})
 
     assert _encounter(app, campaign_id).encounter.acting is None
     page = client.get(f"/campaigns/{campaign_id}").text
@@ -1300,12 +1301,12 @@ def test_encounter_map_can_be_renamed_and_moved_while_in_use(
         campaign_id,
         "update_encounter_map",
         {
-            "name": MAP,
+            "name": handle_of(app, campaign_id, MAP),
             "columns": 12,
             "rows": 12,
             "description": "Smaller now.",
             "new_name": "Green Two",
-            "location": "Far Shore",
+            "location": handle_of(app, campaign_id, "Far Shore"),
         },
     )
     assert renamed == {
@@ -1337,7 +1338,7 @@ def test_encounter_map_rename_keeps_its_own_name_and_refuses_clashes(
         "create_encounter_map",
         {
             "name": "Shore Green",
-            "location": TOWN,
+            "location": handle_of(app, campaign_id, TOWN),
             "columns": 5,
             "rows": 5,
             "description": "Pebbles.",
@@ -1347,7 +1348,7 @@ def test_encounter_map_rename_keeps_its_own_name_and_refuses_clashes(
 
     clash = _call(app, campaign_id, "update_encounter_map", {**base, "new_name": "shore GREEN"})
     assert "already" in clash["error"]
-    nowhere = _call(app, campaign_id, "update_encounter_map", {**base, "location": "Nowhere"})
+    nowhere = _call(app, campaign_id, "update_encounter_map", {**base, "location": "nowhere"})
     assert "there is no place with ref" in nowhere["error"]
     blank = _call(app, campaign_id, "update_encounter_map", {**base, "new_name": "   "})
     assert "error" in blank

@@ -28,6 +28,7 @@ from tests.factories import (
     create_campaign,
     create_character,
     db,
+    handle_of,
     open_campaign,
     place_pc,
     send_message,
@@ -404,17 +405,17 @@ def test_an_encounter_turn_belongs_to_the_characters_owner(
         "create_encounter_map",
         {
             "name": "Hollow Yard",
-            "location": "Mossbell Hollow",
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
             "columns": 6,
             "rows": 6,
             "description": "Open ground.",
         },
     )
-    assert _call(app, campaign_id, "start_encounter", {"map": "Hollow Yard"})["started"] == (
+    assert _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, "Hollow Yard")})["started"] == (
         "encounter"
     )
-    assert _call(app, campaign_id, "add_participant", {"name": "Ada"})["added"] == "Ada"
-    assert _call(app, campaign_id, "add_participant", {"name": "Brenna"})["added"] == "Brenna"
+    assert _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada")})["added"] == "Ada"
+    assert _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Brenna")})["added"] == "Brenna"
 
     with db(app) as session:
         encounters.begin_turn(session, campaign_id, "Ada")

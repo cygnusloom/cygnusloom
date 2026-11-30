@@ -43,7 +43,6 @@ def _tools(app: FastAPI, campaign_id: int) -> world.WorldTools:
 
 def _seeded_names() -> set[str]:
     """The handles a seeded region gets: its name, slugged."""
-    from cygnusloom.services.refs import slug
 
     return {region.name for region in LIBRARY.setting_template("twin-lakes").regions}
 
