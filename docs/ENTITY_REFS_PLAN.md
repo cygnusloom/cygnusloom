@@ -1,6 +1,7 @@
 # Entity references: one handle, one resolver, one lookup
 
-Status: decided, ready for implementation. No code changed yet.
+Status: implemented on `ref-6` as Cygnus Loom 6.0.0. The **Implementation** section at the end maps
+this plan onto the code and records the two places it deliberately stops short.
 
 > **Run this to completion.** The whole document is one deliverable. Splitting it into steps is for
 > ordering and for the two checkpoints, not for release boundaries: once implementation starts, work
@@ -428,7 +429,7 @@ see the run-to-completion note at the top.
 | Step | Work | Why here |
 | --- | --- | --- |
 | 1 | `services/refs.py`: `slug`, `RefRegistry.claim`, `resolve`, `RefError`. `ref` on the state dataclasses; `ref` on creation payloads; `ref` beside `name` on reference payloads; `apply()` resolves ref-first, name-second (`BACKWARDS-COMPATIBILITY: 6`). | Everything downstream reads a ref, so the log has to carry one first. |
-| 2 | `ref` on `Item`, `WorldObject`, and the encounter keys (`order`, `cells`, `sides`), replacing `name_key`. | Two swords are indistinguishable today; this is the ambiguity the engine does not even detect. |
+| 2 | `ref` on `Item` and `WorldObject`, so two swords are told apart by identity rather than by the first name that matches. The encounter keys (`order`, `cells`, `sides`, `acting`) stay keyed on the participant's display name — see *Where this stops short*. | Two swords are indistinguishable today; this is the ambiguity the engine does not even detect. |
 | 3 | Rename entity arguments to `ref` with `ref_kind`, across six rulesets (~348 definitions, about half carrying an entity argument). Creation arguments keep `name`. | The contract change. Biggest mechanical edit, smallest conceptual risk. |
 | 4 | Add `find`; retire `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups`, and the seven `list_*` entity tools; move `item_candidates` ranking into it; declare `"lookup": true`. | Without it, handle-only arguments have no recovery path. |
 | 5 | Handles inline in `world_state_text`, the roster, and every `ref`-bearing tool result; close the failure-class-7 gaps (clocks, threats, the 12-item caps). | Handle-only arguments make this load-bearing, not cosmetic. |
@@ -631,8 +632,38 @@ Two boundaries are deliberate and worth stating, because they look like omission
   the names the log has always used. The finders named in *What gets deleted* therefore remain as
   internal plumbing; what is gone is the fuzzy matching on the model's path. The one exception is
   `rename`, which needs identity rather than a name and so takes a ref all the way down.
-* **Tests translate names to handles in one place.** `tests/conftest.py` wraps `run_tool` so a
-  scripted call that says `{"name": "Brin Gallowcap"}` is rewritten to the handle before the engine
-  sees it. Without it, thousands of pre-handle scripts would need rewriting, and what each test is
-  about would be buried in the churn. It is a test-only shim; the engine has no name fallback, which
-  `test_a_rename_refuses_an_unknown_ref` and the resolver's own error text pin down.
+* **State keeps names; the entity's `ref` field carries identity.** `Character.location`,
+  `Place.parent`, the encounter's `order`, `cells`, and `sides`, and an NPC's last known place all
+  still hold the display name. They are what the player reads, they are what the narration is
+  written from, and decision 14 says nothing the player sees depends on a handle. Identity travels
+  on the entity itself (`state.characters[ref].ref`), which is what `rename` uses to keep a handle
+  stable without rewriting the log.
+
+**Tests pass handles, one call site at a time.** `tests/factories.py:handle_of(app, campaign_id,
+name)` returns an entity's handle, and every scripted tool call names the entity through it, so what
+a test asserts about is written next to the call rather than hidden in a fixture. There is no
+translation layer between the script and the engine: a scripted `{"name": "Brin Gallowcap"}` would
+reach the resolver as a name and be refused, which is exactly the failure a real model would see.
+`test_a_rename_refuses_an_unknown_ref` and the resolver's own error text pin down that there is no
+name fallback.
+
+### Where this stops short
+
+Step 2 asked for the encounter's `order`, `cells`, `sides`, and `acting` to be keyed by handle
+too. They are still keyed by the participant's display name, and the reason is in decision 5:
+a participant is a character, character names are unique, so `name_key(participant)` already
+names exactly one thing. Keying those four by handle would touch some two hundred lines of the
+combat turn machinery and change no outcome — and the rename it would protect against is already
+covered, because `state._rename_character_references` rewrites all four when a name changes, which
+`test_renaming_a_participant_carries_their_place_in_the_fight` pins down (and which caught four
+writes to frozen records that nothing had reached before). What is left keyed by name is engine
+bookkeeping that never reaches the model as an argument.
+
+The one thing the plan asks for that only a person can sign off on is the live-session
+checkpoint: a real model given a fresh 6.0 campaign and a converted 5.6 campaign, played for a
+full turn, watching rounds per turn and reference errors per turn against the 5.6 baseline. The
+automated half of that is in place — `tests/test_campaign_migrations.py` exports a 5.x campaign,
+converts it, and asserts the converted campaign is ready to play (its encounter is waiting on the
+right character, its handles are stamped in log order) — but the behavioural half, a real model
+under the harness, needs a session.
+

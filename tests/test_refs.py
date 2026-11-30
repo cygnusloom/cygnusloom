@@ -9,6 +9,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from cygnusloom.services.common import InvalidInput
+from cygnusloom.services.events import (
+    NPC_KIND,
+    CampaignState,
+    Character,
+    KnownNpc,
+    Storyline,
+    name_key,
+)
 
 from .factories import campaign_ready_fast, open_campaign, tools_for
 
@@ -136,3 +144,30 @@ def test_a_handle_survives_a_fold_after_a_rename(
     after = open_campaign(app, campaign_id)
     assert after.pcs()[0].ref == before
     assert after.pcs()[0].name == "Moved Name"
+
+
+def test_a_rename_moves_every_name_the_state_holds() -> None:
+    """What the player knows of an NPC and a storyline's cast are frozen records, so the sweep
+    that follows a rename has to replace them rather than assign to them."""
+    state = CampaignState()
+    state.characters[name_key("Pip")] = Character(
+        kind=NPC_KIND,
+        name="Pip",
+        location="The Inn",
+        description="A courier.",
+        personality="",
+        accent="",
+        quirks=[],
+        ref="pip",
+    )
+    state.known[name_key("Pip")] = KnownNpc(name="Pip", location="The Inn")
+    state.storylines[1] = Storyline(
+        id=1, name="The Missing Ledger", characters=("Pip", "Ada"), locations=("The Inn",)
+    )
+
+    state.rename("Pip", "Pipkin", "pip")
+
+    assert state.characters["pipkin"].ref == "pip"
+    assert state.known["pipkin"].name == "Pipkin"
+    assert state.known["pipkin"].location == "The Inn"
+    assert state.storylines[1].characters == ("Pipkin", "Ada")

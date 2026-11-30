@@ -1192,16 +1192,24 @@ class CampaignState:
         old_key, new_key = name_key(old), name_key(new)
         known = self.known.pop(old_key, None)
         if known is not None:
-            known.name = new
-            self.known[new_key] = known
+            self.known[new_key] = replace(known, name=new)
         for character in self.characters.values():
             if name_key(character.employer) == old_key:
                 character.employer = new
-        for storyline in self.storylines.values():
-            storyline.characters = tuple(new if name_key(entry) == old_key else entry for entry in storyline.characters)
+        for key, storyline in list(self.storylines.items()):
+            if old_key in {name_key(entry) for entry in storyline.characters}:
+                self.storylines[key] = replace(
+                    storyline,
+                    characters=tuple(
+                        new if name_key(entry) == old_key else entry
+                        for entry in storyline.characters
+                    ),
+                )
         encounter = self.encounter
         if encounter is not None:
-            encounter.order = [new if name_key(entry) == old_key else entry for entry in encounter.order]
+            encounter.order = [
+                new if name_key(entry) == old_key else entry for entry in encounter.order
+            ]
             for key in ("cells", "sides", "attacked_with", "hit_with", "hit_targets"):
                 table = getattr(encounter, key, None)
                 if isinstance(table, dict) and old_key in table:
@@ -1212,7 +1220,9 @@ class CampaignState:
             self.experience_award_keys[new_key] = self.experience_award_keys.pop(old_key)
         for pool in self.encounter_experience.values():
             pool.party = [new if name_key(entry) == old_key else entry for entry in pool.party]
-            pool.defeated = tuple(new if name_key(entry) == old_key else entry for entry in pool.defeated)
+            pool.defeated = tuple(
+                new if name_key(entry) == old_key else entry for entry in pool.defeated
+            )
 
     def _rename_place_references(self, old: str, new: str) -> None:
         "Rewrite every stored name of a renamed place."
@@ -1223,11 +1233,18 @@ class CampaignState:
         for key, place in list(self.places.items()):
             if place.parent is not None and name_key(place.parent) == old_key:
                 self.places[key] = replace(place, parent=new)
-        for known in self.known.values():
+        for key, known in list(self.known.items()):
             if name_key(known.location) == old_key:
-                known.location = new
-        for storyline in self.storylines.values():
-            storyline.locations = tuple(new if name_key(entry) == old_key else entry for entry in storyline.locations)
+                self.known[key] = replace(known, location=new)
+        for key, storyline in list(self.storylines.items()):
+            if old_key in {name_key(entry) for entry in storyline.locations}:
+                self.storylines[key] = replace(
+                    storyline,
+                    locations=tuple(
+                        new if name_key(entry) == old_key else entry
+                        for entry in storyline.locations
+                    ),
+                )
         encounter = self.encounter
         if encounter is not None and name_key(encounter.location) == old_key:
             encounter.location = new

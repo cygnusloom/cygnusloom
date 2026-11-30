@@ -1505,3 +1505,29 @@ def test_group_by_side_finds_the_party_under_its_own_side_name():
     group_by_side(encounter, keep_turn=False, party={"the vanes"})
 
     assert encounter.order == ["Quail", "Hesta", "Marn", "Gull"]
+
+
+def test_renaming_a_participant_carries_their_place_in_the_fight(
+    client_factory: Callable[[], TestClient],
+):
+    """The fight keys its order, cells, sides, and running turn on the participant's name, so a
+    rename has to move all four and leave the handle alone."""
+    client, campaign_id = _encounter_with(client_factory)
+    app = client.app
+    pip = handle_of(app, campaign_id, "Pip")
+    _place(app, campaign_id, "Ada", 4, 4)
+    _place(app, campaign_id, "Pip", 0, 1)
+    _begin(app, campaign_id, "Pip")
+    before = _encounter(app, campaign_id).encounter
+    assert before is not None
+    assert before.order == ["Pip", "Ada"]
+    assert before.acting == "Pip"
+
+    _ctx(app, campaign_id).world.rename(pip, "Pipkin")
+    after = _encounter(app, campaign_id).encounter
+    assert after is not None
+    assert after.order == ["Pipkin", "Ada"]
+    assert after.acting == "Pipkin"
+    assert after.cells == {"ada": (4, 4), "pipkin": (0, 1)}
+    assert after.sides == {"pipkin": before.sides["pip"], "ada": before.sides["ada"]}
+    assert _encounter(app, campaign_id).characters["pipkin"].ref == pip
