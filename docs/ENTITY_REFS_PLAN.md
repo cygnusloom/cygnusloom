@@ -550,22 +550,39 @@ not the strictness itself.
 
 ## Remaining open items
 
-Smaller than the ten decisions, and each has a recommendation that implementation can take unless
-someone objects.
+Six points that would otherwise be guessed at during implementation. Each lists the options and a
+recommendation; none of them changes the ten decisions above.
 
-1. **What `find` does with no match.** Recommendation: always return the nearest rows even when the
-   score is weak, plus a one-line hint naming the create tool for that kind
-   (`"no character matches 'marn' well; create one with create_npc"`). The hint is what stops the
-   GM inventing a handle, and it needs one threshold constant.
-2. **Whether handles ever reach the player.** Recommendation: GM-only for 6.0. The compendium, the
-   sheets, and narration keep using names. Stable handles would make good URLs later, but that is a
-   UI change with no GM benefit and does not need to ride along.
-3. **A rename shown to the player.** Recommendation: mark the entity as "formerly <old name>" in the
-   world state for one turn after a rename. The narrator writes from the prompt, and the player last
-   saw the old name, so without the marker the next scene can appear to introduce a stranger.
-4. **Arguments that accept either space** (`feature`, `move`, and anything a character can invent).
-   Recommendation: resolve instance first, ruleset content second, and have the result say which
-   answered, so the GM can tell an invented feature from a rule-set one.
+1. **What `find` returns when nothing matches well.** The GM's failure mode is inventing a handle,
+   so a hint naming the create tool for that kind (`"no character matches 'marn'; create one with
+   create_npc"`) converts a dead end into a next step. Open: whether to also return near-miss rows,
+   which helps a paraphrase ("the smithy" → "Vane's Forge") and risks anchoring on the wrong entry.
+   *Recommendation: rows above a similarity threshold, plus the create hint always.*
+2. **Where a handle may be visible.** Players refer to things by name, which is why names stay
+   unique. Showing handles in the compendium, the sheets, or the URL invites players to think in
+   ids. *Recommendation: GM-only; stable URLs are a separate, later win.*
+3. **How a rename is announced.** The narrator writes from the prompt and the player last saw the
+   old name, so an unmarked rename reads as a stranger arriving. *Recommendation: show
+   `formerly <old name>` in the world state for one turn.*
+4. **Arguments that can mean either space.** `feature` and `move` may be ruleset content or
+   something the character invented, and custom features get ids from names with `-2` suffixing
+   (`custom_features.py:63-71`), so an invented "Fireball" can collide with the ruleset's.
+   *Recommendation: instance first, the result says which answered, and creating an invented
+   feature refuses a name that collides with ruleset content.*
+5. **How a name becomes a slug.** `alias_key` strips every non-ASCII character, so "Éowyn" becomes
+   `owyn` and a name in a non-Latin script becomes the empty string — `claim("")` would hand out
+   one handle for every such entity. Length matters too: "Brenna the Younger of Ash Hollow" would
+   put a 36-character handle in the prompt on every mention. *Recommendation: NFKD transliteration,
+   kebab-case, capped around 24 characters at a word boundary, with a kind-based fallback only when
+   the result would be empty.*
+6. **The `list_*` family.** `find(kind="faction")` with an empty query is `list_factions`. Keeping
+   both recreates the "six tools do the same thing" problem this change exists to remove, but they
+   are named in prompt prose and tests. *Recommendation: retire `list_factions`, `list_clocks`,
+   `list_threats`, `list_vehicles`, `list_improvements`, `list_projects`, and
+   `list_custom_features`; keep `list_documents`, `list_dice_tables`, `list_modules`, and
+   `list_site_types`, which index things rather than entities.*
+
+Once these are decided they move into the Decisions table and this section is deleted.
 
 ## History
 
