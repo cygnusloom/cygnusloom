@@ -435,6 +435,9 @@
     "tag": "enchantment",
     "rank": 1,
     "turn_resource": "action",
+    "imposes": [
+      "blessed"
+    ],
     "groups": [
       "cleric",
       "paladin"

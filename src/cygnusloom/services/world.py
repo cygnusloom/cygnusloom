@@ -4562,6 +4562,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             "rank": found.rank,
             "description": found.description,
             "effects": [dict(effect) for effect in found.effects],
+            "imposes": list(found.imposes),
             "rules": list(found.rules),
         }
 

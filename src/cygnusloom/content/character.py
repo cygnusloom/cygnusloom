@@ -465,6 +465,9 @@ class Feature:
     # The effects run when the feature is granted while a character is created, in the order
     # they are given. See FEATURE_EFFECT_OPS.
     effects: tuple[Mapping[str, Any], ...] = ()
+    # Conditions this feature places on each target when it is cast, by id, such as the
+    # Blessed condition Bless gives. See ConditionRules.
+    imposes: tuple[str, ...] = ()
     # The reactions the feature may take to moves, checks, and reaction rolls. See Reaction.
     reactions: tuple[Reaction, ...] = ()
     # A passive defense floor, optionally restricted by equipped armor or shields.
@@ -2279,6 +2282,7 @@ def load_feature(
         rank=rank,
         groups=groups,
         effects=_feature_effects(data.get("effects", []), label, stats, skills, counters),
+        imposes=_text_list(data.get("imposes", []), "imposes", label),
         reactions=_feature_reactions(data.get("reactions", []), label),
         defense_floor=_defense_floor(data.get("defense_floor"), counters, stats, label),
         defense_bonus=defense_bonus,

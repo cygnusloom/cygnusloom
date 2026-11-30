@@ -1136,6 +1136,8 @@ SITUATIONAL_MODIFIERS = (
     "speed",
 )
 CONDITION_ROLL_MODES = ("advantage", "disadvantage")
+# The rolls a condition may add dice to, such as Bless's 1d4 on attack rolls and saves.
+CONDITION_DICE_ROLLS = ("attack", "check", "save")
 # The `end_condition` id that ends every condition the character holds.
 ALL_CONDITIONS = "*"
 # `if_higher` compares the roll with the maximum; `if_above_current` compares it with the current score.
@@ -1185,6 +1187,9 @@ class ConditionRules:
     derived: DerivedRule | None = None
     # Amounts added to a move's total while the condition holds, by stat id or ALL_STATS.
     modifies: Mapping[str, int] = field(default_factory=dict)
+    # Extra dice added to a roll while the condition holds, by the kind of roll. A leading
+    # minus subtracts the roll, as Bane's 1d4 does.
+    modifier_dice: Mapping[str, str] = field(default_factory=dict)
     # Advantage or disadvantage this condition imposes, keyed by the kind of roll.
     roll_modes: Mapping[str, str] = field(default_factory=dict)
     # Whether the condition stops the character from taking actions at all.
@@ -1203,6 +1208,8 @@ class ConditionRules:
     level_counter: str = ""
     level_max: int = 0
     modifies_per_level: Mapping[str, int] = field(default_factory=dict)
+    # Movement cells the condition takes away this turn, such as Slow's two.
+    speed_penalty: int = 0
     speed_penalty_per_level: int = 0
     # A condition may make the character resistant to every damage type, or immune to other
     # conditions.
@@ -3945,6 +3952,7 @@ def _build_world_content(template: WorldTemplate, rule_set: RuleSet) -> WorldCon
         for d in own
         if d.type == "feature"
     }
+    _check_imposes(features.values(), rule_set.conditions, name)
     items = {
         d.id: load_item(
             d,
@@ -4523,6 +4531,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "tag",
             "rank",
             "effects",
+            "imposes",
             "reactions",
             "defense_floor",
             "defense_bonus",
@@ -5384,6 +5393,7 @@ def _build_rule_set(
         raise ContentError(f"{template}: more than one combat definition")
     condition_ends = _names(head.data, "condition_ends", template)
     conditions = _load_conditions(definitions, character, condition_ends, template)
+    _check_imposes(character.features.values(), conditions, template)
     stored_conditions = frozenset(c.id for c in conditions.values() if c.derived is None)
     counters = _load_counters(definitions, character, stored_conditions, template)
     character = replace(
@@ -8981,6 +8991,7 @@ def _load_conditions(
                 "on_end",
                 "derived",
                 "modifies",
+                "modifier_dice",
                 "roll_modes",
                 "prevents_actions",
                 "speed_zero",
@@ -8991,6 +9002,7 @@ def _load_conditions(
                 "level_counter",
                 "level_max",
                 "modifies_per_level",
+                "speed_penalty",
                 "speed_penalty_per_level",
                 "resistance_all",
                 "condition_immunities",
@@ -9024,6 +9036,7 @@ def _load_conditions(
             on_end=on_end,
             derived=derived,
             modifies=_load_modifies(d.data.get("modifies", {}), character, label),
+            modifier_dice=_load_modifier_dice(d.data.get("modifier_dice", {}), label),
             roll_modes=_load_roll_modes(d.data.get("roll_modes", {}), label),
             prevents_actions=_flag_default(d.data, "prevents_actions", label, False),
             speed_zero=_flag_default(d.data, "speed_zero", label, False),
@@ -9036,6 +9049,7 @@ def _load_conditions(
             modifies_per_level=_load_modifies(
                 d.data.get("modifies_per_level", {}), character, label
             ),
+            speed_penalty=(_optional_whole(d.data, "speed_penalty", label) or 0),
             speed_penalty_per_level=(
                 _optional_whole(d.data, "speed_penalty_per_level", label) or 0
             ),
@@ -9052,6 +9066,42 @@ def _load_conditions(
                     f"condition {condition_id!r}"
                 )
     return conditions
+
+
+def _check_imposes(
+    features: Iterable[Feature], conditions: Mapping[str, ConditionRules], template: str
+) -> None:
+    """A feature may only impose a condition the rule set defines."""
+    for feature in features:
+        for condition_id in feature.imposes:
+            if condition_id not in conditions:
+                raise ContentError(
+                    f"{template}: feature {feature.id!r} imposes unknown condition "
+                    f"{condition_id!r}"
+                )
+
+
+def _load_modifier_dice(value: object, label: str) -> dict[str, str]:
+    """The dice a condition adds to a kind of roll. A formula may start with a minus to
+    subtract its roll, such as Bane's 1d4."""
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: 'modifier_dice' must be an object")
+    dice: dict[str, str] = {}
+    for kind, formula in value.items():
+        if kind not in CONDITION_DICE_ROLLS:
+            raise ContentError(
+                f"{label}: 'modifier_dice' names no roll ({kind!r}); it takes "
+                f"{', '.join(CONDITION_DICE_ROLLS)}"
+            )
+        text = str(formula).strip()
+        if text[:1] in "+-":
+            text = text[1:]
+        if not is_formula(text):
+            raise ContentError(
+                f"{label}: 'modifier_dice' {kind!r} must be a dice formula such as 1d4"
+            )
+        dice[str(kind)] = str(formula).strip()
+    return dice
 
 
 def _load_roll_modes(value: object, label: str) -> dict[str, str]:

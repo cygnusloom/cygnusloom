@@ -198,6 +198,7 @@ class PeopleMixin:
         attacks: Sequence[Mapping[str, Any]] | None = None,
         species: str | None = None,
         pronouns: str | None = None,
+        hp_tier: str | None = None,
     ) -> dict[str, Any]:
         people = None if species is None else npc_species(self.species, species)
         with session_scope(self.engine) as db:
@@ -219,6 +220,9 @@ class PeopleMixin:
                 plus=self.plus,
                 species=people,
                 pronouns=pronouns,
+                hp_tier=hp_tier,
+                npc_hp=self.npc_hp,
+                npc_hp_stat=self.npc_hp_stat,
             )
             if result["statted"] and armor is None:
                 self._initialize_generated_defense(db, name)

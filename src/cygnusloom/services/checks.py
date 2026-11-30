@@ -19,6 +19,7 @@ from cygnusloom.rules.dice import ROLL_MODES, roll_mode_values
 from cygnusloom.services import reactions, resolution
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.conditions import (
+    condition_dice,
     condition_modifier,
     condition_roll_mode,
 )
@@ -191,7 +192,8 @@ def roll_check(
     if check.modifier_cap:
         modifier = max(-check.modifier_cap, min(check.modifier_cap, modifier))
     condition_bonus = condition_modifier(found, conditions, "check")
-    bonus = skill_bonus + stat_bonus + modifier + condition_bonus + armor_penalty
+    dice_bonus, dice_parts = condition_dice(found, conditions, "check", rng, plus=plus)
+    bonus = skill_bonus + stat_bonus + modifier + condition_bonus + dice_bonus + armor_penalty
     rolled_values: list[int] = list(dice_values or [])
     best = reactions.check_best(found, spec, features, skill_id) if skill_id else None
     best_die = _best_of_die(check.dice) if best is not None else ""
@@ -360,6 +362,7 @@ def roll_check(
                     ("situational", modifier),
                     ("conditions", condition_bonus),
                     ("armor", armor_penalty),
+                    *dice_parts,
                 ],
                 result.total,
                 target=target,

@@ -80,7 +80,7 @@ def _fight_and_end(
         tools.add_participant(name)
         tools.harm_character(name, "hp", 999, "a test", force=True)
     for index, name in enumerate(invented, start=1):
-        tools.create_npc(name, "Cave", "A bandit with a chipped blade.")
+        tools.create_npc(name, "Cave", "A bandit with a chipped blade.", hp_tier="average")
         tools.add_participant(name)
         tools.harm_character(name, "hp", 999, "a test", force=True)
     for name in party:

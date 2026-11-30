@@ -293,6 +293,37 @@
     "ends": [
       "turn start",
       "rest"
-    ]
+    ],
+    "speed_penalty": 2
+  },
+  {
+    "type": "condition",
+    "id": "blessed",
+    "label": "Blessed",
+    "description": "You add 1d4 to your attack rolls and saving throws.",
+    "ends": [
+      "time",
+      "magic",
+      "rest"
+    ],
+    "modifier_dice": {
+      "attack": "1d4",
+      "save": "1d4"
+    }
+  },
+  {
+    "type": "condition",
+    "id": "baned",
+    "label": "Baned",
+    "description": "You subtract 1d4 from your attack rolls and saving throws.",
+    "ends": [
+      "time",
+      "magic",
+      "rest"
+    ],
+    "modifier_dice": {
+      "attack": "-1d4",
+      "save": "-1d4"
+    }
   }
 ]

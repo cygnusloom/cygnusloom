@@ -333,6 +333,9 @@ class Character:
     story_only: bool = False
     # A named NPC the story treats as important: at 0 HP it is mortally wounded, not dead.
     important: bool = False
+    # The rule set's HP tier the NPC was given instead of a statblock, such as "serious".
+    # Empty for an NPC built from a statblock or one still at the placeholder hit points.
+    hp_tier: str = ""
     # The ids of rules attached to the NPC. Their text reaches the GM while the NPC is here.
     rules: list[str] = field(default_factory=list)
     # Harm taken so far, by stat id. A stat's current value is its score less its harm, at least 0.

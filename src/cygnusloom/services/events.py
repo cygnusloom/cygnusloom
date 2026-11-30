@@ -945,6 +945,8 @@ class NpcAdded(GameEvent):
     story_only: bool = False
     # A named NPC the story treats as important: at 0 HP it is mortally wounded, not dead.
     important: bool = False
+    # The rule set's HP tier the NPC was given instead of a statblock, such as "serious".
+    hp_tier: str = ""
     rules: list[str] = field(default_factory=list)
     skills: dict[str, int] = field(default_factory=dict)
     feature_choices: dict[str, list[str]] = field(default_factory=dict)
@@ -979,6 +981,7 @@ class NpcAdded(GameEvent):
             large_group=self.large_group,
             story_only=self.story_only,
             important=self.important,
+            hp_tier=self.hp_tier,
             rules=list(self.rules),
             skills=dict(self.skills),
             feature_choices={key: list(values) for key, values in self.feature_choices.items()},
@@ -1035,6 +1038,8 @@ class NpcStatted(GameEvent):
         npc.feature_choices = {key: list(values) for key, values in self.feature_choices.items()}
         npc.stat_modifiers = dict(self.stat_modifiers)
         npc.story_only = False
+        # Resolved stats replace any tier the NPC was given before it had a sheet.
+        npc.hp_tier = ""
 
     def render(self) -> str:
         return f"Character given stats: {self.name}."
@@ -1070,6 +1075,34 @@ class NpcArmed(GameEvent):
 
     def render(self) -> str:
         return f"Character's weapons or armor change: {self.name}."
+
+
+@dataclass(frozen=True)
+class NpcTierSet(GameEvent):
+    """A statblock-less NPC is given the rule set's hit points for its role, such as a
+    companion who fights rather than a bystander. The tier is remembered so the engine knows
+    the hit points were chosen rather than left at the placeholder."""
+
+    kind: ClassVar[str] = "npc.tier_set"
+
+    name: str
+    tier: str
+    stat: str
+    before: int
+    after: int
+    cause: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        npc = state.characters[name_key(self.name)]
+        npc.stats[self.stat] = self.after
+        npc.hp_tier = self.tier
+
+    def render(self) -> str:
+        text = (
+            f"{self.name}'s {_stat_label(self.stat)} goes from {self.before} to "
+            f"{self.after} (the {self.tier} tier)"
+        )
+        return f"{text} ({self.cause})." if self.cause else f"{text}."
 
 
 @dataclass(frozen=True)

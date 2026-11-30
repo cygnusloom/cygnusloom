@@ -1239,6 +1239,19 @@ def add_participant(
         raise InvalidInput(
             f"{character.name} has no stats yet; give them stats with update_npc first"
         )
+    if (
+        character.kind == NPC_KIND
+        and not character.hireling
+        and not character.creature
+        and not character.hp_tier
+        and character.stats.get("hp") is not None
+        and int(character.stats["hp"]) <= 1
+    ):
+        raise InvalidInput(
+            f"{character.name} has no statblock and no HP tier, so they would enter the "
+            "fight with 1 hit point. Give them a bestiary statblock, or an HP tier with "
+            "update_npc where the rule set has tiers, before they join."
+        )
     if side is None:
         side = PARTY_SIDE if character.kind == PC_KIND else FOES_SIDE
     elif not isinstance(side, str) or not side.strip():

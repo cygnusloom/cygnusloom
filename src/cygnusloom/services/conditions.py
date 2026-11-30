@@ -11,6 +11,7 @@ from sqlmodel import Session
 
 from cygnusloom.content.character import CharacterSpec
 from cygnusloom.content.library import ALL_STATS, ALWAYS_CONDITION_END, CombatRules, ConditionRules
+from cygnusloom.rules.dice import roll_total
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     Character,
@@ -101,7 +102,7 @@ def speed_penalty(character: Character, conditions: Mapping[str, ConditionRules]
     if not conditions:
         return 0
     return sum(
-        rules.speed_penalty_per_level * _level(character, rules)
+        rules.speed_penalty + rules.speed_penalty_per_level * _level(character, rules)
         for rules in active_conditions(character, conditions)
     )
 
@@ -198,6 +199,32 @@ def condition_modifier(
             total += rules.modifies.get(key, 0)
             total += rules.modifies_per_level.get(key, 0) * level
     return total
+
+
+def condition_dice(
+    character: Character,
+    conditions: Mapping[str, ConditionRules] | None,
+    kind: str,
+    rng: random.Random,
+    *,
+    plus: str,
+) -> tuple[int, list[tuple[str, int]]]:
+    """The extra dice active conditions add to one kind of roll, rolled now. Returns the
+    total and each condition's contribution by its label, so the log can show what the
+    engine rolled. A formula that starts with a minus subtracts its roll, as Bane does."""
+    if not conditions:
+        return 0, []
+    total = 0
+    parts: list[tuple[str, int]] = []
+    for rules in active_conditions(character, conditions):
+        formula = rules.modifier_dice.get(kind)
+        if not formula:
+            continue
+        sign = -1 if formula.startswith("-") else 1
+        amount = sign * roll_total(formula.lstrip("+-"), rng, plus=plus)
+        total += amount
+        parts.append((rules.label, amount))
+    return total, parts
 
 
 def add_condition(

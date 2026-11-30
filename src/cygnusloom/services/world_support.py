@@ -101,6 +101,7 @@ from cygnusloom.services.events import (
     NpcKnown,
     NpcRemoved,
     NpcStatted,
+    NpcTierSet,
     NpcUpdated,
     OpeningStarted,
     PcAdded,
@@ -269,6 +270,7 @@ def seed_campaign(
             plus=plus,
             story_only=npc.story_only,
             rules=npc.rules,
+            hp_tier=npc.hp_tier or "",
         )
         if base is not None:
             event = _with_statblock(event, base)
@@ -1417,6 +1419,7 @@ def create_npc(
         pronouns=_optional_text(pronouns, "pronouns"),
         important=important,
         species=species,
+        hp_tier=hp_tier or "",
     )
     if base is not None:
         event = _with_statblock(event, base)
@@ -1433,6 +1436,18 @@ def create_npc(
     }
     if event.species:
         result["species"] = event.species
+    hp_stat = npc_hp_stat or "hp"
+    hp = int(event.stats.get(hp_stat, 0))
+    if hp:
+        result["hp"] = hp
+    if base is None and not hp_tier and hp_stat in event.stats and hp <= 1:
+        choices = ", ".join(sorted(npc_hp)) or "none"
+        tier_path = f"an hp_tier ({choices}) with update_npc, or " if npc_hp else ""
+        result["notice"] = (
+            f"{event.name} has no statblock and no HP tier, so they have {hp} hit point"
+            f"{'s' if hp != 1 else ''}. Give them {tier_path}a bestiary statblock before "
+            "they join a fight."
+        )
     return result
 
 
@@ -2092,12 +2107,17 @@ def update_npc(
     plus: str,
     species: str | None = None,
     pronouns: str | None = None,
+    hp_tier: str | None = None,
+    npc_hp: Mapping[str, int] | None = None,
+    npc_hp_stat: str | None = None,
 ) -> dict[str, Any]:
     """Change the NPC's details. Only the given fields change; quirks, if given, replace the list.
     A story-only NPC can be given its stats once, with character, armor, and attacks. An NPC who
     already has stats keeps them, but their attacks and armor can still change: a GM arming an
-    NPC picks up a weapon without rebuilding the sheet. A hireling's description, manner, people,
-    and pronouns can change this way, but its sheet belongs to the player."""
+    NPC picks up a weapon without rebuilding the sheet. A statblock-less NPC can be given an
+    hp_tier, which sets the rule set's hit points for the role they play before a fight. A
+    hireling's description, manner, people, and pronouns can change this way, but its sheet
+    belongs to the player."""
     state = load_state(db, campaign_id)
     npc = _character_named(state, name)
     if npc.kind != NPC_KIND and not npc.hireling:
@@ -2105,7 +2125,7 @@ def update_npc(
     text_given = any(
         value is not None for value in (description, personality, accent, quirks, species, pronouns)
     )
-    stats_given = any(value is not None for value in (character, armor, attacks))
+    stats_given = any(value is not None for value in (character, armor, attacks, hp_tier))
     if not text_given and not stats_given:
         raise InvalidInput(
             "give at least one of description, personality, accent, quirks, species, "
@@ -2118,11 +2138,22 @@ def update_npc(
         )
     statted: NpcStatted | None = None
     armed: NpcArmed | None = None
+    tier_set: NpcTierSet | None = None
     if stats_given:
+        if hp_tier is not None and npc.creature:
+            raise InvalidInput(
+                f"{npc.name} is built from the {npc.creature} statblock, which sets its hit "
+                "points; leave out hp_tier"
+            )
         if npc.story_only:
+            with_tier = character
+            if hp_tier is not None:
+                with_tier = _with_hp_tier(
+                    character, hp_tier, npc_hp or {}, npc_hp_stat, statblock=False
+                )
             try:
-                check_choices(spec, character or {})
-                sheet = resolve(spec, character or {}, rng, plus=plus)
+                check_choices(spec, with_tier or {})
+                sheet = resolve(spec, with_tier or {}, rng, plus=plus)
             except CharacterError as error:
                 raise InvalidInput(str(error)) from error
             _check_sheet_text(sheet)
@@ -2163,6 +2194,18 @@ def update_npc(
                 if armor is None
                 else whole_number(armor, "armor", 0, armor_max or combat.UNCAPPED_ARMOR),
             )
+            if hp_tier is not None:
+                if npc_hp_stat is None or hp_tier not in (npc_hp or {}):
+                    choices = ", ".join(sorted(npc_hp or {})) or "none"
+                    raise InvalidInput(f"Unknown HP tier {hp_tier!r}; choose one of: {choices}")
+                tier_set = NpcTierSet(
+                    name=npc.name,
+                    tier=hp_tier,
+                    stat=npc_hp_stat,
+                    before=int(npc.stats.get(npc_hp_stat, 0)),
+                    after=int((npc_hp or {})[hp_tier]),
+                    cause=f"given the {hp_tier} tier for their part in the story",
+                )
     if text_given:
         record(
             db,
@@ -2193,11 +2236,16 @@ def update_npc(
         record(db, campaign_id, statted)
     if armed is not None:
         record(db, campaign_id, armed)
+    if tier_set is not None:
+        record(db, campaign_id, tier_set)
     result: dict[str, Any] = {
         "updated": "npc",
         "name": npc.name,
         "statted": statted is not None,
     }
+    if tier_set is not None:
+        result["hp_tier"] = tier_set.tier
+        result["hp"] = tier_set.after
     if species is not None:
         result["species"] = species
     if pronouns is not None:
@@ -3167,6 +3215,7 @@ def _npc_event(
     rules: Sequence[str] = (),
     pronouns: str | None = None,
     species: str = "",
+    hp_tier: str = "",
 ) -> NpcAdded:
     """The event that adds an NPC. A trait or character option that is not given is picked at
     random, so the picked values are stored in the event and replays do not roll again. A
@@ -3199,6 +3248,7 @@ def _npc_event(
         rules=list(rules),
         pronouns=pronouns,
         species=species,
+        hp_tier=hp_tier,
         **sheet_fields,
     )
 

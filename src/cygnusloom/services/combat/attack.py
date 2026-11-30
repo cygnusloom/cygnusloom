@@ -9,7 +9,6 @@ from sqlmodel import Session
 
 from cygnusloom.content.character import MASTERY_PROPERTIES, CharacterSpec, ItemTemplate
 from cygnusloom.content.library import (
-    ALL_STATS,
     CombatRules,
     ConditionRules,
     EncounterObject,
@@ -43,9 +42,10 @@ from cygnusloom.services.combat.initiative import _no_initiative_pending
 from cygnusloom.services.combat.save import _save
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import (
-    active_conditions,
     attack_against_mode,
     auto_critical,
+    condition_dice,
+    condition_modifier,
     condition_roll_mode,
     damage_resisted,
     prevents_actions,
@@ -566,7 +566,13 @@ def _strike(
             rolled_dice, natural = roll_mode_values(
                 combat.check_die, rng, plus=plus, mode=roll_mode
             )
-            to_hit = natural + hit_bonus
+            source = load_state(db, campaign_id).characters.get(name_key(attacker))
+            dice_total, _dice_parts = (
+                condition_dice(source, conditions, "attack", rng, plus=plus)
+                if source is not None
+                else (0, [])
+            )
+            to_hit = natural + hit_bonus + dice_total
         else:
             rolled_dice = [] if natural is None else [natural]
         if hit_breakdown is None:
@@ -1055,7 +1061,9 @@ def attack(
     hit_breakdown: dict[str, Any] | None = None
     if combat.hit_mode == "roll_vs_defense":
         hit_dice, natural = roll_mode_values(combat.check_die, rng, plus=plus, mode=roll_mode)
-        to_hit = natural + hit_bonus
+        dice_total, dice_parts = condition_dice(source, conditions, "attack", rng, plus=plus)
+        hit_parts.extend(dice_parts)
+        to_hit = natural + hit_bonus + dice_total
         hit_breakdown = roll_breakdown(
             combat.check_die,
             hit_dice,
@@ -1724,6 +1732,8 @@ def player_attack(
         condition_modifier = _condition_attack_modifier(pc, conditions)
         if condition_modifier:
             hit_parts.append(("conditions", condition_modifier))
+        _dice_total, dice_parts = condition_dice(pc, conditions, "attack", rng, plus=plus)
+        hit_parts.extend(dice_parts)
         to_hit = natural + sum(value for _, value in hit_parts)
         hit_breakdown = roll_breakdown(
             combat.check_die,
@@ -2116,14 +2126,9 @@ def _altitude_attack_mode(
 def _condition_attack_modifier(
     character: Character, conditions: Mapping[str, ConditionRules] | None
 ) -> int:
-    """What the character's conditions add to an attack roll, using their `attack` and wildcard
-    modifiers."""
-    if not conditions:
-        return 0
-    return sum(
-        rules.modifies.get("attack", 0) + rules.modifies.get(ALL_STATS, 0)
-        for rules in active_conditions(character, conditions)
-    )
+    """What the character's conditions add to an attack roll, using their `attack` and
+    wildcard modifiers, including a leveled condition's per-level penalty."""
+    return condition_modifier(character, conditions, "attack")
 
 
 def _shield_round(db: Session, campaign_id: int, target: Character) -> int:

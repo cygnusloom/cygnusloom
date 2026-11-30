@@ -27,6 +27,7 @@ from cygnusloom.rules.dice import ROLL_MODES, is_formula, roll_mode_values, roll
 from cygnusloom.services import spell_targets
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.conditions import (
+    condition_dice,
     condition_modifier,
     condition_roll_mode,
     prevents_actions,
@@ -39,6 +40,7 @@ from cygnusloom.services.events import (
     CharacterSaved,
     CharacterStabilized,
     ClassLevelsChanged,
+    ConditionEnded,
     CounterChanged,
     EffectNoted,
     EncounterAttacked,
@@ -1584,13 +1586,71 @@ def concentration_state(character: Any) -> tuple[str, str, list[dict[str, Any]]]
 
 
 def _concentration_value(
-    spell_id: str, spell_name: str, saves: Sequence[Mapping[str, Any]] = ()
+    spell_id: str,
+    spell_name: str,
+    saves: Sequence[Mapping[str, Any]] = (),
+    conditions: Sequence[str] = (),
+    targets: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """The mark value for a concentration spell, with the saves it still owes."""
+    """The mark value for a concentration spell, with the saves it still owes and the
+    conditions it placed on its targets."""
     value: dict[str, Any] = {"id": spell_id, "name": spell_name}
     if saves:
         value["saves"] = [dict(entry) for entry in saves]
+    if conditions:
+        value["conditions"] = list(conditions)
+    if targets:
+        value["targets"] = list(targets)
     return value
+
+
+def _spell_effects(held: Any) -> tuple[list[str], list[str]]:
+    """The conditions a held concentration mark lists and their targets. A mark recorded
+    before spells imposed conditions, or one that only names its spell id, has none."""
+    if not isinstance(held, Mapping):
+        return [], []
+    conditions = [str(item) for item in held.get("conditions") or ()]
+    targets = [str(item) for item in held.get("targets") or ()]
+    return conditions, targets
+
+
+def _end_spell_conditions(db: Session, campaign_id: int, held: Any) -> None:
+    """End the conditions a concentration spell placed on its targets. The mark carries them,
+    so every way concentration ends, including a failed save or a long rest, removes them.
+    The conditions are spell effects, so they end by magic and have no on-end ops."""
+    conditions, targets = _spell_effects(held)
+    if not conditions or not targets:
+        return
+    state = load_state(db, campaign_id)
+    for target in targets:
+        character = state.characters.get(name_key(target))
+        if character is None:
+            continue
+        for condition in conditions:
+            if condition in character.conditions:
+                record(
+                    db,
+                    campaign_id,
+                    ConditionEnded(name=character.name, condition=condition, how="magic"),
+                )
+
+
+def _end_concentration_record(db: Session, campaign_id: int, character: Any, text: str) -> None:
+    """Clear a concentration mark and end the conditions its spell placed, from a plain event
+    context."""
+    _end_spell_conditions(db, campaign_id, character.marks.get(CONCENTRATION_MARK))
+    record(
+        db,
+        campaign_id,
+        MarkSet(name=character.name, key=CONCENTRATION_MARK, value=None, text=text),
+    )
+
+
+def _clear_concentration(hc: HookContext, character: Any, text: str) -> None:
+    """Clear a concentration mark and end the conditions its spell placed, from a hook."""
+    db, campaign_id = hc.session()
+    _end_spell_conditions(db, campaign_id, character.marks.get(CONCENTRATION_MARK))
+    hc.set_mark(character.name, CONCENTRATION_MARK, None, text)
 
 
 def _spell_name(spec: CharacterSpec, spell_id: str) -> str:
@@ -1630,15 +1690,11 @@ def damage_taken(
     label = spell_name or spell_id
     if character.dead or character.defeated:
         fate = "die" if character.dead else "fall unconscious"
-        record(
+        _end_concentration_record(
             db,
             campaign_id,
-            MarkSet(
-                name=character.name,
-                key=CONCENTRATION_MARK,
-                value=None,
-                text=f"{character.name}'s Concentration on {label} ends as they {fate}.",
-            ),
+            character,
+            f"{character.name}'s Concentration on {label} ends as they {fate}.",
         )
         db.commit()
         return {
@@ -1680,15 +1736,11 @@ def damage_taken(
             ),
         )
         if not passed:
-            record(
+            _end_concentration_record(
                 db,
                 campaign_id,
-                MarkSet(
-                    name=character.name,
-                    key=CONCENTRATION_MARK,
-                    value=None,
-                    text=f"{character.name}'s Concentration on {label} ends.",
-                ),
+                character,
+                f"{character.name}'s Concentration on {label} ends.",
             )
         db.commit()
         return {
@@ -1704,13 +1756,14 @@ def damage_taken(
             }
         }
     entry = {"dc": dc, "cause": f"{CONCENTRATION_MARK} ({label}) after {cause}"}
+    conditions, targets = _spell_effects(character.marks.get(CONCENTRATION_MARK))
     record(
         db,
         campaign_id,
         MarkSet(
             name=character.name,
             key=CONCENTRATION_MARK,
-            value=_concentration_value(spell_id, label, [*saves, entry]),
+            value=_concentration_value(spell_id, label, [*saves, entry], conditions, targets),
             text=(
                 f"{character.name} must make a DC {dc} Constitution save to hold "
                 f"Concentration on {label}."
@@ -1739,17 +1792,13 @@ def condition_gained(db: Session, campaign_id: int, name: str, condition: str, c
     spell_id, spell_name, _saves = concentration_state(character)
     if not spell_id:
         return
-    record(
+    _end_concentration_record(
         db,
         campaign_id,
-        MarkSet(
-            name=character.name,
-            key=CONCENTRATION_MARK,
-            value=None,
-            text=(
-                f"{character.name}'s Concentration on {spell_name or spell_id} ends "
-                f"({condition.title()})."
-            ),
+        character,
+        (
+            f"{character.name}'s Concentration on {spell_name or spell_id} ends "
+            f"({condition.title()})."
         ),
     )
 
@@ -1778,26 +1827,24 @@ def _resolve_concentration_save(
         remaining = [entry for at, entry in enumerate(saves) if at != index]
     if not passed:
         difficulty = f"the DC {dc} Constitution save" if dc is not None else "a Constitution save"
-        record(
+        _end_concentration_record(
             db,
             campaign_id,
-            MarkSet(
-                name=character.name,
-                key=CONCENTRATION_MARK,
-                value=None,
-                text=f"{character.name}'s Concentration on {label} ends (failed {difficulty}).",
-            ),
+            character,
+            f"{character.name}'s Concentration on {label} ends (failed {difficulty}).",
         )
         return
     if not saves:
         return
+    held = character.marks.get(CONCENTRATION_MARK)
+    conditions, targets = _spell_effects(held)
     record(
         db,
         campaign_id,
         MarkSet(
             name=character.name,
             key=CONCENTRATION_MARK,
-            value=_concentration_value(spell_id, label, remaining),
+            value=_concentration_value(spell_id, label, remaining, conditions, targets),
             text=(
                 f"{character.name} holds Concentration on {label}."
                 if not remaining
@@ -1834,6 +1881,14 @@ def status(hc: HookContext, character: Any) -> list[str]:
 # --- tools --------------------------------------------------------------------------------
 
 
+def _dice_note(parts: Sequence[tuple[str, int]]) -> str:
+    """The parenthetical a roll's log line adds for the dice a condition rolled, such as
+    Bless's 1d4."""
+    if not parts:
+        return ""
+    return "; " + ", ".join(f"{label} {amount:+d}" for label, amount in parts)
+
+
 def roll_save(
     name: str,
     stat: str,
@@ -1852,7 +1907,8 @@ def roll_save(
     ctx.world.require_effect_turn(found.name, "roll a save for", force=force)
     conditions = getattr(ctx.world, "conditions", None)
     bonus = _save_bonus(found, spec, require_progression(ctx.world), stat_id)
-    bonus += condition_modifier(found, conditions, "save")
+    condition_bonus = condition_modifier(found, conditions, "save")
+    bonus += condition_bonus
     auto_fail, condition_mode = save_outcome(found, conditions, stat_id)
     if roll_mode == "normal":
         roll_mode = condition_roll_mode(found, conditions, "save")
@@ -1865,6 +1921,10 @@ def roll_save(
         rolled = whole_number(roll, "roll", 1, 20)
     else:
         _, rolled = roll_mode_values("1d20", ctx.world.rng, mode=mode)
+    dice_total, dice_parts = condition_dice(
+        found, conditions, "save", ctx.world.rng, plus=ctx.world.plus
+    )
+    bonus += dice_total
     total = rolled + bonus
     passed = not auto_fail and total >= difficulty
 
@@ -1895,7 +1955,7 @@ def roll_save(
                     else (
                         f"{found.name}'s {ABILITY_NAMES[stat_id]} save: {rolled} "
                         f"{'+' if bonus >= 0 else '-'} {abs(bonus)} = {total} against DC "
-                        f"{difficulty} ({'success' if passed else 'failure'})."
+                        f"{difficulty} ({'success' if passed else 'failure'}{_dice_note(dice_parts)})."
                     )
                 ),
             ),
@@ -1915,6 +1975,10 @@ def roll_save(
         "passed": passed,
         "roll_mode": mode,
     }
+    if dice_parts:
+        result["condition_dice"] = [
+            {"condition": label, "amount": amount} for label, amount in dice_parts
+        ]
     if auto_fail:
         result["automatic"] = True
     return result
@@ -2503,10 +2567,9 @@ def end_concentration(name: str, ctx: ToolContext) -> dict[str, Any]:
         found = hc.character(name)
         spell_id, spell_name, _saves = concentration_state(found)
         if spell_id:
-            hc.set_mark(
-                found.name,
-                CONCENTRATION_MARK,
-                None,
+            _clear_concentration(
+                hc,
+                found,
                 f"{found.name} stops concentrating on {spell_name or _spell_name(spec, spell_id)}.",
             )
         return {"character": found.name, "ended": spell_id or None}
@@ -2564,6 +2627,14 @@ def resolve_hazard(
             bonus = _save_bonus(found, spec, progression, stat) + save_modifier
             bonus += condition_modifier(found, getattr(ctx.world, "conditions", None), "save")
             natural = ctx.world.rng.randint(1, 20)
+            dice_total, dice_parts = condition_dice(
+                found,
+                getattr(ctx.world, "conditions", None),
+                "save",
+                ctx.world.rng,
+                plus=ctx.world.plus,
+            )
+            bonus += dice_total
             total = natural + bonus
             passed = total >= difficulty
             result["save"] = {
@@ -2574,6 +2645,10 @@ def resolve_hazard(
                 "dc": difficulty,
                 "passed": passed,
             }
+            if dice_parts:
+                result["save"]["condition_dice"] = [
+                    {"condition": label, "amount": amount} for label, amount in dice_parts
+                ]
         if (not save or not passed) and condition:
             ctx.world.add_condition(found.name, condition, f"{reason}: {hazard}", hazard=True)
             result["condition"] = condition
@@ -2635,6 +2710,10 @@ def spell_attack(
         _, natural = roll_mode_values("1d20", ctx.world.rng, mode=mode)
     modifier = _modifier(found, spec, _spellcasting_ability(found, feature, spec, rules))
     bonus = proficiency_bonus(_stored_level(found)) + modifier
+    dice_total, dice_parts = condition_dice(
+        found, getattr(ctx.world, "conditions", None), "attack", ctx.world.rng, plus=ctx.world.plus
+    )
+    bonus += dice_total
     total = natural + bonus
     hit = total >= struck.armor
     result = {
@@ -2649,6 +2728,10 @@ def spell_attack(
         "roll_mode": mode,
         "slot_level": slot_used or None,
     }
+    if dice_parts:
+        result["condition_dice"] = [
+            {"condition": label, "amount": amount} for label, amount in dice_parts
+        ]
 
     def action(hc: HookContext) -> dict[str, Any]:
         db, campaign_id = hc.session()
@@ -2745,10 +2828,9 @@ def use_feature(
             character_now = hc.character(found.name)
             spell_id, spell_name, _saves = concentration_state(character_now)
             if spell_id:
-                hc.set_mark(
-                    found.name,
-                    CONCENTRATION_MARK,
-                    None,
+                _clear_concentration(
+                    hc,
+                    character_now,
                     f"{found.name}'s Concentration on {spell_name or spell_id} ends as "
                     f"{source.name} takes hold.",
                 )
@@ -2816,7 +2898,13 @@ def cast_spell(
     feature = _find_spell(spec, spell)
     if not _knows_spell(found, feature, progression, spec):
         raise InvalidInput(f"{found.name} does not know {feature.name}")
-    _check_spell_targets(found, feature, targets, center, ctx)
+    places = [str(target).strip() for target in targets if str(target).strip()]
+    if feature.imposes and not places:
+        raise InvalidInput(
+            f"{feature.name} affects creatures: name them in targets before the cast spends "
+            "anything"
+        )
+    _check_spell_targets(found, feature, places, center, ctx)
     rank = feature.rank
     rules = _spell_class_rules(found, feature, progression)
     is_ritual = "| ritual" in (feature.description or "").casefold()
@@ -2824,7 +2912,7 @@ def cast_spell(
         if ritual:
             raise InvalidInput(f"{feature.name} is a cantrip, not a ritual")
         _spend_cast_resource(found, feature, ctx, force=force)
-        return _cast_result(found, feature, 0, ctx, spec, rules)
+        return _cast_result(found, feature, 0, ctx, spec, rules, targets=places)
     # A wizard's Ritual Adept casts an unprepared ritual straight from the spellbook.
     adept_ritual = ritual and rules.id == "wizard" and is_ritual
     if not adept_ritual and not _is_prepared(found, feature.id, progression, spec):
@@ -2834,8 +2922,8 @@ def cast_spell(
             raise InvalidInput(f"{feature.name} has no Ritual tag")
         if slot_level:
             raise InvalidInput("a ritual cannot be cast at a higher level")
-        _set_concentration(ctx, found, feature, spec)
-        return _cast_result(found, feature, 0, ctx, spec, rules, ritual=True)
+        _set_concentration(ctx, found, feature, spec, places)
+        return _cast_result(found, feature, 0, ctx, spec, rules, ritual=True, targets=places)
     chosen_slot = whole_number(slot_level, "slot_level", 0, 9) if slot_level else rank
     if chosen_slot < rank:
         raise InvalidInput(
@@ -2872,7 +2960,7 @@ def cast_spell(
                 )
 
             ctx.world.with_hook_context(mark_free)
-            return _cast_result(found, feature, 0, ctx, spec, rules)
+            return _cast_result(found, feature, 0, ctx, spec, rules, targets=places)
         # Magic Initiate's level 1 spell can be cast once without a slot between long rests.
         magic_spells = found.feature_choices.get("feat-magic-initiate:spell", [])
         if feature.id in magic_spells and found.marks.get(MAGIC_INITIATE_MARK) != feature.id:
@@ -2887,18 +2975,18 @@ def cast_spell(
                 )
 
             ctx.world.with_hook_context(mark)
-            return _cast_result(found, feature, 0, ctx, spec, rules)
+            return _cast_result(found, feature, 0, ctx, spec, rules, targets=places)
         raise InvalidInput(
             f"{found.name} has no spell slot of level {chosen_slot} or higher available"
         )
     _spend_cast_resource(found, feature, ctx, force=force)
     if pact_used:
         ctx.world.adjust_counter(name, "pact_slots", -1)
-        _set_concentration(ctx, found, feature, spec)
-        return _cast_result(found, feature, pact_used, ctx, spec, rules)
+        _set_concentration(ctx, found, feature, spec, places)
+        return _cast_result(found, feature, pact_used, ctx, spec, rules, targets=places)
     ctx.world.adjust_counter(name, f"slot_{used}", -1)
-    _set_concentration(ctx, found, feature, spec)
-    return _cast_result(found, feature, used, ctx, spec, rules)
+    _set_concentration(ctx, found, feature, spec, places)
+    return _cast_result(found, feature, used, ctx, spec, rules, targets=places)
 
 
 def prepare_spells(
@@ -3053,38 +3141,53 @@ def _is_prepared(
     return spell_id in [str(item) for item in prepared]
 
 
-def _set_concentration(ctx: ToolContext, found: Any, feature: Feature, spec: CharacterSpec) -> None:
-    """Record the concentration spell being maintained, ending any earlier one. A recast
-    replaces the effect, so any save the old casting still owed is dropped."""
+def _set_concentration(
+    ctx: ToolContext,
+    found: Any,
+    feature: Feature,
+    spec: CharacterSpec,
+    targets: Sequence[str] = (),
+) -> None:
+    """Record the concentration spell being maintained, ending any earlier one and the
+    conditions its spell placed. A recast replaces the effect, so any save the old casting
+    still owed is dropped. The mark carries the targets and conditions of a spell that
+    imposes them, so ending concentration removes them."""
     if "duration: concentration" not in (feature.description or "").casefold():
         return
+    imposed = list(feature.imposes)
+    places = list(targets) if imposed else []
 
     def action(hc: HookContext) -> None:
         character = hc.character(found.name)
-        current_id, current_name, saves = concentration_state(character)
-        if current_id and current_id != feature.id:
-            old_name = current_name or _spell_name(spec, current_id)
-            hc.set_mark(
-                found.name,
-                CONCENTRATION_MARK,
-                None,
-                f"{found.name} stops concentrating on {old_name}.",
-            )
-            current_id = ""
-        if current_id != feature.id:
-            hc.set_mark(
-                found.name,
-                CONCENTRATION_MARK,
-                _concentration_value(feature.id, feature.name),
-                f"{found.name} concentrates on {feature.name}.",
-            )
-        elif saves:
-            hc.set_mark(
-                found.name,
-                CONCENTRATION_MARK,
-                _concentration_value(feature.id, feature.name),
-                f"{found.name} renews {feature.name}.",
-            )
+        current_id, current_name, _saves = concentration_state(character)
+        if current_id:
+            db, campaign_id = hc.session()
+            _end_spell_conditions(db, campaign_id, character.marks.get(CONCENTRATION_MARK))
+            if current_id != feature.id:
+                old_name = current_name or _spell_name(spec, current_id)
+                hc.set_mark(
+                    found.name,
+                    CONCENTRATION_MARK,
+                    None,
+                    f"{found.name} stops concentrating on {old_name}.",
+                )
+                current_id = ""
+        value = _concentration_value(
+            feature.id,
+            feature.name,
+            conditions=imposed,
+            targets=places,
+        )
+        hc.set_mark(
+            found.name,
+            CONCENTRATION_MARK,
+            value,
+            (
+                f"{found.name} concentrates on {feature.name}."
+                if current_id != feature.id
+                else f"{found.name} renews {feature.name}."
+            ),
+        )
 
     ctx.world.with_hook_context(action)
 
@@ -3202,6 +3305,7 @@ def _cast_result(
     rules: DndClass,
     *,
     ritual: bool = False,
+    targets: Sequence[str] = (),
 ) -> dict[str, Any]:
     ability = _spellcasting_ability(found, feature, spec, rules)
     modifier = _modifier(found, spec, ability)
@@ -3257,7 +3361,30 @@ def _cast_result(
         )
         applied = ctx.world.grant_temporary_hit_points(found.name, amount, source=feature.name)
         result["temporary_hp"] = applied["temporary_hp"]
+    imposed = _impose_conditions(ctx, found, feature, targets)
+    if imposed:
+        result["imposed"] = imposed
     return result
+
+
+def _impose_conditions(
+    ctx: ToolContext, found: Any, feature: Feature, targets: Sequence[str]
+) -> dict[str, list[str]]:
+    """Give each named target the conditions the spell imposes, and return them by target so
+    the GM sees the engine applied the spell's effect."""
+    if not feature.imposes:
+        return {}
+    imposed: dict[str, list[str]] = {}
+    for target in targets:
+        for condition in feature.imposes:
+            ctx.world.add_condition(
+                target,
+                condition,
+                f"{feature.name} cast by {found.name}",
+                hazard=True,
+            )
+            imposed.setdefault(target, []).append(condition)
+    return imposed
 
 
 def _spend_spell_attack_slot(
@@ -3557,10 +3684,9 @@ def after_rest(
         )
     spell_id, spell_name, _saves = concentration_state(character)
     if spell_id:
-        hc.set_mark(
-            character.name,
-            CONCENTRATION_MARK,
-            None,
+        _clear_concentration(
+            hc,
+            character,
             f"{character.name} stops concentrating on {spell_name or spell_id} over the long rest.",
         )
     targets = {index: 0 for index in range(1, 10)}

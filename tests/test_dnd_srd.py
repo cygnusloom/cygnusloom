@@ -1337,7 +1337,7 @@ def test_divine_order_and_life_domain_spells(
     assert "spell-bless" in after.features and "spell-aid" in after.features
     assert "spell-bless" in after.marks["always_prepared"]
     dnd_srd_2024.prepare_spells("Cleric", ["cure-wounds"], ctx)
-    cast = dnd_srd_2024.cast_spell("Cleric", "bless", ctx)
+    cast = dnd_srd_2024.cast_spell("Cleric", "bless", ctx, targets=["Cleric"])
     assert cast["slot_level"] == 1
 
 
