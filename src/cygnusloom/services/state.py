@@ -1105,6 +1105,9 @@ class CampaignState:
     encounter_experience_count: int = 0
     # Every entity's stable handle, rebuilt while the log is replayed.
     refs: RefRegistry = field(default_factory=RefRegistry)
+    # The handles a creation payload stamped, by name without case, so replay uses them rather
+    # than deriving one. A 5.x log has none, which is why deriving is still the fallback.
+    stored_refs: dict[str, str] = field(default_factory=dict)
 
     def named(self, name: str) -> Place | Character | None:
         key = name_key(name)

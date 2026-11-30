@@ -303,7 +303,8 @@ def sync(state: Any) -> None:
     ):
         for key, entity in list(table.items()):
             if not entity.ref:
-                entity = replace(entity, ref=registry.claim(entity.kind_of, entity.name))
+                stored = state.stored_refs.get(_name_key(entity.name), "")
+                entity = replace(entity, ref=registry.claim(entity.kind_of, entity.name, stored))
                 table[key] = entity
             registry.adopt(entity)
     for character in state.characters.values():

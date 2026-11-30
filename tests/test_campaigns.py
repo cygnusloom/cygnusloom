@@ -36,9 +36,19 @@ from tests.factories import (
 
 
 def test_the_campaign_major_matches_the_package_version():
+    """The campaign contract is versioned with the package, so the declared version must agree.
+
+    It reads the version from `pyproject.toml` rather than the installed distribution, because a
+    source checkout under test has not been reinstalled and its metadata can lag the tree.
+    """
+    import tomllib
+    from pathlib import Path
+
     import cygnusloom
 
-    assert int(cygnusloom.__version__.split(".", 1)[0]) == cygnusloom.CAMPAIGN_MAJOR_VERSION
+    root = Path(__file__).resolve().parents[1]
+    declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    assert int(declared.split(".", 1)[0]) == cygnusloom.CAMPAIGN_MAJOR_VERSION
 
 
 def _signed_in(client_factory: Callable[[], TestClient], email: str = "ada@example.com"):
