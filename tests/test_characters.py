@@ -460,7 +460,8 @@ def test_the_gm_is_reminded_to_write_missing_character_summaries(
     client, campaign_id = _campaign_id(client_factory)
     _place_pc(client, campaign_id, "Glowcap Ring")
     text = world.world_state_text(_state(app, campaign_id), NO_CAMPAIGN)
-    assert "Characters with no player-facing summary: Ada, Brin Gallowcap" in text
+    assert "Characters with no player-facing summary: Ada [" in text
+    assert ", Brin Gallowcap [" in text
     assert "describe_character, with no GM-only secrets" in text
 
     _tool(app, campaign_id, "describe_character", {"ref": handle_of(app, campaign_id, PC), "summary": "The seeker."})

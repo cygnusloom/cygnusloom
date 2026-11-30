@@ -758,7 +758,9 @@ def _status_lines(
             capacity = inventory_service.capacity_of(character, inventory)
             flag = " (over capacity)" if used > capacity else ""
             lines.append(f"Inventory: {used} of {capacity} slots{flag}")
-        carried = ", ".join(f"{item.name} [{item.ref}]" if item.ref else item.name for item in character.items)
+        carried = ", ".join(
+            f"{item.name} [{item.ref}]" if item.ref else item.name for item in character.items
+        )
         lines.append(f"Carrying: {carried or 'nothing'}")
         if currency and currency in character.currency:
             lines.append(f"Currency: {character.currency[currency]} {currency}")
@@ -1537,9 +1539,7 @@ def world_state_text(
         )
     if state.roads:
         named = sorted(state.roads.values(), key=lambda road: name_key(road.name))
-        shown = ", ".join(f"{road.name} ({road.kind})" for road in named[:20])
-        if len(named) > 20:
-            shown += f", and {len(named) - 20} more"
+        shown = ", ".join(f"{road.name} [{road.ref}] ({road.kind})" for road in named)
         lines.append(f"Roads on the world map: {shown}.")
     if unwritten_world and not state.world_description:
         lines.append(
@@ -1547,24 +1547,26 @@ def world_state_text(
             "describe_world, with no GM-only secrets, so the compendium can show it."
         )
     missing_summaries = sorted(
-        place.name for place in state.places.values() if place.discovered and not place.summary
+        (
+            f"{place.name} [{place.ref}]"
+            for place in state.places.values()
+            if place.discovered and not place.summary
+        ),
     )
     if missing_summaries:
-        shown = ", ".join(missing_summaries[:12])
-        if len(missing_summaries) > 12:
-            shown += f", and {len(missing_summaries) - 12} more"
+        shown = ", ".join(missing_summaries)
         lines.append(
             f"Discovered places with no player-facing summary: {shown}. Write one for each with "
             "update_location's summary, with no GM-only secrets."
         )
     missing_character_summaries = sorted(
         [
-            character.name
+            f"{character.name} [{character.ref}]"
             for character in state.characters.values()
             if (character.kind == PC_KIND or character.hireling) and not character.summary
         ]
         + [
-            knowledge.name
+            f"{knowledge.name} [{state.characters[key].ref}]"
             for key, knowledge in state.known.items()
             if not knowledge.summary
             and key in state.characters
@@ -1572,9 +1574,7 @@ def world_state_text(
         ]
     )
     if missing_character_summaries:
-        shown = ", ".join(missing_character_summaries[:12])
-        if len(missing_character_summaries) > 12:
-            shown += f", and {len(missing_character_summaries) - 12} more"
+        shown = ", ".join(missing_character_summaries)
         lines.append(
             f"Characters with no player-facing summary: {shown}. Write one for each with "
             "describe_character, with no GM-only secrets."
@@ -1616,6 +1616,8 @@ def world_state_text(
         if clock_rules.hours_per_part > 1:
             when += f", hour {state.clock.hour + 1} of {clock_rules.hours_per_part}"
         lines.append(f"It is {when}.")
+    lines.extend(_clock_lines(state))
+    lines.extend(_threat_lines(state))
     lines.extend(_storyline_lines(state))
     if housekeeping is not None:
         seen_locations: set[str] = set()
@@ -1724,6 +1726,38 @@ def world_state_text(
     return "\n".join(lines)
 
 
+def _clock_lines(state: CampaignState) -> list[str]:
+    """The campaign clocks the players can see, each with the handle advance_clock takes."""
+    clocks = sorted(
+        (clock for clock in state.campaign_clocks.values() if clock.visible),
+        key=lambda clock: (clock.name.casefold(), clock.id),
+    )
+    if not clocks:
+        return []
+    shown = "; ".join(
+        f"{clock.name} [{clock.ref}] {clock.filled}/{clock.segments}" for clock in clocks
+    )
+    return [f"Clocks: {shown}."]
+
+
+def _threat_lines(state: CampaignState) -> list[str]:
+    """The threats in play, each with the handle harm_threat and threat_move take."""
+    threats = sorted(
+        (threat for threat in state.threats.values() if threat.visible),
+        key=lambda threat: (threat.name.casefold(), threat.id),
+    )
+    if not threats:
+        return []
+    lines = ["Threats:"]
+    for threat in threats:
+        where = threat.location or "no place"
+        shape = f"{threat.kind}, harm {threat.harm}/{threat.harm_max}"
+        if threat.magnitude is not None:
+            shape += f", magnitude {threat.magnitude}"
+        lines.append(f"- {threat.name} [{threat.ref}] ({shape}, at {where})")
+    return lines
+
+
 def _storyline_lines(state: CampaignState) -> list[str]:
     """The active storylines for the GM's turn orientation. The focused one comes first; inactive
     storylines are left out and must be found with search_storylines."""
@@ -1742,7 +1776,7 @@ def _storyline_lines(state: CampaignState) -> list[str]:
     ]
     for storyline in ordered:
         role = "focused" if focused is not None and storyline.id == focused.id else "secondary"
-        lines.append(f"- [{storyline.id}] {storyline.name} ({role}): {storyline.summary}")
+        lines.append(f"- {storyline.name} [{storyline.ref}] ({role}): {storyline.summary}")
         if storyline.question:
             lines.append(f"  Question: {storyline.question}")
         else:

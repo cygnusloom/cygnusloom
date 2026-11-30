@@ -24,6 +24,7 @@ from .factories import (
     create_campaign_direct,
     create_character_direct,
     open_campaign,
+    rules_for,
     signed_in_client,
     tools_for,
 )
@@ -202,3 +203,27 @@ def test_a_tool_result_names_the_handle_of_what_it_made(client_factory):
     threat = world.create_threat("walker", name="the walker")
     assert threat["ref"]
     assert world.resolve_ref(threat["ref"], "threat") == "the walker"
+
+
+def test_the_orientation_shows_the_handle_of_every_clock_and_threat(client_factory):
+    """A clock or threat the prompt does not name by handle cannot be advanced or harmed, because
+    no other tool result carries it once the round it was made in is over."""
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, rule_set="hordes", world_template="unwritten-apocalypse"
+    )
+    create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
+    close_opening(client, campaign_id)
+    world = tools_for(client.app, campaign_id, rule_set="hordes")
+    world.start_clock("noise", visible=True)
+    world.create_threat("walker", name="the walker")
+
+    from cygnusloom.services.views import world_state_text
+
+    state = open_campaign(client.app, campaign_id)
+    assert state.campaign_clocks, "the clock was not recorded"
+    text = world_state_text(state, rules_for("hordes").campaign)
+
+    assert "Clocks: Noise [noise] 0/6." in text
+    assert "the walker [the-walker]" in text
+    assert "Threats:" in text and "the walker [the-walker]" in text

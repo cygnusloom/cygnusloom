@@ -116,8 +116,7 @@ def test_creating_a_storyline_records_it_focuses_it_and_shows_it_to_the_player(
 
     context = world_state_text(state, NO_CAMPAIGN)
     assert "Situations (storylines; the focused one is what the player is engaging now" in context
-    assert "- [" in context
-    assert "The Missing Heir (focused): " in context
+    assert "The Missing Heir [the-missing-heir] (focused): " in context
     assert "Question: Who took the miller's son, and why does the village hide it?" in context
     assert "Situation: The bog witch took the heir; the village hid the bargain." in context
     assert "Forces: The bog witch wants the bargain kept; The reeve wants the mill" in context
@@ -227,7 +226,8 @@ def test_focusing_a_storyline_makes_it_the_main_plot(
     assert view.storylines[0].summary == "The road is closed."
 
     context = world_state_text(state, NO_CAMPAIGN)
-    assert context.index("The Salt Road (focused)") < context.index("The Missing Heir (secondary)")
+    assert context.index("The Salt Road [") < context.index("The Missing Heir [")
+    assert "(focused)" in context and "(secondary)" in context
 
 
 def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_the_oldest_active(
