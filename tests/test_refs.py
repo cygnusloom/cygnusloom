@@ -120,3 +120,19 @@ def test_find_finds_a_name_the_entity_used_to_have(
     found = world.find("character", old)["rows"]
     assert found and found[0]["ref"] == pc.ref
     assert old in found[0]["former_names"]
+
+
+def test_a_handle_survives_a_fold_after_a_rename(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """Replay derives a handle from the name, so a rename must carry the old one or it would move."""
+    client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    pc = open_campaign(app, campaign_id).pcs()[0]
+    before = pc.ref
+
+    world.rename(before, "Moved Name")
+
+    after = open_campaign(app, campaign_id)
+    assert after.pcs()[0].ref == before
+    assert after.pcs()[0].name == "Moved Name"

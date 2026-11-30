@@ -1159,17 +1159,17 @@ class CampaignState:
         found = self.entity(ref, name)
         return found if isinstance(found, Place) else None
 
-    def rename(self, old: str, new: str) -> None:
+    def rename(self, old: str, new: str, ref: str = "") -> None:
         """Change a character's or a place's display name everywhere the state holds it.
 
         The handle does not change, so every tool call the GM already made still resolves. The
-        stored names do change, which is the point: a name is how the players refer to something.
-        `apply` runs in log order, so events recorded before the rename already used the old name
-        and events after it use the new one.
+        rename event carries that handle, which is what keeps it stable across a fold: the display
+        name it was derived from is gone by the end of the replay.
         """
         key = name_key(old)
         if key in self.characters:
             character = self.characters.pop(key)
+            character.ref = ref or character.ref or self.refs.claim("character", old)
             self.refs.remember_former(character.ref, character.name)
             character.name = new
             self.characters[name_key(new)] = character
@@ -1177,6 +1177,8 @@ class CampaignState:
             self.refs.renamed(old, character)
         elif key in self.places:
             place = replace(self.places.pop(key), name=new)
+            if not place.ref:
+                place = replace(place, ref=ref or self.refs.claim("place", old))
             self.refs.remember_former(place.ref, old)
             self.places[name_key(new)] = place
             self._rename_place_references(old, new)

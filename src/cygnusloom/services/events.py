@@ -505,7 +505,7 @@ class CharacterRenamed(GameEvent):
     after: str
 
     def apply(self, state: CampaignState, event_id: int) -> None:
-        state.rename(self.before, self.after)
+        state.rename(self.before, self.after, self.ref)
 
     def render(self) -> str:
         return f"{self.before} is now called {self.after}."
@@ -522,7 +522,7 @@ class LocationRenamed(GameEvent):
     after: str
 
     def apply(self, state: CampaignState, event_id: int) -> None:
-        state.rename(self.before, self.after)
+        state.rename(self.before, self.after, self.ref)
 
     def render(self) -> str:
         return f"{self.before} is now called {self.after}."
