@@ -298,15 +298,17 @@ near-miss enum value) and the journal word search at `world_support.py:3074`. Th
 6. Make the three `ValueError` finders raise `InvalidInput` — this alone removes the "the tool
    failed" dead end.
 
-Handles are derived, so old campaigns and imports need nothing. Any tool argument that still
+Handles can be derived at replay time, so Phase 1 needs no migration to work. Since 6.0 takes a
+major bump anyway, the 5→6 conversion stamps them into the log instead (see below), which is what
+makes Phase 3 possible later without a second conversion. Either way, any tool argument that still
 receives a display name keeps working, because rule 2 of the resolver is exact-name.
 
 ### Phase 2 — items and combatants
 
 Give `Item` and `WorldObject` a `ref`, and key `Encounter.order`/`cells`/`sides` by it. This is
 the smallest containment of the change and fixes the ambiguity that the engine does not detect
-today at all. `ItemAdded`/`ObjectPlaced`/`ParticipantPlaced` gain an optional `ref`; `apply`
-falls back to `slug(name)` when it is empty, so old logs replay exactly as they do now.
+today at all. `ItemAdded`/`ObjectPlaced`/`ParticipantPlaced` carry the `ref`; the 5→6 conversion
+backfills it on a converted log.
 
 ### Phase 3 — duplicates and renames (the expensive one; a separate decision)
 
@@ -330,6 +332,110 @@ the schema. Content churn is large (six rulesets, ~150 tools each), so this only
 have measured that the model reliably prefers handles over names — which only Phase 1's prompt
 change can tell us.
 
+## Versioning and migration
+
+**This ships as Cygnus Loom 6.0.0, with `CAMPAIGN_MAJOR_VERSION` raised from 5 to 6 and a
+`campaign_migrations/v5.py` step.**
+
+`CAMPAIGN_MAJOR_VERSION` (`src/cygnusloom/__init__.py:15`) is documented as the campaign contract:
+"A campaign created by another major version is kept and exported, but the engine refuses to play
+it. Bump this only with a breaking campaign change." This is one, because:
+
+* every reference in the log gains a durable handle beside the display name, so a 6.x log is not
+  the same shape as a 5.x log;
+* items, objects, and combatants gain an identity they never had, which changes what an `item`
+  argument means;
+* a 5.x campaign read by 6.x has no handles at all, so it cannot be played until it is converted.
+
+### The step
+
+`campaign_migrations/` is already the one place that knows how an older log is upgraded
+(`campaign_migrations/__init__.py:1-13`). A new module, `v5.py`:
+
+```python
+FROM_MAJOR = 5
+TO_MAJOR = 6
+
+def rewrite(rows, library, campaign) -> str:
+    """Stamp a handle on every entity the 5.x log creates, and beside every reference."""
+```
+
+registered in `STEPS` (`campaign_migrations/__init__.py:35-38`), so `_steps(5)` finds it and
+`convert_campaign` applies it.
+
+What it does, in one pass over the rows in `seq` order:
+
+1. Fold the 5.x log as it goes, so it knows each entity as that campaign knew it.
+2. Allocate the handle exactly as the live engine does — `slug(name)`, then `-2`, `-3` — and write
+   it onto each creation payload: `location.added`, `region.added`, `road.added`, `pc.added`,
+   `npc.added`, `npc.statted`, `hireling.added`, `character.item_added`, `object.placed`,
+   `faction.added`, `faction.asset_added`, `campaign_clock.started`, `threat.added`,
+   `vehicle.added`, `improvement.added`, `map.created`, `encounter.joined`, `storyline.created`,
+   `note.added`, `project.started`. Documents are the one kind that already has a real id of its
+   own (`CampaignDocument.id`), so they only need the display form aligned.
+3. Write the handle beside every reference payload that names an entity, keeping the name too.
+4. Rewrite the encounter's `order`, `cells`, `sides`, and the item stacks, which today key on
+   `name_key`.
+
+Names are left in place everywhere. The display name stays the text the player reads and the
+narration is written from; the handle is what the GM passes to tools.
+
+### Why stamp, rather than derive
+
+Phase 1 on its own needs no migration, because a handle can be derived from the name at replay
+time. The argument for writing it into the log is that conversion is the one moment every campaign
+passes through with a complete fold in hand and no concurrent writer (`convert_campaign` holds
+`_exclusive`). After it, handles are real data:
+
+* a rename in 6.x cannot move a handle, and renaming becomes possible at all;
+* duplicate display names become a later feature toggle instead of another major version;
+* the fold does not have to re-derive handles from names forever, which is the compatibility
+  branch this project's migration design exists to avoid.
+
+This is the reason to take the major bump now even though a derived handle would ship sooner.
+
+### What the existing machinery already guarantees
+
+`convert_campaign` (`campaign_migrations/__init__.py:63`) is used unchanged, so the new step
+inherits: no partial upgrades; the campaign row, id, members, and events stay in place; the fully
+converted log must replay *and* every content reference must resolve before
+`campaign.major_version` is stamped (`_content_problems`); a `CampaignConverted` event records the
+from/to major and version; an open turn refuses conversion. The convert page and route already
+exist (`web/campaigns.py:1023`, `:2233`), and `supports(5)` starts returning true, so the UI needs
+no change.
+
+Import is already handled: `campaign_files.py:193-197` refuses to play a campaign whose
+`major_version` is not the current one, and new exports carry `"major_version": 6`. The separate
+`EXPORT_VERSION = 1` (`campaign_files.py:48`) does not change.
+
+No Alembic migration is needed. State is a fold over the event log, not a table
+(`events.py:357`), and `Campaign.major_version` is already a column. The whole change is a payload
+rewrite, which is what `campaign_migrations/` is for.
+
+### One trap to fix while we are here
+
+`_cached_fold` (`events.py:369-380`) decides a cached fold is reusable from the row count, the
+last event id, and the last `seq`. A rewrite in place preserves all three, so a campaign already
+folded by the running server would be replayed from the stale cache and skip the conversion's own
+validation. `convert_campaign` must call `invalidate_state_cache(campaign_id, db.get_bind())`
+after `db.flush()`; today only `truncate()` calls it (`events.py:465`). This is a pre-existing
+hazard that the 5→6 step makes reachable.
+
+### Tests
+
+Extend `tests/test_campaign_migrations.py`:
+
+* a 5.x fixture log with two NPCs whose names alias the same, one item carried twice, and a place
+  whose name has an article — convert, then assert `guard`/`guard-2`, `sword`/`sword-2`, and that
+  the place keeps its name while gaining its handle;
+* the converted log replays, and a second conversion is refused as "already plays on Cygnus Loom 6";
+* converting the same log twice produces byte-identical payloads, so allocation is deterministic;
+* a 6.x export round-trips through import unchanged;
+* a 5.x export still imports as export-only.
+
+Per `dev-process`, carry the compatibility branches with a `BACKWARDS-COMPATIBILITY: 6` comment
+naming the major version they are last relevant for.
+
 ## Cost and risks
 
 **Payload size.** The default offered tool set ranges from 65 tools / 68 KB (Academia Arcana) to
@@ -343,9 +449,10 @@ list the model can already see in the prompt.
 entity. The lists that matter most (NPCs here, inventory, factions, roster) are already capped or
 small.
 
-**Backwards compatibility.** Phase 1 is purely additive and derived; no event changes. Phase 2
-adds an optional field with a name fallback. Phase 3 requires a `BACKWARDS-COMPATIBILITY` block in
-the event apply path and an import test against a pre-change export.
+**Backwards compatibility.** Campaigns are a versioned contract, so this is a major version with
+a conversion step rather than a compatibility branch: see *Versioning and migration* above. Two
+guidelines from `dev-process` apply — the bump is 6.0.0, and any residual compatibility code
+carries a `BACKWARDS-COMPATIBILITY: 6` comment naming the version it is last relevant for.
 
 **Behaviour change to watch.** Strict matching will refuse things that quietly worked: a GM that
 says "the old mill" for "Old Mill" now gets a candidate list instead of a silent match. That is
