@@ -74,18 +74,18 @@ from cygnusloom.services import (
     encounters,
     morale,
     reactions,
+    refs,
     spell_targets,
 )
 from cygnusloom.services import attacks as attack_modifiers
 from cygnusloom.services import checks as checks_service
 from cygnusloom.services import clock as clock_service
-from cygnusloom.services import find as find_service
-from cygnusloom.services import refs
 from cygnusloom.services import clocks as clocks_service
 from cygnusloom.services import counters as counters_service
 from cygnusloom.services import crafting as crafting_service
 from cygnusloom.services import experience as experience_service
 from cygnusloom.services import factions as factions_service
+from cygnusloom.services import find as find_service
 from cygnusloom.services import harm as harm_service
 from cygnusloom.services import improvements as improvements_service
 from cygnusloom.services import inventory as inventory_service
@@ -4562,7 +4562,6 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 event(ref=found.ref, before=found.name, after=wanted),
             )
             db.commit()
-            renamed = load_state(db, self.campaign_id)
         return {"ref": found.ref, "name": wanted, "before": found.name, "kind": found.kind_of}
 
     def lookup_move(self, move: str) -> dict[str, Any]:

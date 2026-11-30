@@ -36,7 +36,6 @@ from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.turns import SPEECH_CONTEXT_MESSAGES, _speech_messages
 from tests.conftest import content_library, csrf_token
 from tests.factories import (
-    to_handles,
     campaign_ready_fast,
     create_campaign,
     create_character,

@@ -18,7 +18,7 @@ from cygnusloom.services.events import CampaignState, StorylineCreated, load_sta
 from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.views import story_view, world_state_text
 from tests.conftest import content_library
-from tests.factories import to_handles, campaign_ready_fast, send_message
+from tests.factories import campaign_ready_fast, send_message
 
 LIBRARY = content_library()
 CONTRACT = LIBRARY.rule_sets["rolltest"]

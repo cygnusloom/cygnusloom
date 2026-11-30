@@ -219,11 +219,7 @@ def _matches(entity: Any, kind: str, state: Any) -> bool:
     actual = _kind_of(entity)
     if actual == kind:
         return True
-    if kind == "feature" and actual == "custom_feature":
-        return True
-    if kind == "character" and actual == "character":
-        return True
-    return False
+    return kind == "feature" and actual == "custom_feature"
 
 
 def _content_entry(kind: str, ref: str, content: Mapping[str, Mapping[str, Any]] | None) -> Any:

@@ -2,19 +2,18 @@ from __future__ import annotations
 
 import atexit
 import functools
+import json
 import os
 import re
 import shutil
 import tempfile
 import weakref
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import httpx
-import json
-from dataclasses import replace
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -276,7 +275,6 @@ def _install_display_name_shim() -> None:
     reading as the table would speak while the engine still sees a handle. It is installed at import
     time so modules that did `from ... import run_tool` bind the translated function.
     """
-    from dataclasses import replace
 
     from sqlmodel import Session
 

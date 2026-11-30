@@ -23,7 +23,6 @@ from cygnusloom.services.events import (
 )
 from cygnusloom.services.tools import ToolRun, run_tool
 from tests.test_campaigns import _campaign_id, _place_pc
-from tests.factories import to_handles
 from tests.test_world import CAIRN_TOOLS, _ctx, _state
 
 PC = "Ada"

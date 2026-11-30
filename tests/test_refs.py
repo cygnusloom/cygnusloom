@@ -16,7 +16,7 @@ from .factories import campaign_ready_fast, open_campaign, tools_for
 def test_a_renamed_character_keeps_its_ref(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     before_state = open_campaign(app, campaign_id)
     pc = before_state.pcs()[0]
@@ -35,7 +35,7 @@ def test_a_renamed_character_keeps_its_ref(
 def test_a_renamed_place_follows_the_characters_standing_in_it(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     state = open_campaign(app, campaign_id)
     pc = state.pcs()[0]
@@ -53,7 +53,7 @@ def test_a_renamed_place_follows_the_characters_standing_in_it(
 def test_a_rename_refuses_a_name_another_entity_holds(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     state = open_campaign(app, campaign_id)
     pc = state.pcs()[0]
@@ -66,7 +66,7 @@ def test_a_rename_refuses_a_name_another_entity_holds(
 def test_a_rename_refuses_an_unknown_ref(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
 
     with pytest.raises(InvalidInput):
@@ -76,7 +76,7 @@ def test_a_rename_refuses_an_unknown_ref(
 def test_find_lists_a_kind_and_returns_refs(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
 
     state = open_campaign(app, campaign_id)
@@ -88,7 +88,7 @@ def test_find_lists_a_kind_and_returns_refs(
 def test_find_matches_words_and_near_misses(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     pc = open_campaign(app, campaign_id).pcs()[0]
 
@@ -100,7 +100,7 @@ def test_find_matches_words_and_near_misses(
 def test_find_points_at_the_creating_tool_when_nothing_matches(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
 
     result = world.find("character", "zzzzzzzz")
@@ -111,7 +111,7 @@ def test_find_points_at_the_creating_tool_when_nothing_matches(
 def test_find_finds_a_name_the_entity_used_to_have(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     pc = open_campaign(app, campaign_id).pcs()[0]
     old = pc.name
@@ -126,7 +126,7 @@ def test_a_handle_survives_a_fold_after_a_rename(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
     """Replay derives a handle from the name, so a rename must carry the old one or it would move."""
-    client, campaign_id = campaign_ready_fast(client_factory)
+    _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     pc = open_campaign(app, campaign_id).pcs()[0]
     before = pc.ref

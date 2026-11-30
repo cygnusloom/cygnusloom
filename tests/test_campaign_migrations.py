@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
-from datetime import UTC, datetime
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI
@@ -15,7 +15,7 @@ from cygnusloom.config import Settings
 from cygnusloom.db.models import Campaign, Event
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.services import campaign_files
-from cygnusloom.services.events import NoteAdded, NoteUpdated, ObjectPlaced, is_hidden, record
+from cygnusloom.services.events import NoteAdded, NoteUpdated, is_hidden, record
 from tests.conftest import content_library, csrf_token, make_app
 from tests.factories import (
     WWN_STATS,
@@ -24,7 +24,6 @@ from tests.factories import (
     create_campaign_direct,
     create_character_direct,
     db,
-    open_campaign,
     pinned_stats,
     signed_in_client,
 )
