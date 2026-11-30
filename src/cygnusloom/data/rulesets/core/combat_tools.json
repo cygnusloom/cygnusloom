@@ -93,13 +93,15 @@
     "parameters": {
       "properties": {
         "current": {
-          "description": "The participant whose turn should be running now. Leave it out to keep the current turn.",
-          "type": "string"
+          "description": "The participant whose turn should be running now. Its ref, from find or the world state. Leave it out to keep the current turn.",
+          "type": "string",
+          "ref_kind": "character"
         },
         "order": {
-          "description": "Every participant's name, in the new turn order. Leave it out to keep the current order.",
+          "description": "Every participant's ref, in the new turn order. Leave it out to keep the current order.",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
           "type": "array"
         }

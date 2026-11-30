@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import atexit
 import functools
-import json
 import os
 import re
 import shutil
 import tempfile
 import weakref
 from collections.abc import Callable, Iterator
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -264,83 +262,3 @@ def register(client: TestClient, email: str = "ada@example.com", password: str |
 
 def login(client: TestClient, email: str = "ada@example.com", password: str | None = None):
     return register(client, email, password)
-
-
-def _install_display_name_shim() -> None:
-    """Let a scripted tool call name its subject the way a player would.
-
-    Tools take handles and the engine has no name fallback. Tests written before handles existed
-    script calls like `{"name": "Brin Gallowcap"}`, and rewriting every script would bury what the
-    test is about. This turns such a name into the handle of the entity holding it, so a test keeps
-    reading as the table would speak while the engine still sees a handle. It is installed at import
-    time so modules that did `from ... import run_tool` bind the translated function.
-    """
-
-    from sqlmodel import Session
-
-    from cygnusloom.services import events as events_module
-    from cygnusloom.services import tools as tools_module
-    from cygnusloom.services import turns as turns_module
-
-    original = tools_module.run_tool
-
-    async def translated(tool_calls, request, answer=None, ctx=None, **kwargs):
-        world = getattr(ctx, "world", None)
-        arguments = getattr(request, "arguments", "")
-        lookup = getattr(world, "engine", None) is not None and getattr(world, "campaign_id", None)
-        if lookup and isinstance(arguments, str) and arguments.strip():
-            try:
-                payload = json.loads(arguments)
-            except ValueError:
-                payload = None
-            if isinstance(payload, dict):
-                with Session(world.engine) as db:
-                    state = events_module.load_state(db, world.campaign_id)
-                changed = False
-                # A tool whose only reference is called `ref` used to take `name`, so a script
-                # that still says `name` has to be moved across as well as translated.
-                tool = tool_calls.get(getattr(request, "name", ""))
-                for key, prop in ((getattr(tool, "parameters", None) or {}).get("properties") or {}).items():
-                    source = prop.get("ref_as") if isinstance(prop, dict) else None
-                    if source and source in payload and key not in payload:
-                        payload[key] = payload.pop(source)
-                        changed = True
-                properties = (getattr(tool, "parameters", None) or {}).get("properties") or {}
-                for key, value in list(payload.items()):
-                    if not isinstance(value, str) or not value.strip():
-                        continue
-                    prop = properties.get(key)
-                    if not isinstance(prop, dict) or not prop.get("ref_kind"):
-                        continue
-                    found = state.refs.by_name.get(value.strip().casefold())
-                    if found is not None and getattr(found, "ref", ""):
-                        payload[key] = found.ref
-                        changed = True
-                for key, prop in properties.items():
-                    items = prop.get("items") if isinstance(prop, dict) else None
-                    value = payload.get(key)
-                    inner = items.get("properties") if isinstance(items, dict) else None
-                    if not isinstance(inner, dict) or not isinstance(value, list):
-                        continue
-                    for field, field_prop in inner.items():
-                        if not isinstance(field_prop, dict) or not field_prop.get("ref_kind"):
-                            continue
-                        for entry in value:
-                            if not isinstance(entry, dict):
-                                continue
-                            given = entry.get(field)
-                            if not isinstance(given, str) or not given.strip():
-                                continue
-                            found = state.refs.by_name.get(given.strip().casefold())
-                            if found is not None and getattr(found, "ref", ""):
-                                entry[field] = found.ref
-                                changed = True
-                if changed:
-                    request = replace(request, arguments=json.dumps(payload))
-        return await original(tool_calls, request, answer, ctx, **kwargs)
-
-    tools_module.run_tool = translated
-    turns_module.run_tool = translated
-
-
-_install_display_name_shim()

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from cygnusloom.llm.base import ToolRequest
@@ -21,7 +22,14 @@ from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services.common import ReactionChoice
 from cygnusloom.services.tools import Ask, ToolRun, run_tool
 
-from .factories import Rolls, answer, character_named, rules_for, send_message
+from .factories import (
+    Rolls,
+    answer,
+    character_named,
+    handle_of,
+    rules_for,
+    send_message,
+)
 from .test_combat import _struck_events
 from .test_dnd_srd_play import FIGHTER_FIELDS, WIZARD_FIELDS, _campaign, _fight, _state
 from .test_tools import _recording_provider, _script
@@ -44,11 +52,12 @@ def _shield_fight(
     return client, campaign_id, ctx, tools
 
 
-def _reaction_request(spell: str = "spell-shield") -> ToolRequest:
+def _reaction_request(app: FastAPI, campaign_id: int, spell: str = "spell-shield") -> ToolRequest:
+    """A cast of a reaction spell, named the way the GM names a caster."""
     return ToolRequest(
         id="call-1",
         name="cast_spell",
-        arguments=json.dumps({"name": ROOK, "spell": spell}),
+        arguments=json.dumps({"name": handle_of(app, campaign_id, ROOK), "spell": spell}),
     )
 
 
@@ -59,7 +68,7 @@ def test_casting_a_reaction_spell_asks_the_players_choice(
     client, campaign_id, ctx, _tools = _shield_fight(client_factory)
     rules = rules_for("dnd-srd-2024")
 
-    ask = asyncio.run(run_tool(rules.tool_calls, _reaction_request(), None, ctx))
+    ask = asyncio.run(run_tool(rules.tool_calls, _reaction_request(client.app, campaign_id), None, ctx))
 
     assert isinstance(ask, Ask)
     assert ask.character == ROOK
@@ -82,7 +91,7 @@ def test_confirming_the_reaction_casts_shield_and_raises_armor(
     before = character_named(client.app, campaign_id, ROOK).armor
 
     run = asyncio.run(
-        run_tool(rules.tool_calls, _reaction_request(), None, ctx, reaction_confirmed=True)
+        run_tool(rules.tool_calls, _reaction_request(client.app, campaign_id), None, ctx, reaction_confirmed=True)
     )
 
     assert isinstance(run, ToolRun)
@@ -109,7 +118,13 @@ def test_a_kept_reaction_spends_nothing(
     script = _script(
         {
             "rounds": [
-                [{"name": "cast_spell", "arguments": {"name": ROOK, "spell": "spell-shield"}}]
+                [{
+                        "name": "cast_spell",
+                        "arguments": {
+                            "name": handle_of(client.app, campaign_id, ROOK),
+                            "spell": "spell-shield",
+                        },
+                    }]
             ],
             "text": "The goblin's blade whistles past.",
         }
@@ -150,7 +165,13 @@ def test_using_the_reaction_resolves_the_cast(
     script = _script(
         {
             "rounds": [
-                [{"name": "cast_spell", "arguments": {"name": ROOK, "spell": "spell-shield"}}]
+                [{
+                        "name": "cast_spell",
+                        "arguments": {
+                            "name": handle_of(client.app, campaign_id, ROOK),
+                            "spell": "spell-shield",
+                        },
+                    }]
             ],
             "text": "A shimmer of force turns the blade aside.",
         }
@@ -180,7 +201,7 @@ def test_shields_armor_turns_a_hit_aside_until_the_casters_turn_begins(
     take_turn(tools, FOE)
     before = character_named(client.app, campaign_id, ROOK).armor
     cast = asyncio.run(
-        run_tool(rules.tool_calls, _reaction_request(), None, ctx, reaction_confirmed=True)
+        run_tool(rules.tool_calls, _reaction_request(client.app, campaign_id), None, ctx, reaction_confirmed=True)
     )
     assert isinstance(cast, ToolRun)
 
@@ -206,7 +227,7 @@ def test_the_armor_bonus_ends_with_the_encounter(
     rules = rules_for("dnd-srd-2024")
     before = character_named(client.app, campaign_id, ROOK).armor
     asyncio.run(
-        run_tool(rules.tool_calls, _reaction_request(), None, ctx, reaction_confirmed=True)
+        run_tool(rules.tool_calls, _reaction_request(client.app, campaign_id), None, ctx, reaction_confirmed=True)
     )
     assert character_named(client.app, campaign_id, ROOK).armor == before + 5
 
@@ -234,7 +255,12 @@ def test_a_reaction_feature_also_waits_for_the_player(
     request = ToolRequest(
         id="call-1",
         name="use_feature",
-        arguments=json.dumps({"character": ROOK, "feature": "lineage-goliath-stone"}),
+        arguments=json.dumps(
+            {
+                "character": handle_of(client.app, campaign_id, ROOK),
+                "feature": "lineage-goliath-stone",
+            }
+        ),
     )
     before = character_named(client.app, campaign_id, ROOK)
 

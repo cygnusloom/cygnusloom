@@ -164,13 +164,21 @@ def test_the_gm_sees_the_places_inside_the_players_location(
         app,
         campaign_id,
         "create_location",
-        {"name": "Gate Room", "description": "A gate.", "parent": "Old Keep"},
+        {
+            "name": "Gate Room",
+            "description": "A gate.",
+            "parent": handle_of(app, campaign_id, "Old Keep"),
+        },
     )
     _tool(
         app,
         campaign_id,
         "create_location",
-        {"name": "Armoury", "description": "Racks.", "parent": "Old Keep"},
+        {
+            "name": "Armoury",
+            "description": "Racks.",
+            "parent": handle_of(app, campaign_id, "Old Keep"),
+        },
     )
     _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Gate Room")})
     _tool(
@@ -1109,7 +1117,7 @@ def test_speech_is_a_separate_call_and_only_the_narration_is_saved(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     script = _script(
         {
@@ -1177,7 +1185,7 @@ def test_an_empty_speech_reply_is_retried(client_factory: Callable[[], TestClien
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     script = _script(
         {
@@ -1202,7 +1210,7 @@ def test_speech_retries_are_bounded(client_factory: Callable[[], TestClient], ap
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     script = _script({"rounds": [[speak_call]], "text": "Mara looks up.", "speech": {}})
 
@@ -1221,7 +1229,7 @@ def test_queued_dialogue_reaches_the_narration_as_json(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     said = 'Mind the bog: "it swallows boots".\nThen run.'
     script = _script(
@@ -1254,7 +1262,7 @@ def test_an_npc_gets_one_line_per_reply(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     script = _script(
         {
@@ -1283,12 +1291,12 @@ def test_replace_amends_the_queued_line(
     place_pc(client, campaign_id)
     first = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     amend = {
         "name": "speak",
         "arguments": {
-            "npc": "Mara Thistledown",
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
             "intent": "Warn Ada about the bog and the lantern-moths.",
             "replace": True,
         },
@@ -1326,11 +1334,11 @@ def test_a_failed_replace_keeps_the_queued_line(
     place_pc(client, campaign_id)
     first = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     amend = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada twice.", "replace": True},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada twice.", "replace": True},
     }
     script = _script({"rounds": [[first], [amend]], "text": "Mara looks up from her kettle."})
 
@@ -1348,7 +1356,7 @@ def test_speech_with_tool_call_markup_is_not_spoken(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     markup = '<tool_call>{"name": "create_note", "arguments": {"text": "x"}}</tool_call>'
     script = _script(
@@ -1378,7 +1386,7 @@ def test_speech_with_tag_style_tool_markup_is_not_spoken(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada about the bog."},
+        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
     }
     markup = '<get_statblock name="Mara Thistledown"/>'
     script = _script(
@@ -1406,7 +1414,7 @@ def test_speech_shows_a_writing_dialogue_status(
                 [
                     {
                         "name": "speak",
-                        "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada."},
+                        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada."},
                     }
                 ]
             ],
@@ -1706,7 +1714,7 @@ def test_a_place_inside_another_has_no_map_point_of_its_own(
             "name": "Ferry Post",
             "description": "A post by the ford.",
             "discovered": True,
-            "parent": "Ashen Ford",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
         },
     )
     assert created == {"created": "location", "name": "Ferry Post", "discovered": True}
@@ -1723,7 +1731,13 @@ def test_a_place_inside_another_has_no_map_point_of_its_own(
         app,
         campaign_id,
         "create_location",
-        {"name": "Mill", "description": "A mill.", "parent": "Ashen Ford", "x": 5, "y": 5},
+        {
+            "name": "Mill",
+            "description": "A mill.",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
+            "x": 5,
+            "y": 5,
+        },
     )
     assert "no map position" in refused["error"]
     assert _state(app, campaign_id).named("Mill") is None
@@ -1738,13 +1752,21 @@ def test_a_place_cannot_be_inside_a_place_that_is_inside_another(
         app,
         campaign_id,
         "create_location",
-        {"name": "Ferry Post", "description": "A post.", "parent": "Ashen Ford"},
+        {
+            "name": "Ferry Post",
+            "description": "A post.",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
+        },
     )
     refused = _tool(
         app,
         campaign_id,
         "create_location",
-        {"name": "Dock", "description": "A dock.", "parent": "Ferry Post"},
+        {
+            "name": "Dock",
+            "description": "A dock.",
+            "parent": handle_of(app, campaign_id, "Ferry Post"),
+        },
     )
     assert "is itself inside Ashen Ford" in refused["error"]
     assert _state(app, campaign_id).named("Dock") is None
@@ -1767,7 +1789,11 @@ def test_a_place_inside_another_cannot_be_moved_onto_the_map(
         app,
         campaign_id,
         "create_location",
-        {"name": "Ferry Post", "description": "A post.", "parent": "Ashen Ford"},
+        {
+            "name": "Ferry Post",
+            "description": "A post.",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
+        },
     )
     refused = _tool(
         app,
@@ -1799,7 +1825,11 @@ def test_a_place_with_places_inside_cannot_be_deleted_until_they_are_gone(
         app,
         campaign_id,
         "create_location",
-        {"name": "Ferry Post", "description": "A post.", "parent": "Ashen Ford"},
+        {
+            "name": "Ferry Post",
+            "description": "A post.",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
+        },
     )
     refused = _tool(app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Ashen Ford")})
     assert "Ferry Post inside it" in refused["error"]
@@ -1835,7 +1865,11 @@ def test_moving_into_a_place_inside_another_discovers_the_place_that_holds_it(
         app,
         campaign_id,
         "create_location",
-        {"name": "Ferry Post", "description": "A post.", "parent": "Ashen Ford"},
+        {
+            "name": "Ferry Post",
+            "description": "A post.",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
+        },
     )
     _tool(
         app,
@@ -2083,7 +2117,7 @@ def test_map_centers_on_the_nearest_placed_ancestor(client_factory: Callable[[],
             "name": "Ferry Post",
             "description": "A post.",
             "discovered": True,
-            "parent": "Ashen Ford",
+            "parent": handle_of(app, campaign_id, "Ashen Ford"),
         },
     )
     _tool(

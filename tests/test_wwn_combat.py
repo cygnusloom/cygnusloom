@@ -48,7 +48,7 @@ from cygnusloom.services.tools import Ask, RollAnswer, ToolRequest, run_tool
 from cygnusloom.services.views import scene_view
 from cygnusloom.services.world import WorldTools
 from tests.conftest import content_library, csrf_token
-from tests.factories import WWN_STATS, create_character_direct, pinned_stats
+from tests.factories import WWN_STATS, create_character_direct, handle_for, pinned_stats
 from tests.test_campaigns import _new_campaign, _signed_in
 from tests.test_character_creation import _choices, _named_picks, _picks, _rolled_stats
 from tests.test_combat import Rolls, _character
@@ -923,7 +923,7 @@ def _react(tools: WorldTools, rng: random.Random) -> dict[str, Any]:
     request = ToolRequest(
         id="call_1",
         name="roll_reaction",
-        arguments=json.dumps({"character": PC, "cause": "meeting a stranger"}),
+        arguments=json.dumps({"character": handle_for(tools, PC), "cause": "meeting a stranger"}),
     )
     run = asyncio.run(
         run_tool(WWN.tool_calls, request, ctx=SimpleNamespace(world=replace(tools, rng=rng)))
@@ -1018,7 +1018,7 @@ def test_a_reroll_prompts_the_player_to_roll_again(client_factory):
         arguments=json.dumps(
             {
                 "prompt": "Search the boards for a trap.",
-                "character": PC,
+                "character": handle_for(tools, PC),
                 "skill": "notice",
                 "stat": "int",
                 "difficulty": 9,
@@ -1212,7 +1212,7 @@ def test_wwn_skill_check_prompts_for_the_players_own_dice(client_factory):
         arguments=json.dumps(
             {
                 "prompt": "Roll to sneak past the sentry.",
-                "character": PC,
+                "character": handle_for(tools, PC),
                 "skill": "sneak",
                 "stat": "dex",
             }
@@ -1243,7 +1243,7 @@ def test_wwn_player_attack_and_save_prompt_for_the_players_own_dice(client_facto
     attack = ToolRequest(
         id="call_1",
         name="player_attack",
-        arguments=json.dumps({"target": FOE, "weapon": LONG_SWORD, "prompt": "Roll your attack."}),
+        arguments=json.dumps({"target": handle_for(tools, FOE), "weapon": LONG_SWORD, "prompt": "Roll your attack."}),
     )
     ask = asyncio.run(run_tool(WWN.tool_calls, attack, None, ctx=ctx))
     assert isinstance(ask, Ask)
@@ -1266,7 +1266,12 @@ def test_wwn_player_attack_and_save_prompt_for_the_players_own_dice(client_facto
         id="call_2",
         name="player_roll_save",
         arguments=json.dumps(
-            {"character": PC, "save": "physical", "cause": "poison", "prompt": "Roll a save."}
+            {
+                "character": handle_for(tools, PC),
+                "save": "physical",
+                "cause": "poison",
+                "prompt": "Roll a save.",
+            }
         ),
     )
     ask = asyncio.run(run_tool(WWN.tool_calls, save, None, ctx=ctx))
@@ -1360,7 +1365,12 @@ def test_wwn_player_save_prompt_works_outside_an_encounter(client_factory):
         id="call_1",
         name="player_roll_save",
         arguments=json.dumps(
-            {"character": PC, "save": "luck", "cause": "a falling stone", "prompt": "Roll."}
+            {
+                "character": handle_for(tools, PC),
+                "save": "luck",
+                "cause": "a falling stone",
+                "prompt": "Roll.",
+            }
         ),
     )
     ask = asyncio.run(run_tool(WWN.tool_calls, request, None, ctx=ctx))

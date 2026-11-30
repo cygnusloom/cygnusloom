@@ -285,7 +285,7 @@ def test_a_dismissed_hireling_joins_the_people_the_player_knows(
         app,
         campaign_id,
         "hire_hireling",
-        {"name": "Wick", "employer": PC, "wage": 1, "description": "A lantern-bearer."},
+        {"name": "Wick", "employer": handle_of(app, campaign_id, PC), "wage": 1, "description": "A lantern-bearer."},
     )
     assert name_key("Wick") not in _state(app, campaign_id).known
 
@@ -314,7 +314,7 @@ def test_the_wage_tool_changes_a_hirelings_wage_even_to_zero(
         app,
         campaign_id,
         "hire_hireling",
-        {"name": "Wick", "employer": PC, "wage": 2, "description": "A lantern-bearer."},
+        {"name": "Wick", "employer": handle_of(app, campaign_id, PC), "wage": 2, "description": "A lantern-bearer."},
     )
 
     result = _tool(app, campaign_id, "set_hireling_wage", {"ref": handle_of(app, campaign_id, "Wick"), "wage": 0})
@@ -387,7 +387,7 @@ def test_describe_character_summarizes_the_player_character_and_hirelings(
         app,
         campaign_id,
         "hire_hireling",
-        {"name": "Wick", "employer": PC, "wage": 1, "description": "A lantern-bearer."},
+        {"name": "Wick", "employer": handle_of(app, campaign_id, PC), "wage": 1, "description": "A lantern-bearer."},
     )
     hireling_summary = "A quiet lantern-bearer who knows the old roads."
     assert _tool(

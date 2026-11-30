@@ -30,7 +30,8 @@ WRONG_ROOM = {
 }
 DELETE_WRONG_ROOM = {
     "name": "delete_location",
-    "arguments": {"name": "Wrong Room"},
+    # The room the round before this one creates, named by the handle it hands back.
+    "arguments": {"ref": "wrong-room"},
 }
 
 

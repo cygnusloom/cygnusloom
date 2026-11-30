@@ -55,7 +55,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character making the save."
+          "ref_kind": "character",
+          "description": "The player character making the save. Its ref, from find or the world state."
         },
         "save": {
           "type": "string",
@@ -107,7 +108,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The caster; leave out for the player character, or name an NPC with the art."
+          "ref_kind": "character",
+          "description": "The caster; leave out for the player character, or give an NPC's ref with the art. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -124,7 +126,8 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The enemy whose successful save is being rerolled."
+          "ref_kind": "character",
+          "description": "The enemy whose successful save is being rerolled. Its ref, from find or the world state."
         },
         "stat": {
           "type": "string",
@@ -142,7 +145,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The caster; leave out for the player character, or name an NPC with the art."
+          "ref_kind": "character",
+          "description": "The caster; leave out for the player character, or give an NPC's ref with the art. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -161,7 +165,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character greeting the NPC, for the Charisma modifier. Any player character if none greets them."
+          "ref_kind": "character",
+          "description": "The player character greeting the NPC, for the Charisma modifier. Any player character if none greets them. Its ref, from find or the world state."
         },
         "greeting": {
           "type": "boolean",
@@ -189,7 +194,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the NPC whose instincts are tested."
+          "ref_kind": "character",
+          "description": "The NPC whose instincts are tested. Its ref, from find or the world state."
         },
         "instinct": {
           "type": "integer",
@@ -629,11 +635,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character carrying the item."
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The carried item's name."
+          "ref_kind": "carried_item",
+          "description": "The carried item. Its ref, from find or the world state."
         },
         "ready": {
           "type": "boolean",
@@ -655,11 +663,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character carrying the item."
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The carried armor or shield's catalogue name."
+          "ref_kind": "item",
+          "description": "The carried armor or shield's ref, from find, or its catalogue id."
         },
         "equipped": {
           "type": "boolean",
@@ -706,7 +716,8 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "kind": {
           "type": "string",
@@ -735,11 +746,13 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "asset": {
           "type": "string",
-          "description": "The asset's name or id within the faction."
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
         },
         "name": {
           "type": "string",
@@ -771,11 +784,13 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "asset": {
           "type": "string",
-          "description": "The asset's name or id within the faction."
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
         }
       },
       "required": [
@@ -792,11 +807,13 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "asset": {
           "type": "string",
-          "description": "The asset's name or id within the faction."
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
         },
         "note": {
           "type": "string",
@@ -817,11 +834,13 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "asset": {
           "type": "string",
-          "description": "The asset's name or id within the faction."
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
         },
         "amount": {
           "type": "integer",
@@ -844,11 +863,13 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "asset": {
           "type": "string",
-          "description": "The asset's name or id within the faction."
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
         },
         "amount": {
           "type": "integer",
@@ -871,7 +892,8 @@
       "properties": {
         "faction": {
           "type": "string",
-          "description": "The faction's name."
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
         },
         "note": {
           "type": "string",
@@ -989,7 +1011,9 @@
     "parameters": {
       "properties": {
         "character": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
         },
         "art": {
           "type": "string",
@@ -1011,7 +1035,9 @@
     "parameters": {
       "properties": {
         "character": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
         },
         "stat": {
           "type": "string",
@@ -1047,7 +1073,9 @@
     "parameters": {
       "properties": {
         "character": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
         }
       },
       "required": [

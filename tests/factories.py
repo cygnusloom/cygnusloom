@@ -534,25 +534,6 @@ def _template_form_name(kind: str) -> str:
     return f"{_TEMPLATE_PREFIX}{kind}"
 
 
-def to_handles(app: FastAPI, campaign_id: int, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Rewrite any argument that names an existing entity into that entity's handle.
-
-    Tools take handles, so a test that names a character, place, or item the way a player would
-    would otherwise be refused. This is a test convenience only: the engine itself has no name
-    fallback.
-    """
-    state = open_campaign(app, campaign_id)
-    rewritten: dict[str, Any] = {}
-    for key, value in arguments.items():
-        if isinstance(value, str) and value.strip():
-            found = state.refs.by_name.get(value.strip().casefold())
-            if found is not None and getattr(found, "ref", ""):
-                rewritten[key] = found.ref
-                continue
-        rewritten[key] = value
-    return rewritten
-
-
 def handle_of(app: FastAPI, campaign_id: int, name: str) -> str:
     """The handle of the thing a display name refers to.
 
@@ -560,7 +541,19 @@ def handle_of(app: FastAPI, campaign_id: int, name: str) -> str:
     turn that name into one. This is the explicit form of that: it reads the campaign, finds the
     entity by the name the test gave it, and returns the handle the engine stored.
     """
-    entity = open_campaign(app, campaign_id).refs.by_name.get(name.strip().casefold())
+    return _handle_in(open_campaign(app, campaign_id), name)
+
+
+def handle_for(world: Any, name: str) -> str:
+    """The handle of the thing a display name refers to, for a test that holds the tool table
+    itself rather than the app."""
+    with Session(world.engine) as db:
+        state = load_state(db, world.campaign_id)
+    return _handle_in(state, name)
+
+
+def _handle_in(state: CampaignState, name: str) -> str:
+    entity = state.refs.by_name.get(name.strip().casefold())
     if entity is None or not getattr(entity, "ref", ""):
         raise AssertionError(f"no entity is named {name!r}")
     return entity.ref

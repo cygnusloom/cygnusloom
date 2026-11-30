@@ -53,7 +53,7 @@ from cygnusloom.services.events import (
 from cygnusloom.services.tools import Ask, RollAnswer, ToolRun, run_tool
 from cygnusloom.services.world import WorldTools
 from tests.conftest import content_library
-from tests.factories import create_character_direct
+from tests.factories import create_character_direct, handle_for
 from tests.test_character_creation import _cairn_campaign, _cairn_campaign_fast, _complete_form
 from tests.test_world import _db, _state
 from tests.turns import next_turn, take_turn
@@ -1533,7 +1533,7 @@ def test_player_attack_asks_for_damage_then_resolves_through_the_tool(client_fac
         name="player_attack",
         arguments=json.dumps(
             {
-                "target": "Grave Thing",
+                "target": handle_for(tools, "Grave Thing"),
                 "weapon": "Sword",
                 "prompt": "Roll your sword damage.",
             }
@@ -1584,9 +1584,9 @@ def test_a_player_attack_prompt_is_refused_outside_the_characters_turn(client_fa
 
     def ask_for(character: str, force: bool = False) -> ToolRun | Ask:
         arguments: dict[str, Any] = {
-            "target": "Bo",
+            "target": handle_for(tools, "Bo"),
             "weapon": "Sword",
-            "character": character,
+            "character": handle_for(tools, character),
             "prompt": "Roll your sword damage.",
         }
         if force:

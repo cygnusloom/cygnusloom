@@ -89,8 +89,11 @@ def test_creating_a_storyline_records_it_focuses_it_and_shows_it_to_the_player(
         forces=["The bog witch wants the bargain kept", "The reeve wants the mill"],
         pressure="At the next full moon the witch takes another child.",
         plot="The bog witch took the heir; the village hid the bargain.",
-        characters=["Mara Thistledown", "Brin Gallowcap"],
-        locations=["Mossbell Hollow"],
+        characters=[
+            handle_of(app, campaign_id, "Mara Thistledown"),
+            handle_of(app, campaign_id, "Brin Gallowcap"),
+        ],
+        locations=[handle_of(app, campaign_id, "Mossbell Hollow")],
         objects=["A brass key"],
         notes="The key opens the mill cellar.",
     )
@@ -330,7 +333,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         app,
         campaign_id,
         plot="The witch holds the heir.",
-        characters=["Mara"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
         objects=["A brass key"],
         notes="The cellar holds the answer.",
     )
@@ -344,7 +347,10 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
             "question": "Can the heir be brought home before the moon?",
             "forces": ["The village wants the bargain kept"],
             "pressure": "The moon rises in two days.",
-            "characters": ["Mara", "Brin"],
+            "characters": [
+                handle_of(app, campaign_id, "Mara Thistledown"),
+                handle_of(app, campaign_id, "Brin Gallowcap"),
+            ],
             "notes": "",
         },
     )
@@ -357,7 +363,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
     assert storyline.forces == ("The village wants the bargain kept",)
     assert storyline.pressure == "The moon rises in two days."
     assert storyline.plot == "The witch holds the heir."
-    assert storyline.characters == ("Mara", "Brin")
+    assert storyline.characters == ("Mara Thistledown", "Brin Gallowcap")
     assert storyline.objects == ("A brass key",)
     assert storyline.notes == ""
 
@@ -391,8 +397,8 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
     created = _create(
         app,
         campaign_id,
-        characters=["Mara Thistledown"],
-        locations=["The Old Mill"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
+        locations=[handle_of(app, campaign_id, "Mossbell Hollow")],
         objects=["A brass key"],
         notes="The key is under the third stone.",
     )
@@ -404,7 +410,7 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
         "old bargain",
         "three days",
         "Mara",
-        "Old Mill",
+        "Mossbell",
         "brass key",
         "third stone",
     ):
@@ -562,7 +568,7 @@ def test_a_resolved_storyline_can_still_feed_a_later_storyline(
         app,
         campaign_id,
         name="The Missing Heir",
-        characters=["Mara Thistledown"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
         notes="The mill cellar hides the bargain.",
     )
     _tool(
@@ -604,7 +610,7 @@ def test_the_gm_can_resolve_a_storyline_in_a_turn(
                             {
                                 "name": "resolve_storyline",
                                 "arguments": {
-                                    "storyline": "The Missing Heir",
+                                    "storyline": handle_of(app, campaign_id, "The Missing Heir"),
                                     "resolution": "The heir is home.",
                                 },
                             }

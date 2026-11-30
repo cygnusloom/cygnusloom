@@ -79,10 +79,9 @@
           "type": "string"
         },
         "target": {
-          "description": "Its ref, from find or the world state.",
+          "description": "How many points of work it needs, 1 or more.",
           "minimum": 1,
-          "type": "integer",
-          "ref_kind": "place"
+          "type": "integer"
         }
       },
       "required": [

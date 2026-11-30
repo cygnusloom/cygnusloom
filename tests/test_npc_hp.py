@@ -18,6 +18,7 @@ from cygnusloom.services.campaigns import _tool_context
 from cygnusloom.services.events import load_state
 from cygnusloom.services.tools import ToolRun, run_tool
 from tests.conftest import content_library
+from tests.factories import handle_of
 from tests.test_character_creation import _cairn_campaign
 from tests.test_content import _core, _world, _write
 from tests.test_world import _db
@@ -185,7 +186,7 @@ def test_the_gm_creates_an_npc_with_the_tier_hp(client_factory: Callable[[], Tes
             campaign_id,
             {
                 "name": name,
-                "location": "The Stuffed Inn",
+                "location": handle_of(client.app, campaign_id, "The Stuffed Inn"),
                 "description": "A guard.",
                 "hp_tier": tier,
             },
@@ -204,7 +205,7 @@ def test_an_unknown_tier_is_refused(client_factory: Callable[[], TestClient]):
         campaign_id,
         {
             "name": "Sentry",
-            "location": "The Stuffed Inn",
+            "location": handle_of(client.app, campaign_id, "The Stuffed Inn"),
             "description": "A guard.",
             "hp_tier": "mighty",
         },
@@ -220,7 +221,7 @@ def test_a_tier_with_hp_is_refused(client_factory: Callable[[], TestClient]):
         campaign_id,
         {
             "name": "Sentry",
-            "location": "The Stuffed Inn",
+            "location": handle_of(client.app, campaign_id, "The Stuffed Inn"),
             "description": "A guard.",
             "hp_tier": "average",
             "character": {"stats": {"hp": 2}},
@@ -236,7 +237,7 @@ def test_a_tier_on_a_statblock_creature_is_refused(client_factory: Callable[[], 
         campaign_id,
         {
             "name": "Blink Dog",
-            "location": "The Stuffed Inn",
+            "location": handle_of(client.app, campaign_id, "The Stuffed Inn"),
             "description": "A beast.",
             "hp_tier": "average",
         },
@@ -251,7 +252,7 @@ def test_a_statblock_creature_still_takes_its_statblock_without_a_tier(
     result = _gm_create(
         client.app,
         campaign_id,
-        {"name": "Blink Dog", "location": "The Stuffed Inn", "description": "A beast."},
+        {"name": "Blink Dog", "location": handle_of(client.app, campaign_id, "The Stuffed Inn"), "description": "A beast."},
     )
     assert result.get("created") == "npc", result
     with _db(client.app) as db:
@@ -269,7 +270,7 @@ def test_a_tier_with_force_sets_the_hp_of_a_creature_without_its_statblock(
         campaign_id,
         {
             "name": "Blink Dog",
-            "location": "The Stuffed Inn",
+            "location": handle_of(client.app, campaign_id, "The Stuffed Inn"),
             "description": "A beast.",
             "hp_tier": "serious",
             "force": True,

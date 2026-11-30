@@ -34,7 +34,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The name of the player character who rolls."
+          "ref_kind": "character",
+          "description": "The player character who rolls. Its ref, from find or the world state."
         },
         "modifier": {
           "type": "integer",
@@ -71,7 +72,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "counter": {
           "type": "string",
@@ -98,7 +100,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "option": {
           "type": "string",
@@ -112,8 +115,9 @@
         },
         "feature": {
           "type": "string",
+          "ref_kind": "feature",
           "enum_from": "features",
-          "description": "The feature to learn, for the spell, subject, or talent option."
+          "description": "The feature to learn, for the spell, subject, or talent option. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -147,7 +151,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "relation": {
           "type": "string",

@@ -472,7 +472,7 @@ def test_a_character_inside_a_place_can_be_placed_on_its_map(
         {
             "name": "The Drowsy Cap",
             "description": "A tavern under the oak.",
-            "parent": TOWN,
+            "parent": handle_of(client.app, campaign_id, TOWN),
         },
     )
     _call(
@@ -552,7 +552,11 @@ def test_a_parent_map_does_not_list_people_from_a_child_places_map(
         client.app,
         campaign_id,
         "create_location",
-        {"name": "The Drowsy Cap", "description": "A tavern under the oak.", "parent": TOWN},
+        {
+            "name": "The Drowsy Cap",
+            "description": "A tavern under the oak.",
+            "parent": handle_of(client.app, campaign_id, TOWN),
+        },
     )
     _call(
         client.app,
@@ -569,7 +573,11 @@ def test_a_parent_map_does_not_list_people_from_a_child_places_map(
         client.app,
         campaign_id,
         "create_location",
-        {"name": "The Cold Hearth", "description": "A cold, empty room.", "parent": TOWN},
+        {
+            "name": "The Cold Hearth",
+            "description": "A cold, empty room.",
+            "parent": handle_of(client.app, campaign_id, TOWN),
+        },
     )
     _call(
         client.app,
@@ -716,7 +724,7 @@ def test_create_map_validates_palette_ambient_and_colours(
     _place_pc(client, campaign_id, TOWN)
     base = {
         "name": MAP,
-        "location": TOWN,
+        "location": handle_of(client.app, campaign_id, TOWN),
         "description": "A hall.",
         "template": "tavern",
     }

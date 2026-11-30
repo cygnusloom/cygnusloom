@@ -4,7 +4,7 @@
     "id": "create_location",
     "python_module": "core",
     "function": "create_location",
-    "description": "Add a new location to the campaign; before adding an invented place, seed it with roll_creative (location and location_descriptor) unless the world, module, storylines, or a table already supplies it. This tool records the place, it does not invent it. Use it when the story reaches a place that does not exist yet. Names must be unique among locations and NPCs, and a name that repeats an existing place in other words (such as 'Market Street' for 'Market Road') is refused. Set discovered to true only when anyone in the world would have heard of the place, so the player already knows it. A place given a map point (x and y) must lie inside a region of the map with at least 0.5 km of ground between the point and the region's edge; if none does, the refusal says so, and you must create that region with create_region first. To put a place inside another, give parent set to the name of that top-level location; such a place has no map point of its own, so leave out x and y. When people live here, give their majority people with majority_species from the peoples in the world state, so the place's folk and later NPCs stay consistent with that people.",
+    "description": "Add a new location to the campaign; before adding an invented place, seed it with roll_creative (location and location_descriptor) unless the world, module, storylines, or a table already supplies it. This tool records the place, it does not invent it. Use it when the story reaches a place that does not exist yet. Names must be unique among locations and NPCs, and a name that repeats an existing place in other words (such as 'Market Street' for 'Market Road') is refused. Set discovered to true only when anyone in the world would have heard of the place, so the player already knows it. A place given a map point (x and y) must lie inside a region of the map with at least 0.5 km of ground between the point and the region's edge; if none does, the refusal says so, and you must create that region with create_region first. To put a place inside another, give parent set to the ref of that top-level location; such a place has no map point of its own, so leave out x and y. When people live here, give their majority people with majority_species from the peoples in the world state, so the place's folk and later NPCs stay consistent with that people.",
     "parameters": {
       "properties": {
         "name": {
@@ -33,7 +33,8 @@
         },
         "parent": {
           "type": "string",
-          "description": "The name of the top-level location this place is inside. Leave it out for a place on the map. A place with a parent cannot be given x or y."
+          "ref_kind": "place",
+          "description": "The ref of the top-level location this place is inside, from find or the world state. Leave it out for a place on the map. A place with a parent cannot be given x or y."
         },
         "icon": {
           "type": "string",
@@ -625,16 +626,18 @@
         "characters": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
-          "description": "Optional. The characters involved, by name."
+          "description": "Optional. The characters involved, by ref."
         },
         "locations": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "place"
           },
-          "description": "Optional. The places involved as nodes of the situation, by name."
+          "description": "Optional. The places involved as nodes of the situation, by ref."
         },
         "objects": {
           "type": "array",
@@ -702,16 +705,18 @@
         "characters": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
-          "description": "Optional. The characters involved, by name."
+          "description": "Optional. The characters involved, by ref."
         },
         "locations": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "place"
           },
-          "description": "Optional. The places involved."
+          "description": "Optional. The places involved, by ref."
         },
         "objects": {
           "type": "array",
@@ -1178,7 +1183,8 @@
       "properties": {
         "place": {
           "type": "string",
-          "description": "The location, or the area inside it, that holds the object."
+          "ref_kind": "place",
+          "description": "The ref of the location, or the area inside it, that holds the object."
         },
         "name": {
           "type": "string",
@@ -1718,7 +1724,8 @@
       "properties": {
         "feature": {
           "type": "string",
-          "description": "The feature's id or name, such as a spell or Focus."
+          "ref_kind": "feature",
+          "description": "The feature's ref, from find, or its id in the rule set."
         }
       },
       "required": [
@@ -2382,7 +2389,8 @@
         },
         "feature": {
           "type": "string",
-          "description": "The feature's id or name."
+          "ref_kind": "feature",
+          "description": "The feature's ref, from find, or its id in the rule set."
         },
         "name": {
           "type": "string"
@@ -2433,7 +2441,8 @@
         },
         "feature": {
           "type": "string",
-          "description": "The feature's id or name."
+          "ref_kind": "feature",
+          "description": "The feature's ref, from find, or its id in the rule set."
         }
       },
       "required": [
@@ -2874,9 +2883,10 @@
         "names": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
-          "description": "The characters the service is for. The first one pays."
+          "description": "The characters the service is for, by ref. The first one pays."
         },
         "service": {
           "type": "string",
@@ -2903,7 +2913,8 @@
       "properties": {
         "employer": {
           "type": "string",
-          "description": "The name of the player character who hires them. The wage comes from this character's money."
+          "ref_kind": "character",
+          "description": "The ref of the player character who hires them. The wage comes from this character's money."
         },
         "wage": {
           "type": "integer",
@@ -2954,7 +2965,8 @@
       "properties": {
         "employer": {
           "type": "string",
-          "description": "The name of the player character who hires them. The wage comes from this character's money."
+          "ref_kind": "character",
+          "description": "The ref of the player character who hires them. The wage comes from this character's money."
         },
         "wage": {
           "type": "integer",
@@ -3092,7 +3104,8 @@
       "properties": {
         "ref": {
           "type": "string",
-          "ref_kind": "character"
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
         },
         "name": {
           "type": "string"

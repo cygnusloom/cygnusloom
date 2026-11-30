@@ -1366,13 +1366,28 @@ def _resolve_refs(
         items = prop.get("items")
         if not isinstance(items, Mapping) or not isinstance(value, list):
             continue
+        resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+        if items.get("ref_kind"):
+            # A plain array of handles, such as the characters a service is bought for.
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            resolved: list[Any] = []
+            for entry in value:
+                if not isinstance(entry, str) or not entry.strip():
+                    resolved.append(entry)
+                    continue
+                try:
+                    resolved.append(resolver(entry.strip(), str(items["ref_kind"])))
+                except InvalidInput as exc:
+                    return str(exc)
+            arguments[key] = resolved
+            continue
         inner = items.get("properties")
         if not isinstance(inner, Mapping):
             continue
         for field, field_prop in inner.items():
             if not isinstance(field_prop, Mapping) or not field_prop.get("ref_kind"):
                 continue
-            resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
             if resolver is None:
                 return f"the tool {tool.name!r} has nowhere to look up a ref"
             for entry in value:

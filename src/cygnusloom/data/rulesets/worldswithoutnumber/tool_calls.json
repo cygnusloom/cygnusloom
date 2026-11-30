@@ -12,7 +12,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The name of the player character making the check."
+          "ref_kind": "character",
+          "description": "The player character making the check. Its ref, from find or the world state."
         },
         "skill": {
           "type": "string",
@@ -68,7 +69,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the NPC whose nerve is tested."
+          "ref_kind": "character",
+          "description": "The NPC whose nerve is tested. Its ref, from find or the world state."
         },
         "cause": {
           "type": "string",
@@ -88,7 +90,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character who earns the XP."
+          "ref_kind": "character",
+          "description": "The player character who earns the XP. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -130,7 +133,8 @@
         },
         "character": {
           "type": "string",
-          "description": "Keep only this character's awards."
+          "ref_kind": "character",
+          "description": "Keep only this character's awards. Its ref, from find or the world state."
         },
         "limit": {
           "type": "integer",
@@ -150,7 +154,11 @@
     "description": "Roll a background Growth table. The source rolls Growth and Learning during character creation, not on level-up; use this only when a character's background calls for that roll at creation.",
     "parameters": {
       "properties": {
-        "character": {"type": "string", "description": "The player character who grows."}
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "The player character who grows. Its ref, from find or the world state."
+        }
       },
       "required": ["character"]
     }
@@ -165,7 +173,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character who advances."
+          "ref_kind": "character",
+          "description": "The player character who advances. Its ref, from find or the world state."
         },
         "rate": {
           "type": "string",
@@ -186,7 +195,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character spending the point."
+          "ref_kind": "character",
+          "description": "The player character spending the point. Its ref, from find or the world state."
         },
         "skill": {
           "type": "string",
@@ -207,7 +217,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character who learns the focus."
+          "ref_kind": "character",
+          "description": "The player character who learns the focus. Its ref, from find or the world state."
         },
         "focus": {
           "type": "string",
@@ -227,7 +238,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character learning the spell."
+          "ref_kind": "character",
+          "description": "The player character learning the spell. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -247,7 +259,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character receiving the package."
+          "ref_kind": "character",
+          "description": "The player character receiving the package. Its ref, from find or the world state."
         },
         "package": {
           "type": "string",
@@ -267,7 +280,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC whose AC changes."
+          "ref_kind": "character",
+          "description": "The character or NPC whose AC changes. Its ref, from find or the world state."
         },
         "ac": {
           "type": "integer",
@@ -287,7 +301,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character creating and receiving the item."
+          "ref_kind": "character",
+          "description": "The character creating and receiving the item. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
@@ -324,11 +339,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character making the choice."
+          "ref_kind": "character",
+          "description": "The character making the choice. Its ref, from find or the world state."
         },
         "feature": {
           "type": "string",
-          "description": "The feature's id or name."
+          "ref_kind": "feature",
+          "description": "The feature. Its ref, from find or the world state."
         },
         "pick": {
           "type": "string",
@@ -350,7 +367,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character preparing the execution."
+          "ref_kind": "character",
+          "description": "The character preparing the execution. Its ref, from find or the world state."
         },
         "weapon": {
           "type": "string",
@@ -368,7 +386,8 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The unaware or helpless target."
+          "ref_kind": "character",
+          "description": "The unaware or helpless target. Its ref, from find or the world state."
         },
         "weapon": {
           "type": "string",
@@ -390,7 +409,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The character being grappled."
+          "ref_kind": "character",
+          "description": "The character being grappled. Its ref, from find or the world state."
         }
       },
       "required": ["holder", "target"]
@@ -404,7 +424,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Either character in the grapple."
+          "ref_kind": "character",
+          "description": "Either character in the grapple. Its ref, from find or the world state."
         }
       },
       "required": ["name"]
@@ -418,7 +439,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the surprised character."
+          "ref_kind": "character",
+          "description": "The surprised character. Its ref, from find or the world state."
         }
       },
       "required": ["name"]
@@ -432,7 +454,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character taking total defense."
+          "ref_kind": "character",
+          "description": "The character taking total defense. Its ref, from find or the world state."
         },
         "force": {
           "type": "boolean",
@@ -453,7 +476,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character preparing spells."
+          "ref_kind": "character",
+          "description": "The player character preparing spells. Its ref, from find or the world state."
         },
         "spells": {
           "type": "array",
@@ -478,7 +502,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character casting the spell."
+          "ref_kind": "character",
+          "description": "The player character casting the spell. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -498,7 +523,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character committing Effort."
+          "ref_kind": "character",
+          "description": "The player character committing Effort. Its ref, from find or the world state."
         },
         "tradition": {
           "type": "string",
@@ -530,7 +556,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character recovering Effort."
+          "ref_kind": "character",
+          "description": "The player character recovering Effort. Its ref, from find or the world state."
         },
         "tradition": {
           "type": "string",
@@ -557,7 +584,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character gaining Strain."
+          "ref_kind": "character",
+          "description": "The player character gaining Strain. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -584,7 +612,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character losing Strain."
+          "ref_kind": "character",
+          "description": "The player character losing Strain. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -614,7 +643,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The name of the character being treated, who may be the healer."
+          "ref_kind": "character",
+          "description": "The character being treated, who may be the healer. Its ref, from find or the world state."
         }
       },
       "required": ["healer", "target"]

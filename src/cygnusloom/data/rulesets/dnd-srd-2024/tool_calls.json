@@ -14,7 +14,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The player character making the check."
+          "ref_kind": "character",
+          "description": "The player character making the check. Its ref, from find or the world state."
         },
         "skill": {
           "type": "string",
@@ -96,7 +97,8 @@
         },
         "name": {
           "type": "string",
-          "description": "The player character saving."
+          "ref_kind": "character",
+          "description": "The player character saving. Its ref, from find or the world state."
         },
         "stat": {
           "type": "string",
@@ -220,7 +222,8 @@
         },
         "name": {
           "type": "string",
-          "description": "The dying player character."
+          "ref_kind": "character",
+          "description": "The dying player character. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -245,7 +248,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character spending a Hit Point Die."
+          "ref_kind": "character",
+          "description": "The character spending a Hit Point Die. Its ref, from find or the world state."
         },
         "die": {
           "type": "string",
@@ -267,7 +271,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The caster."
+          "ref_kind": "character",
+          "description": "The caster. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -279,7 +284,7 @@
             "type": "string",
             "ref_kind": "character"
           },
-          "description": "Every creature the spell affects, by name; leave it out when the spell affects no creature. The engine measures each target on the encounter map before the cast spends anything."
+          "description": "Every creature the spell affects, by ref; leave it out when the spell affects no creature. The engine measures each target on the encounter map before the cast spends anything."
         },
         "center": {
           "type": "string",
@@ -319,7 +324,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The caster preparing spells."
+          "ref_kind": "character",
+          "description": "The caster preparing spells. Its ref, from find or the world state."
         },
         "class_name": {
           "type": "string",
@@ -351,7 +357,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The Circle of the Land druid."
+          "ref_kind": "character",
+          "description": "The Circle of the Land druid. Its ref, from find or the world state."
         },
         "land": {
           "type": "string",
@@ -372,11 +379,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character making the choice."
+          "ref_kind": "character",
+          "description": "The character making the choice. Its ref, from find or the world state."
         },
         "feature": {
           "type": "string",
-          "description": "The feature's id or name."
+          "ref_kind": "feature",
+          "description": "The feature. Its ref, from find or the world state."
         },
         "pick": {
           "type": "string",
@@ -409,11 +418,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The character attuning."
+          "ref_kind": "character",
+          "description": "The character attuning. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The carried magic item's name or id."
+          "ref_kind": "carried_item",
+          "description": "The carried magic item. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -432,11 +443,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The character."
+          "ref_kind": "character",
+          "description": "The character. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The magic item's name or id."
+          "ref_kind": "carried_item",
+          "description": "The magic item. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -455,7 +468,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The character spending the resource."
+          "ref_kind": "character",
+          "description": "The character spending the resource. Its ref, from find or the world state."
         },
         "resource": {
           "type": "string",
@@ -494,11 +508,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The character using the feature."
+          "ref_kind": "character",
+          "description": "The character using the feature. Its ref, from find or the world state."
         },
         "feature": {
           "type": "string",
-          "description": "The feature's name or id, such as Rage or class-barbarian-rage."
+          "ref_kind": "feature",
+          "description": "The feature's ref, from find, or its id in the rule set, such as Rage or class-barbarian-rage."
         },
         "cause": {
           "type": "string",
@@ -526,7 +542,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character learning the spell."
+          "ref_kind": "character",
+          "description": "The character learning the spell. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -544,16 +561,18 @@
     "id": "learn_feature",
     "python_module": "dnd_srd_2024",
     "function": "learn_feature",
-    "description": "Teach a character a feature, feat, or trait by name, for a choice a species or background grants. Do not use it to bypass a level-up choice the player has not made.",
+    "description": "Teach a character a feature, feat, or trait by ref, for a choice a species or background grants. Do not use it to bypass a level-up choice the player has not made.",
     "parameters": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character learning the feature."
+          "ref_kind": "character",
+          "description": "The character learning the feature. Its ref, from find or the world state."
         },
         "feature": {
           "type": "string",
-          "description": "The feature's name or id."
+          "ref_kind": "feature",
+          "description": "The feature. Its ref, from find or the world state."
         },
         "cause": {
           "type": "string",
@@ -574,7 +593,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the surprised combatant."
+          "ref_kind": "character",
+          "description": "The surprised combatant. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -599,7 +619,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character gaining experience."
+          "ref_kind": "character",
+          "description": "The player character gaining experience. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -666,7 +687,8 @@
         },
         "character": {
           "type": "string",
-          "description": "Keep only this character's awards."
+          "ref_kind": "character",
+          "description": "Keep only this character's awards. Its ref, from find or the world state."
         },
         "limit": {
           "type": "integer",
@@ -688,7 +710,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character who advances."
+          "ref_kind": "character",
+          "description": "The player character who advances. Its ref, from find or the world state."
         },
         "cause": {
           "type": "string",
@@ -714,7 +737,8 @@
         },
         "name": {
           "type": "string",
-          "description": "The caster."
+          "ref_kind": "character",
+          "description": "The caster. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -722,7 +746,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The creature being attacked."
+          "ref_kind": "character",
+          "description": "The creature being attacked. Its ref, from find or the world state."
         },
         "roll_mode": {
           "type": "string",
@@ -830,7 +855,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The concentrating character."
+          "ref_kind": "character",
+          "description": "The concentrating character. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -846,11 +872,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character carrying the item."
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The carried item's name."
+          "ref_kind": "carried_item",
+          "description": "The carried item. Its ref, from find or the world state."
         },
         "ready": {
           "type": "boolean",
@@ -872,11 +900,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character carrying the item."
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The carried armor or shield's catalogue name."
+          "ref_kind": "item",
+          "description": "The carried armor or shield's ref, from find, or its catalogue id."
         },
         "equipped": {
           "type": "boolean",
@@ -943,7 +973,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character gaining the temporary hit points."
+          "ref_kind": "character",
+          "description": "The character gaining the temporary hit points. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -975,7 +1006,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The dead character being revived."
+          "ref_kind": "character",
+          "description": "The dead character being revived. Its ref, from find or the world state."
         },
         "hp": {
           "type": "integer",
@@ -1006,7 +1038,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character taking the action."
+          "ref_kind": "character",
+          "description": "The character taking the action. Its ref, from find or the world state."
         },
         "action": {
           "type": "string",
@@ -1023,7 +1056,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The creature helped, for Help."
+          "ref_kind": "character",
+          "description": "The creature helped, for Help. Its ref, from find or the world state."
         },
         "trigger": {
           "type": "string",
@@ -1053,7 +1087,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The character being grappled."
+          "ref_kind": "character",
+          "description": "The character being grappled. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -1070,7 +1105,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Either character in the grapple."
+          "ref_kind": "character",
+          "description": "Either character in the grapple. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -1086,11 +1122,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The character doing the shoving."
+          "ref_kind": "character",
+          "description": "The character doing the shoving. Its ref, from find or the world state."
         },
         "target": {
           "type": "string",
-          "description": "The character being shoved."
+          "ref_kind": "character",
+          "description": "The character being shoved. Its ref, from find or the world state."
         },
         "prone": {
           "type": "boolean",

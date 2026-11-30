@@ -117,9 +117,10 @@
         "targets": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
-          "description": "Only for an individual's attack with Blast: the names of every character in its area, including the target. Each rolls its damage separately. Leave it out for any other attack."
+          "description": "Only for an individual's attack with Blast: the refs of every character in its area, including the target. Each rolls its damage separately. Leave it out for any other attack."
         }
       }
     }
@@ -353,7 +354,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character surrendering."
+          "ref_kind": "character",
+          "description": "The character surrendering. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -369,7 +371,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the broken detachment."
+          "ref_kind": "character",
+          "description": "The broken detachment. Its ref, from find or the world state."
         },
         "outcome": {
           "type": "string",
@@ -520,7 +523,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "deprived": {
           "type": "boolean",
@@ -546,7 +550,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "cause": {
           "type": "string",
@@ -576,7 +581,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -611,7 +617,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
@@ -653,7 +660,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -674,11 +682,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The name of the relic."
+          "ref_kind": "carried_item",
+          "description": "The relic. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -695,11 +705,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The name of the relic."
+          "ref_kind": "carried_item",
+          "description": "The relic. Its ref, from find or the world state."
         }
       },
       "required": [

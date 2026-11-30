@@ -25,7 +25,7 @@ from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import decode
 from cygnusloom.services.tools import Ask, RollAnswer, ToolRun, run_tool
 
-from .factories import Rolls, rules_for, tools_for
+from .factories import Rolls, handle_of, rules_for, tools_for
 from .test_dnd_srd_play import _campaign, _fight, _state
 from .turns import next_turn, take_turn
 
@@ -98,8 +98,8 @@ def test_a_player_rolls_their_opportunity_attack_on_an_npcs_turn(
         arguments=json.dumps(
             {
                 "prompt": "The ogre lumbers away; you can strike as it turns.",
-                "character": ROOK,
-                "target": FOE,
+                "character": handle_of(client.app, campaign_id, ROOK),
+                "target": handle_of(client.app, campaign_id, FOE),
                 "weapon": "Greatsword",
                 "reaction": True,
             }
@@ -110,7 +110,7 @@ def test_a_player_rolls_their_opportunity_attack_on_an_npcs_turn(
     plain = ToolRequest(
         id="call-2",
         name="player_attack",
-        arguments=json.dumps({"target": FOE, "weapon": "Greatsword", "prompt": "Strike."}),
+        arguments=json.dumps({"target": handle_of(client.app, campaign_id, FOE), "weapon": "Greatsword", "prompt": "Strike."}),
     )
     refused = asyncio.run(run_tool(rules.tool_calls, plain, None, ctx))
     assert isinstance(refused, ToolRun)
@@ -142,7 +142,7 @@ def test_a_player_rolls_their_opportunity_attack_on_an_npcs_turn(
 def test_a_normal_attack_prompt_does_not_offer_to_decline(
     client_factory: Callable[[], TestClient],
 ) -> None:
-    _client, _campaign_id, ctx, tools = _placed_fight(client_factory)
+    client, campaign_id, ctx, tools = _placed_fight(client_factory)
     take_turn(tools, ROOK)
     rules = rules_for("dnd-srd-2024")
     request = ToolRequest(
@@ -151,8 +151,8 @@ def test_a_normal_attack_prompt_does_not_offer_to_decline(
         arguments=json.dumps(
             {
                 "prompt": "Strike the ogre.",
-                "character": ROOK,
-                "target": FOE,
+                "character": handle_of(client.app, campaign_id, ROOK),
+                "target": handle_of(client.app, campaign_id, FOE),
                 "weapon": "Greatsword",
             }
         ),
@@ -185,14 +185,18 @@ def test_a_player_can_hold_their_reaction_instead(
                 [
                     {
                         "name": "place_participant",
-                        "arguments": {"name": FOE, "column": 9, "row": 5},
+                        "arguments": {
+                            "ref": handle_of(client.app, campaign_id, FOE),
+                            "column": 9,
+                            "row": 5,
+                        },
                     },
                     {
                         "name": "player_attack",
                         "arguments": {
                             "prompt": "Grik turns to run. Strike as he leaves?",
-                            "character": ROOK,
-                            "target": FOE,
+                            "character": handle_of(client.app, campaign_id, ROOK),
+                            "target": handle_of(client.app, campaign_id, FOE),
                             "weapon": "Greatsword",
                             "reaction": True,
                         },

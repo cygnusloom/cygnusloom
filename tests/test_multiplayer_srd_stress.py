@@ -341,7 +341,7 @@ def test_the_live_stream_follows_an_srd_turn_handoff(
             "roll_check",
             {
                 "prompt": "Brenna, read the road for tracks.",
-                "character": "Brenna",
+                "character": "brenna",
                 "skill": "survival",
                 "stat": "wis",
                 "difficulty": 10,
@@ -351,7 +351,7 @@ def test_the_live_stream_follows_an_srd_turn_handoff(
             "player_save",
             {
                 "prompt": "Brenna, keep your footing on the icy road.",
-                "name": "Brenna",
+                "name": "brenna",
                 "stat": "con",
                 "dc": 10,
                 "cause": "the icy road",

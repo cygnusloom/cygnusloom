@@ -502,7 +502,8 @@ def test_state_steps_are_not_capped_at_a_number_of_rounds(
 
 SPEAK = {
     "name": "speak",
-    "arguments": {"npc": "Mara Thistledown", "intent": "Greet Ada and ask for help."},
+    # The hand the world gives Mara's handle, which a test script names directly.
+    "arguments": {"npc": "mara-thistledown", "intent": "Greet Ada and ask for help."},
 }
 
 

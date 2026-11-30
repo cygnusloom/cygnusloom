@@ -430,7 +430,7 @@ see the run-to-completion note at the top.
 | --- | --- | --- |
 | 1 | `services/refs.py`: `slug`, `RefRegistry.claim`, `resolve`, `RefError`. `ref` on the state dataclasses; `ref` on creation payloads; `ref` beside `name` on reference payloads; `apply()` resolves ref-first, name-second (`BACKWARDS-COMPATIBILITY: 6`). | Everything downstream reads a ref, so the log has to carry one first. |
 | 2 | `ref` on `Item` and `WorldObject`, so two swords are told apart by identity rather than by the first name that matches. The encounter keys (`order`, `cells`, `sides`, `acting`) stay keyed on the participant's display name — see *Where this stops short*. | Two swords are indistinguishable today; this is the ambiguity the engine does not even detect. |
-| 3 | Rename entity arguments to `ref` with `ref_kind`, across six rulesets (~348 definitions, about half carrying an entity argument). Creation arguments keep `name`. | The contract change. Biggest mechanical edit, smallest conceptual risk. |
+| 3 | Give every entity argument a `ref_kind`, across six rulesets — 270 arguments in the end, counting the ones an array carries. A tool with one entity calls it `ref`; a tool with several keeps a name per role (`employer`, `site`, `asset`) and carries the kind instead. Creation arguments keep `name`, and so do the free-text fields that only look like references (`set_timer.item`, a project's `note`, the boolean `travel.road`). | The contract change. Biggest mechanical edit, smallest conceptual risk. |
 | 4 | Add `find`; retire `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups`, and the seven `list_*` entity tools; move `item_candidates` ranking into it; declare `"lookup": true`. | Without it, handle-only arguments have no recovery path. |
 | 5 | Handles inline in `world_state_text`, the roster, and every `ref`-bearing tool result; close the failure-class-7 gaps (clocks, threats, the 12-item caps). | Handle-only arguments make this load-bearing, not cosmetic. |
 | 6 | Delete the matching code listed above; route the twelve finders through `resolve`; make the three `ValueError` finders raise `InvalidInput`. | Only safe once the contract and the fallback tool exist. |
@@ -616,7 +616,7 @@ Shipped on `ref-6` as Cygnus Loom 6.0.0. Where the code lands against this plan:
 | Refs on state | `ref: str` and `kind_of` on every entity in `services/state.py` |
 | Replay allocation | `refs.sync` at the end of every fold, honouring `state.stored_refs` |
 | Handle in the log | `ref` on every creation payload; `campaign_migrations/v5.py` stamps it |
-| `ref` arguments | `ref_kind` / `ref_as` in the ruleset JSON; `_resolve_refs` in `services/tools.py` |
+| `ref` arguments | `ref_kind` / `ref_as` in the ruleset JSON; `_resolve_refs` in `services/tools.py`, for a single argument, a plain array of handles, and an array of objects |
 | Nested references | `stage_encounter.roster[].name`, `cast_spell.targets[]`, `resolve_hazard.targets[]` |
 | `find` | `services/find.py`, `WorldTools.find`, declared `"lookup": true` |
 | Retired searches | the six `search_*` and the seven `list_*` entity tools |

@@ -70,7 +70,12 @@ def _started(
     client, campaign_id = _campaign_id(client_factory)
     app = client.app
     _place_pc(client, campaign_id, TOWN)
-    args = {"name": MAP, "location": TOWN, "description": "Test ground.", **map_args}
+    args = {
+        "name": MAP,
+        "location": handle_of(app, campaign_id, TOWN),
+        "description": "Test ground.",
+        **map_args,
+    }
     created = _call(app, campaign_id, "create_encounter_map", args)
     assert "error" not in created, created
     assert _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, MAP)})["started"] == "encounter"
@@ -141,7 +146,12 @@ def test_template_size_can_be_overridden_and_small_sizes_grow_to_fit(
     client, campaign_id = _campaign_id(client_factory)
     app = client.app
     _place_pc(client, campaign_id, TOWN)
-    base = {"name": MAP, "location": TOWN, "description": "A hall.", "template": "room"}
+    base = {
+        "name": MAP,
+        "location": handle_of(app, campaign_id, TOWN),
+        "description": "A hall.",
+        "template": "room",
+    }
     wider = _call(app, campaign_id, "create_encounter_map", {**base, "columns": 12})
     assert wider["columns"] == 12
     entry = _map(app, campaign_id)

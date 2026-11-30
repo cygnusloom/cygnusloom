@@ -13,6 +13,7 @@ from sqlmodel import Session
 
 from cygnusloom.services.campaigns import _without_draft
 from cygnusloom.services.events import Channel, decode, events_since, is_hidden, last_event_id
+from tests.factories import handle_of
 from tests.test_campaigns import _answer, _campaign_id, _place_pc, _send
 from tests.test_tools import ROLL, _recording_provider, _script
 
@@ -86,7 +87,7 @@ def test_world_changes_made_this_turn_are_in_the_narrators_system_context(
         "name": "create_npc",
         "arguments": {
             "name": "Brother Anselm",
-            "location": "Mossbell Hollow",
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
             "description": "A thin monk with ink on his fingers.",
         },
     }
@@ -106,11 +107,16 @@ def test_queued_dialogue_reaches_the_narration_verbatim(
         "name": "create_npc",
         "arguments": {
             "name": "Brother Anselm",
-            "location": "Mossbell Hollow",
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
             "description": "A thin monk with ink on his fingers.",
         },
     }
-    speak = {"name": "speak", "arguments": {"npc": "Brother Anselm", "intent": "Warn them."}}
+    speak = {
+        "name": "speak",
+        # The NPC is made by the round before this one, so the script names the handle it
+        # will be given.
+        "arguments": {"npc": "brother-anselm", "intent": "Warn them."},
+    }
     script = _script(
         {
             "rounds": [[npc], [speak]],
