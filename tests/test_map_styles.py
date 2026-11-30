@@ -33,6 +33,7 @@ def test_a_road_is_laid_and_drawn_on_the_map(client_factory):
     created = tools.create_road("Route 9", "highway", ROAD)
     assert created == {
         "created": "road",
+        "ref": "route-9",
         "name": "Route 9",
         "kind": "highway",
         "discovered": False,

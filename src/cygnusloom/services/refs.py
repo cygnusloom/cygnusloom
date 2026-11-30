@@ -208,7 +208,7 @@ class RefTable(dict[str, Any]):
         try:
             return dict.__getitem__(self, key)
         except KeyError:
-            ref = self.by_name.get(key)
+            ref = self._ref_for(key)
             if ref is None:
                 raise
             return dict.__getitem__(self, ref)
@@ -222,13 +222,19 @@ class RefTable(dict[str, Any]):
     def __contains__(self, key: object) -> bool:
         if dict.__contains__(self, key):
             return True
-        return isinstance(key, str) and key in self.by_name
+        return isinstance(key, str) and self._ref_for(key) is not None
 
     def get(self, key: str, default: Any = None) -> Any:
         try:
             return self[key]
         except KeyError:
             return default
+
+    def _ref_for(self, key: str) -> str | None:
+        """The handle a ref-or-name key names. A name matches however it is written, because the
+        index is keyed on the folded name."""
+        ref = self.by_name.get(key)
+        return ref if ref is not None else self.by_name.get(_name_key(key))
 
     def pop(self, key: str, *default: Any) -> Any:
         entity = self.get(key, None)
@@ -260,7 +266,7 @@ class RefTable(dict[str, Any]):
         """The handle a handle-or-name key names, or None."""
         if dict.__contains__(self, key):
             return key
-        return self.by_name.get(key)
+        return self._ref_for(key)
 
     def __reduce__(self) -> Any:
         """A stored table keeps its name index, which the fold cache pickles."""

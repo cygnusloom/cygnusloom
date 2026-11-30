@@ -31,6 +31,22 @@ from cygnusloom.services.events import (
 )
 
 
+def item_handle(db: Session, campaign_id: int, name: str, item: str) -> str:
+    """The handle of an item a call just added to this character's pack.
+
+    The fold gives every carried item its handle, so this reads the log back rather than deriving
+    one. The newest item of that name wins, which is the one the call just added. Call it after
+    the item is recorded; an empty handle means no such item is on the character.
+    """
+    character = load_state(db, campaign_id).named(name)
+    held = [
+        entry
+        for entry in getattr(character, "items", ())
+        if same_item_name(entry.name, item)
+    ]
+    return str(getattr(held[-1], "ref", "")) if held else ""
+
+
 def tracks_inventory(db: Session, campaign_id: int) -> bool:
     """Whether this campaign enforces the rule set's inventory space. A campaign whose row is
     missing keeps the rule set's limits, so a caller outside a stored campaign is unaffected."""
@@ -392,6 +408,7 @@ def give_item(
     )
     result = carry_item(db, campaign_id, rules, name, given, cause="")
     db.commit()
+    result["ref"] = item_handle(db, campaign_id, name, given.name)
     return result
 
 

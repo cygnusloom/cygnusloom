@@ -205,6 +205,44 @@ def test_a_tool_result_names_the_handle_of_what_it_made(client_factory):
     assert world.resolve_ref(threat["ref"], "threat") == "the walker"
 
 
+def test_a_create_answers_with_the_handle_of_the_thing_it_made(client_factory):
+    """Places, people, roads, objects, and items come back with their handles.
+
+    A live session showed why: the GM made a village and its people in one turn, then acted on
+    them in the next using their display names, which are not handles. The engine refused every
+    one of those calls, and the GM only recovered by retrying with the handle — which it could
+    not have known, because a create's result is the only place a handle is ever shown to it.
+    """
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, rule_set="hordes", world_template="unwritten-apocalypse"
+    )
+    create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
+    close_opening(client, campaign_id)
+    world = tools_for(client.app, campaign_id, rule_set="hordes")
+
+    ground = world.create_region(
+        "The Flats", "ruins", [[-40, -40], [40, -40], [40, 40], [-40, 40]]
+    )
+    assert world.resolve_ref(ground["ref"], "region") == "The Flats"
+
+    place = world.create_location("Tin Yard", "A walled yard of stacked cars.", x=0.0, y=0.0)
+    assert world.resolve_ref(place["ref"], "place") == "Tin Yard"
+
+    npc = world.create_npc("Patch", "Tin Yard", "A scavenger who holds the yard.")
+    assert world.resolve_ref(npc["ref"], "character") == "Patch"
+
+    road = world.create_road("Mill Street", "street", [[-2.0, 0.0], [2.0, 0.5]])
+    assert world.resolve_ref(road["ref"], "road") == "Mill Street"
+
+    item = world.give_item("Ada", "crowbar")
+    assert item["ref"] == "crowbar"
+    assert name_key(world.resolve_ref(item["ref"], "carried_item")) == "crowbar"
+
+    placed = world.place_object("Tin Yard", "a crate of nails", False, "a test")
+    assert open_campaign(client.app, campaign_id).by_ref(placed["ref"]) is not None
+
+
 def test_the_orientation_shows_the_handle_of_every_clock_and_threat(client_factory):
     """A clock or threat the prompt does not name by handle cannot be advanced or harmed, because
     no other tool result carries it once the round it was made in is over."""

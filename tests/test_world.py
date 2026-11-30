@@ -344,7 +344,12 @@ def test_gm_creates_a_location_and_an_npc_there(client_factory: Callable[[], Tes
         "create_location",
         {"name": "Hollow Pond", "description": "Still, cold water."},
     )
-    assert place == {"created": "location", "name": "Hollow Pond", "discovered": False}
+    assert place == {
+        "created": "location",
+        "ref": "hollow-pond",
+        "name": "Hollow Pond",
+        "discovered": False,
+    }
     npc = _tool(
         app,
         campaign_id,
@@ -1507,7 +1512,12 @@ def test_gm_creates_a_discovered_location_with_a_position(
             "y": -1,
         },
     )
-    assert created == {"created": "location", "name": "Ashen Ford", "discovered": True}
+    assert created == {
+        "created": "location",
+        "ref": "ashen-ford",
+        "name": "Ashen Ford",
+        "discovered": True,
+    }
     place = _state(app, campaign_id).named("Ashen Ford")
     assert place.discovered is True
     assert place.position == Position(x=2.5, y=-1.0)
@@ -1717,7 +1727,12 @@ def test_a_place_inside_another_has_no_map_point_of_its_own(
             "parent": handle_of(app, campaign_id, "Ashen Ford"),
         },
     )
-    assert created == {"created": "location", "name": "Ferry Post", "discovered": True}
+    assert created == {
+        "created": "location",
+        "ref": "ferry-post",
+        "name": "Ferry Post",
+        "discovered": True,
+    }
     place = _state(app, campaign_id).named("Ferry Post")
     assert place.parent == "Ashen Ford"
     assert place.position is None

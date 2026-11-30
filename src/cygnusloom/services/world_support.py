@@ -174,6 +174,18 @@ IN_DUNGEON = "in_dungeon"
 MOVE_MODES = (OVERLAND, IN_SETTLEMENT, IN_DUNGEON)
 
 
+def _made(db: Session, campaign_id: int, table: str, name: str) -> str:
+    """The handle the log gave the entity just made under this name.
+
+    A create answers with the handle of the thing it made, so the GM never has to guess one when
+    it acts on that thing next. The fold assigns handles, so this reads the log back rather than
+    deriving the handle a second time; `record` has already flushed the row, so the state this
+    loads includes it even before the caller commits.
+    """
+    made = getattr(load_state(db, campaign_id), table).get(name)
+    return str(getattr(made, "ref", ""))
+
+
 def seed_campaign(
     db: Session,
     campaign_id: int,
@@ -697,7 +709,12 @@ def create_player_character(
             campaign_id,
             OpeningStarted(player_id=player_id),
         )
-    return {"created": "pc", "name": name, "location": None}
+    return {
+        "created": "pc",
+        "ref": _made(db, campaign_id, "characters", name),
+        "name": name,
+        "location": None,
+    }
 
 
 def create_party_hireling(
@@ -851,6 +868,7 @@ def create_party_hireling(
         record(db, campaign_id, ArmorSet(name=name, armor=min(armor, cap)))
     return {
         "created": "hireling",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "employer": boss.name,
         "wage": wage,
@@ -925,6 +943,7 @@ def create_location(
     db.commit()
     result: dict[str, Any] = {
         "created": "location",
+        "ref": _made(db, campaign_id, "places", name),
         "name": name,
         "discovered": discovered,
     }
@@ -1032,6 +1051,7 @@ def create_region(
         ),
     )
     db.commit()
+    result["ref"] = _made(db, campaign_id, "regions", name)
     return result
 
 
@@ -1228,6 +1248,7 @@ def create_road(
     db.commit()
     return {
         "created": "road",
+        "ref": _made(db, campaign_id, "roads", name),
         "name": name,
         "kind": road_kind,
         "discovered": discovered,
@@ -1423,6 +1444,7 @@ def create_npc(
     record(db, campaign_id, event)
     result = {
         "created": "npc",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "location": event.location,
         "personality": event.personality,
@@ -1744,6 +1766,7 @@ def create_monster(
     db.commit()
     return {
         "created": "monster",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "location": event.location,
         "template": base.id if base else None,

@@ -29,6 +29,7 @@ from cygnusloom.services.inventory import (
     carry_item,
     carry_listed,
     character_named,
+    item_handle,
     tracks_inventory,
     used_slots,
 )
@@ -102,6 +103,7 @@ def place_object(
     db.commit()
     return {
         "id": event_id,
+        "ref": str(getattr(load_state(db, campaign_id).objects.get(event_id), "ref", "")),
         "place": found.name,
         "name": name,
         "contents": contents,
@@ -227,6 +229,7 @@ def take_object(
     db.commit()
     return {
         "object": _label(obj),
+        "ref": item_handle(db, campaign_id, taker.name, item) if item else "",
         "character": taker.name,
         "currency": obj.currency,
         "item": item,

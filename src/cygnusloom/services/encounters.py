@@ -454,6 +454,8 @@ def create_map(
     db.commit()
     result: dict[str, Any] = {
         "created": "encounter map",
+        # The GM addresses this map by its handle from here on, so the create answers with it.
+        "ref": str(getattr(load_state(db, campaign_id).maps.get(name), "ref", "")),
         "name": name,
         "location": place.name,
         "columns": columns,
