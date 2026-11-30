@@ -141,10 +141,9 @@ def _map_named(state: CampaignState, name: str) -> EncounterMap:
         # Local maps are commonly authored with a suffix, while the GM often names the place.
         entry = state.maps.get(name_key(f"{name} local map"))
     if entry is None:
-        names = [encounter_map.name for encounter_map in state.maps.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no encounter map named {name!r}{extra}")
+        refs = sorted(encounter_map.ref for encounter_map in state.maps.values())
+        shown = ", ".join(refs) if refs else "no map has been created yet"
+        raise InvalidInput(f"there is no map with ref {name!r}; the map refs are {shown}")
     return entry
 
 

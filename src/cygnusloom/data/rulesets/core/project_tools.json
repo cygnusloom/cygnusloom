@@ -8,15 +8,18 @@
     "description": "Give up a project, a research effort, or another long effort.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
         "reason": {
           "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "ref_kind": "project",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name"
+        "ref"
       ]
     }
   },
@@ -34,17 +37,19 @@
           "minimum": 1,
           "type": "integer"
         },
-        "name": {
-          "description": "The project's name.",
-          "type": "string"
-        },
         "note": {
           "description": "What was spent or learned.",
           "type": "string"
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "type": "string",
+          "ref_kind": "project",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "amount"
       ]
     }
@@ -74,9 +79,10 @@
           "type": "string"
         },
         "target": {
-          "description": "How many progress points it needs.",
+          "description": "Its ref, from find or the world state.",
           "minimum": 1,
-          "type": "integer"
+          "type": "integer",
+          "ref_kind": "place"
         }
       },
       "required": [

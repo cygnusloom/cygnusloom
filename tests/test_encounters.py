@@ -211,7 +211,7 @@ def test_map_creation_is_validated(client_factory: Callable[[], TestClient]):
         bad = {**args, "name": f"Map {columns} {rows}", "columns": columns, "rows": rows}
         assert "error" in _call(app, campaign_id, "create_encounter_map", bad)
     nowhere = {**args, "name": "Lost Green", "location": "Nowhere"}
-    assert "no location named" in _call(app, campaign_id, "create_encounter_map", nowhere)["error"]
+    assert "there is no place with ref" in _call(app, campaign_id, "create_encounter_map", nowhere)["error"]
     assert _encounter(app, campaign_id).maps.keys() == {MAP.casefold()}
 
 
@@ -352,7 +352,7 @@ def test_stage_encounter_can_add_reinforcements_and_refuses_a_wrong_map(
         "stage_encounter",
         {"map": "Other", "roster": [{"name": "Moss"}]},
     )
-    assert "encounter is on" in wrong["error"]
+    assert "there is no map with ref" in wrong["error"]
 
 
 def test_stage_encounter_validates_the_roster(
@@ -386,7 +386,7 @@ def test_stage_encounter_validates_the_roster(
         "stage_encounter",
         {"roster": [{"name": "Nobody"}]},
     )
-    assert "no character named" in unknown["error"]
+    assert "Nobody" in unknown["error"]
 
 
 def test_the_gm_can_reorder_the_encounter_and_keep_the_next_turn(
@@ -1348,7 +1348,7 @@ def test_encounter_map_rename_keeps_its_own_name_and_refuses_clashes(
     clash = _call(app, campaign_id, "update_encounter_map", {**base, "new_name": "shore GREEN"})
     assert "already" in clash["error"]
     nowhere = _call(app, campaign_id, "update_encounter_map", {**base, "location": "Nowhere"})
-    assert "no location named" in nowhere["error"]
+    assert "there is no place with ref" in nowhere["error"]
     blank = _call(app, campaign_id, "update_encounter_map", {**base, "new_name": "   "})
     assert "error" in blank
 

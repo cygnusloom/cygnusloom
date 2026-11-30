@@ -675,6 +675,9 @@ async def run_tool(
     if problem:
         return ToolRun(_error(problem), None)
     ctx = _asking_context(ctx, reaction_confirmed)
+    problem = _resolve_refs(tool, arguments, ctx)
+    if problem:
+        return ToolRun(_error(problem), None)
     if ctx is not None and not _allowed_after_refusal(tool):
         refused = getattr(ctx.world, "turn_refused", None)
         if refused is not None and refused():
@@ -1319,6 +1322,36 @@ def _has_type(value: Any, json_type: str) -> bool:
     if json_type == "number":
         return isinstance(value, int | float)
     return isinstance(value, _PYTHON_TYPES.get(json_type, object))
+
+
+def _resolve_refs(
+    tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
+) -> str | None:
+    """Turn every ref argument into the name or id the tool's handler expects.
+
+    A property that declares `ref_kind` takes a handle and nothing else, so the model cannot act on
+    a thing it invented. `ref_as` names the argument the handler wants, which lets a tool call its
+    only reference `ref` while the method underneath still takes a display name.
+    """
+    properties = (tool.parameters or {}).get("properties", {})
+    for key, prop in properties.items():
+        if not isinstance(prop, dict) or not prop.get("ref_kind"):
+            continue
+        value = arguments.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+        if resolver is None:
+            return f"the tool {tool.name!r} has nowhere to look up a ref"
+        try:
+            resolved = resolver(value.strip(), str(prop["ref_kind"]))
+        except InvalidInput as exc:
+            return str(exc)
+        target = str(prop.get("ref_as") or key)
+        if target != key:
+            arguments.pop(key, None)
+        arguments[target] = resolved
+    return None
 
 
 def _error(message: str) -> str:

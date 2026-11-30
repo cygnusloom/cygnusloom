@@ -6,9 +6,6 @@
     "description": "Roll a saving throw: d20 against the character's Physical, Evasion, Mental, or Luck save, succeeding on a roll equal to or above the score. Call it when an effect threatens the character and the rules allow a save. A failure is recorded; apply what it costs yourself.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character making the save."
-        },
         "stat": {
           "enum": [
             "save_physical",
@@ -26,6 +23,11 @@
           "minimum": -20,
           "maximum": 20,
           "description": "A situational bonus to the save, negative for a penalty, such as -the attacker's combat skill on an execution attack or a poison's -2."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -245,7 +247,8 @@
     "parameters": {
       "properties": {
         "map": {
-          "description": "The name of the encounter map where the fight happens."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map"
         }
       }
     }
@@ -263,11 +266,13 @@
     "description": "Add a character to the encounter on a side. Player characters default to the party and NPCs to the foes.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character joining the encounter."
-        },
         "side": {
           "description": "The side they fight on, such as party or foes. Leave it out for the usual side."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -279,8 +284,10 @@
     "description": "Take a character out of the encounter, such as one who flees or is left behind.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character leaving the encounter."
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -340,7 +347,8 @@
     "parameters": {
       "properties": {
         "target": {
-          "description": "The name of the character being attacked."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "weapon": {
           "description": "The carried weapon's name, as given, or unarmed."

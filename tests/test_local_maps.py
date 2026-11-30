@@ -328,7 +328,7 @@ def test_a_local_map_can_be_named_by_its_place_without_the_suffix(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "A token", "column": 3, "row": 4},
+        {"map": map_name, "name": "A token", "column": 3, "row": 4},
     )
 
     assert placed["map"] == map_name

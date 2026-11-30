@@ -531,3 +531,22 @@ def _template_form_name(kind: str) -> str:
     if kind.startswith(_TEMPLATE_PREFIX):
         return kind
     return f"{_TEMPLATE_PREFIX}{kind}"
+
+
+def to_handles(app: FastAPI, campaign_id: int, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Rewrite any argument that names an existing entity into that entity's handle.
+
+    Tools take handles, so a test that names a character, place, or item the way a player would
+    would otherwise be refused. This is a test convenience only: the engine itself has no name
+    fallback.
+    """
+    state = open_campaign(app, campaign_id)
+    rewritten: dict[str, Any] = {}
+    for key, value in arguments.items():
+        if isinstance(value, str) and value.strip():
+            found = state.refs.by_name.get(value.strip().casefold())
+            if found is not None and getattr(found, "ref", ""):
+                rewritten[key] = found.ref
+                continue
+        rewritten[key] = value
+    return rewritten

@@ -3056,13 +3056,19 @@ def _is_statblock_default(spec: CharacterSpec, stat: str) -> bool:
 def _place_named(state: CampaignState, name: str) -> Place:
     entry = state.named(name)
     if isinstance(entry, Character):
-        raise InvalidInput(f"{entry.name!r} is a character, not a location")
+        raise InvalidInput(f"{entry.name!r} is a character, not a place")
     if not isinstance(entry, Place):
-        names = [place.name for place in state.places.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no location named {name!r}{extra}")
+        raise InvalidInput(_no_ref(state, "place", name))
     return entry
+
+
+def _no_ref(state: CampaignState, kind: str, ref: str) -> str:
+    """What to say when a ref names nothing: the refs that would have worked."""
+    refs = [entity.ref for entity in state.refs.by_ref.values() if entity.kind_of == kind]
+    if not refs:
+        return f"there is no {kind} with ref {ref!r}; no {kind} has been created yet"
+    shown = ", ".join(sorted(refs)[:12])
+    return f"there is no {kind} with ref {ref!r}; the {kind} refs are {shown}"
 
 
 def _children_of(state: CampaignState, name: str) -> list[str]:
@@ -3072,10 +3078,7 @@ def _children_of(state: CampaignState, name: str) -> list[str]:
 def _character_named(state: CampaignState, name: str) -> Character:
     entry = state.named(name)
     if isinstance(entry, Place):
-        raise InvalidInput(f"{entry.name!r} is a location, not a character")
+        raise InvalidInput(f"{entry.name!r} is a place, not a character")
     if not isinstance(entry, Character):
-        names = [character.name for character in state.characters.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no character named {name!r}{extra}")
+        raise InvalidInput(_no_ref(state, "character", name))
     return entry

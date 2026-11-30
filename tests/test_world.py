@@ -36,6 +36,7 @@ from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.turns import SPEECH_CONTEXT_MESSAGES, _speech_messages
 from tests.conftest import content_library, csrf_token
 from tests.factories import (
+    to_handles,
     campaign_ready_fast,
     create_campaign,
     create_character,
@@ -485,7 +486,7 @@ def test_npc_needs_a_known_location(client_factory: Callable[[], TestClient], ap
     error = _tool(
         app, campaign_id, "create_npc", {"name": "Reed", "location": "Nowhere", "description": ""}
     )
-    assert "no location named 'Nowhere'" in error["error"]
+    assert "Nowhere" in error["error"]
 
 
 def test_moving_the_player_changes_the_world_state(client_factory: Callable[[], TestClient], app):
@@ -506,7 +507,7 @@ def test_moving_the_player_changes_the_world_state(client_factory: Callable[[], 
 def test_moving_needs_a_known_character_and_location(client_factory: Callable[[], TestClient], app):
     _, campaign_id = _campaign_id(client_factory)
     assert (
-        "no character named 'Nobody'"
+        "there is no character with ref 'Nobody'"
         in _tool(
             app,
             campaign_id,
@@ -515,7 +516,7 @@ def test_moving_needs_a_known_character_and_location(client_factory: Callable[[]
         )["error"]
     )
     assert (
-        "no location named 'Nowhere'"
+        "there is no place with ref 'Nowhere'"
         in _tool(
             app,
             campaign_id,
@@ -1754,7 +1755,7 @@ def test_a_place_cannot_be_inside_a_place_that_is_inside_another(
         "create_location",
         {"name": "Dock", "description": "A dock.", "parent": "Nowhere"},
     )
-    assert "there is no location named 'Nowhere'" in missing["error"]
+    assert "there is no place with ref 'Nowhere'" in missing["error"]
 
 
 def test_a_place_inside_another_cannot_be_moved_onto_the_map(

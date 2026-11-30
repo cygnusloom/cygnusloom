@@ -8,9 +8,6 @@
     "description": "Add a character to the encounter in progress, on a side. Player characters default to the party and NPCs to the foes. The turn order keeps each side together in the order the rule set's initiative set; when a side-initiative order is already settled, a late joiner joins their side's block. A local map's token cell becomes their cell. Set auto_place true to put them on a free cell at their side's edge and report it; otherwise place them with place_participant. For a whole band, use stage_encounter. A character who is not at the encounter's location is still added, and the result carries a warning to act on. An NPC with no attacks is also warned about: give them attacks with update_npc before their turn if they are meant to fight.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
         "side": {
           "type": "string"
         },
@@ -18,10 +15,16 @@
           "type": "boolean",
           "default": false,
           "description": "Set true to put the character on a free cell at their side's edge and report it. Leave it false to place them with place_participant."
+        },
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name"
+        "ref"
       ]
     }
   },
@@ -42,15 +45,18 @@
           "default": false,
           "description": "Allow a move outside the turn order, one that costs more than the movement left this turn, onto a cell someone else holds, or through a blocker. Set it only when the story insists; the move is still charged, so the participant has no movement left afterward."
         },
-        "name": {
-          "type": "string"
-        },
         "row": {
           "type": "integer"
+        },
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "column",
         "row"
       ]
@@ -65,12 +71,15 @@
     "description": "Take a character out of the encounter in progress. If they are taking their turn, it ends and the next participant's turn follows.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string"
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name"
+        "ref"
       ]
     }
   },
@@ -123,7 +132,9 @@
           "type": "string"
         },
         "location": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Its ref, from find or the world state."
         },
         "name": {
           "type": "string"
@@ -192,10 +203,14 @@
           "type": "string"
         },
         "location": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Its ref, from find or the world state."
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "map",
+          "description": "Its ref, from find or the world state."
         },
         "new_name": {
           "type": "string"
@@ -224,12 +239,15 @@
     "description": "Delete an encounter map. Refused while an encounter is using it.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string"
+        "ref": {
+          "type": "string",
+          "ref_kind": "map",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name"
+        "ref"
       ]
     }
   },
@@ -243,7 +261,9 @@
     "parameters": {
       "properties": {
         "map": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "map",
+          "description": "Its ref, from find or the world state."
         }
       },
       "required": [
@@ -262,7 +282,8 @@
       "properties": {
         "map": {
           "type": "string",
-          "description": "The map to start the encounter on. Leave it out when an encounter is already in progress."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map"
         },
         "roster": {
           "type": "array",
@@ -324,13 +345,17 @@
           "type": "string"
         },
         "location": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Its ref, from find or the world state."
         },
         "description": {
           "type": "string"
         },
         "template": {
-          "type": "string"
+          "type": "string",
+          "ref_kind": "monster",
+          "description": "Its ref, from find or the world state."
         },
         "armor": {
           "type": "integer",
@@ -367,15 +392,18 @@
           "description": "Apply the harm outside the turn order when the story needs it. Set it only when the story insists.",
           "type": "boolean"
         },
-        "name": {
-          "type": "string"
-        },
         "stat": {
           "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "stat",
         "amount",
         "cause"
@@ -396,11 +424,12 @@
           "type": "string"
         },
         "targets": {
-          "description": "The NPCs the hazard catches.",
+          "description": "Its ref, from find or the world state.",
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "ref_kind": "character"
         },
         "save": {
           "description": "The save stat id, such as save_evasion for a pit or save_physical for poison. Leave it out for a hazard that allows no save.",
@@ -464,17 +493,19 @@
           "description": "Apply the healing outside the turn order when the story needs it. Set it only when the story insists.",
           "type": "boolean"
         },
-        "name": {
-          "description": "The character to heal.",
-          "type": "string"
-        },
         "stat": {
           "description": "The stat to restore. Defaults to hp.",
           "type": "string"
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "type": "string",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "amount"
       ]
     }
@@ -494,12 +525,15 @@
         "explanation": {
           "type": "string"
         },
-        "name": {
-          "type": "string"
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "explanation",
         "consequence"
       ]
@@ -539,8 +573,9 @@
           "type": "boolean"
         },
         "target": {
-          "description": "The name of the character being attacked.",
-          "type": "string"
+          "description": "Its ref, from find or the world state.",
+          "type": "string",
+          "ref_kind": "character"
         }
       },
       "required": [
@@ -558,15 +593,18 @@
     "description": "Have a character try to run from the encounter. Pass safe as true only when the character has a safe way out; if not, the attempt is refused. A passed save takes the character out of the fight. A failed save leaves them in the fight.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string"
-        },
         "safe": {
           "type": "boolean"
+        },
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "safe"
       ]
     }
@@ -588,12 +626,15 @@
           "default": false,
           "description": "Set true only when the story requires the aid to work without the rule set's usual check. Normally leave it false."
         },
-        "name": {
-          "type": "string"
+        "ref": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state.",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "explanation"
       ]
     }
@@ -611,13 +652,15 @@
           "minimum": 0,
           "type": "integer"
         },
-        "name": {
-          "description": "The name of the character or NPC.",
-          "type": "string"
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "type": "string",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "armor"
       ]
     }
@@ -633,7 +676,8 @@
       "properties": {
         "attacker": {
           "type": "string",
-          "description": "The name of the NPC attacking."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "attack": {
           "type": "string",
@@ -641,7 +685,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The name of the character being attacked."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "nonlethal": {
           "type": "boolean",
@@ -682,11 +727,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character or controlled hireling attacking, when it is not the campaign's primary player character."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "target": {
           "type": "string",
-          "description": "The name of the character or NPC being attacked."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "weapon": {
           "type": "string",
@@ -751,11 +798,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The hireling attacking."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "target": {
           "type": "string",
-          "description": "The name of the character or NPC being attacked."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "weapon": {
           "type": "string",
@@ -824,10 +873,6 @@
           "description": "Roll the save outside the turn order when the story needs it. Set it only when the story insists.",
           "type": "boolean"
         },
-        "name": {
-          "type": "string",
-          "description": "The name of the character or NPC."
-        },
         "stat": {
           "type": "string",
           "description": "The stat to save against."
@@ -835,10 +880,16 @@
         "reason": {
           "type": "string",
           "description": "What the save is for."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "stat",
         "reason"
       ]
@@ -853,10 +904,6 @@
     "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Refuse quietly when the resource is gone; pass force true only for a story exception.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string",
-          "description": "The acting character."
-        },
         "resource": {
           "type": "string",
           "enum": [
@@ -873,10 +920,16 @@
         "force": {
           "type": "boolean",
           "description": "Spend it outside the character's turn or after it is spent, or while incapacitated. Set it only for a story exception."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "resource"
       ]
     }

@@ -521,6 +521,10 @@ class _MonsterWorld:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The stub has no campaign, so a handle is already the name it would resolve to."""
+        return ref
+
     def create_monster(
         self,
         name: str,

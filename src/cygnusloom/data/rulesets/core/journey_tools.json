@@ -2,13 +2,18 @@
   {
     "type": "tool_call",
     "id": "travel",
-    "enabled_by": {"travel": ["terrain"]},
+    "enabled_by": {
+      "travel": [
+        "terrain"
+      ]
+    },
     "description": "Travel overland by the rule set's terrain-day journey rules. The engine moves the character and advances the clock. Apply the returned supply and privation figures with the rule set's usual bookkeeping.",
     "parameters": {
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character making the journey."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "destination": {
           "type": "string",
@@ -49,7 +54,11 @@
           "description": "A short note on the journey, for the log."
         }
       },
-      "required": ["character", "destination", "terrain"]
+      "required": [
+        "character",
+        "destination",
+        "terrain"
+      ]
     }
   }
 ]

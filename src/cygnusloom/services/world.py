@@ -80,6 +80,7 @@ from cygnusloom.services import attacks as attack_modifiers
 from cygnusloom.services import checks as checks_service
 from cygnusloom.services import clock as clock_service
 from cygnusloom.services import find as find_service
+from cygnusloom.services import refs
 from cygnusloom.services import clocks as clocks_service
 from cygnusloom.services import counters as counters_service
 from cygnusloom.services import crafting as crafting_service
@@ -4475,6 +4476,21 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         """The options chosen once for the campaign, such as its experience track."""
         with session_scope(self.engine) as db:
             return dict(load_state(db, self.campaign_id).options)
+
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The display name or content id a handle names, for a tool that takes a handle.
+
+        A campaign kind resolves in state; a content kind resolves in the rule set. `feature` is a
+        union: a rule set's features and the ones a character invented, which carry a `custom-`
+        prefix and so can never collide.
+        """
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+        found = refs.resolve(state, ref, kind, content=self._findable_content())
+        name = getattr(found, "name", "")
+        if name:
+            return name
+        return getattr(found, "id", "") or ref
 
     def find(
         self,

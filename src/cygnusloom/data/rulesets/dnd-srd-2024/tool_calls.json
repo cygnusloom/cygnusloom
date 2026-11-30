@@ -154,10 +154,6 @@
     "description": "Roll an NPC's or monster's ability save against an effect's DC. The engine rolls the d20 and adds the ability modifier. Use player_save instead for a player character.",
     "parameters": {
       "properties": {
-        "name": {
-          "type": "string",
-          "description": "The NPC saving."
-        },
         "stat": {
           "type": "string",
           "enum": [
@@ -194,10 +190,16 @@
           "type": "boolean",
           "default": false,
           "description": "Roll the save outside the turn order when the story needs it. Set it only when the story insists."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       },
       "required": [
-        "name",
+        "ref",
         "stat",
         "dc",
         "cause"
