@@ -92,9 +92,7 @@ def _ammunition_item(character: Character, feature: ItemTemplate | None) -> obje
         (item for item in character.items if same_item_name(item.name, feature.ammunition)), None
     )
     if found is None or found.uses < 1:
-        raise InvalidInput(
-            f"{character.name} has no {feature.ammunition} left for {feature.name}"
-        )
+        raise InvalidInput(f"{character.name} has no {feature.ammunition} left for {feature.name}")
     return found
 
 
@@ -620,9 +618,7 @@ def _strike(
                 for stat, amount in graze_damage.harm.items():
                     harm[stat] = harm.get(stat, 0) + amount
                 graze_taken = sum(graze_damage.harm.values())
-            temporary_absorbed = absorb_temporary_hp(
-                db, campaign_id, combat, target, harm
-            )
+            temporary_absorbed = absorb_temporary_hp(db, campaign_id, combat, target, harm)
             defeats, status = _defeat_after_harm(combat, target, harm, nonlethal=nonlethal)
             record(
                 db,

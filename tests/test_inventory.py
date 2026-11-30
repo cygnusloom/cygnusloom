@@ -467,23 +467,18 @@ def test_a_longbow_spends_one_arrow_per_shot_and_refuses_an_empty_quiver(
     tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)
 
     arrows = next(
-        item for item in _character(app, campaign_id, "Rook").items
-        if item.name == "Arrows (20)"
+        item for item in _character(app, campaign_id, "Rook").items if item.name == "Arrows (20)"
     )
     assert arrows.uses == 19
 
     with Session(app.state.engine) as db:
         carried = sum(
-            1
-            for item in _character(app, campaign_id, "Rook").items
-            if item.name == "Arrows (20)"
+            1 for item in _character(app, campaign_id, "Rook").items if item.name == "Arrows (20)"
         )
         for _ in range(carried):
             record(db, campaign_id, ItemRemoved(name="Rook", item="Arrows (20)"))
         db.commit()
-    assert all(
-        item.name != "Arrows (20)" for item in _character(app, campaign_id, "Rook").items
-    )
+    assert all(item.name != "Arrows (20)" for item in _character(app, campaign_id, "Rook").items)
     next_turn(tools, "Rook")
     with pytest.raises(InvalidInput, match="has no Arrows \\(20\\) left"):
         tools.player_attack("Foe", "Longbow", attack_roll=20, damage_roll=3)

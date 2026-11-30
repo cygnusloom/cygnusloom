@@ -3252,12 +3252,10 @@ def _cast_result(
             result["immunities"] = list(feature.temporary_immunities)
     if feature.temporary_hit_points:
         formula = feature.temporary_hit_points.strip()
-        amount = int(formula) if formula.isdigit() else roll_total(
-            formula, ctx.world.rng, plus="sum"
+        amount = (
+            int(formula) if formula.isdigit() else roll_total(formula, ctx.world.rng, plus="sum")
         )
-        applied = ctx.world.grant_temporary_hit_points(
-            found.name, amount, source=feature.name
-        )
+        applied = ctx.world.grant_temporary_hit_points(found.name, amount, source=feature.name)
         result["temporary_hp"] = applied["temporary_hp"]
     return result
 
@@ -3276,9 +3274,7 @@ def _spend_spell_attack_slot(
     rank = feature.rank
     if rank == 0:
         return 0
-    available = {
-        index: int(found.counters.get(f"slot_{index}", 0)) for index in range(1, 10)
-    }
+    available = {index: int(found.counters.get(f"slot_{index}", 0)) for index in range(1, 10)}
     levels = class_levels_of(found)
     warlock_level = levels.get("warlock", 0)
     pact_count = int(found.counters.get("pact_slots", 0))
@@ -3321,9 +3317,7 @@ def _spend_spell_attack_slot(
 
         ctx.world.with_hook_context(mark)
         return 0
-    raise InvalidInput(
-        f"{found.name} has no spell slot of level {rank} or higher available"
-    )
+    raise InvalidInput(f"{found.name} has no spell slot of level {rank} or higher available")
 
 
 def _remember_prepared(ctx: ToolContext, character: str, spell_id: str) -> None:

@@ -65,7 +65,13 @@ def condition_roll_mode(
     modes = [mode for mode in modes if mode]
     if "advantage" in modes and "disadvantage" in modes:
         return "normal"
-    return "advantage" if "advantage" in modes else "disadvantage" if "disadvantage" in modes else "normal"
+    return (
+        "advantage"
+        if "advantage" in modes
+        else "disadvantage"
+        if "disadvantage" in modes
+        else "normal"
+    )
 
 
 def _level(character: Character, rules: ConditionRules) -> int:
@@ -75,31 +81,22 @@ def _level(character: Character, rules: ConditionRules) -> int:
     return max(1, int(character.counters.get(rules.level_counter, 1)))
 
 
-def prevents_actions(
-    character: Character, conditions: Mapping[str, ConditionRules] | None
-) -> bool:
+def prevents_actions(character: Character, conditions: Mapping[str, ConditionRules] | None) -> bool:
     """Whether a condition stops every action, such as Incapacitated or Paralyzed."""
     return bool(
         conditions
-        and any(
-            rules.prevents_actions for rules in active_conditions(character, conditions)
-        )
+        and any(rules.prevents_actions for rules in active_conditions(character, conditions))
     )
 
 
-def speed_zero(
-    character: Character, conditions: Mapping[str, ConditionRules] | None
-) -> bool:
+def speed_zero(character: Character, conditions: Mapping[str, ConditionRules] | None) -> bool:
     """Whether a condition fixes the character's speed at zero."""
     return bool(
-        conditions
-        and any(rules.speed_zero for rules in active_conditions(character, conditions))
+        conditions and any(rules.speed_zero for rules in active_conditions(character, conditions))
     )
 
 
-def speed_penalty(
-    character: Character, conditions: Mapping[str, ConditionRules] | None
-) -> int:
+def speed_penalty(character: Character, conditions: Mapping[str, ConditionRules] | None) -> int:
     """How many movement cells conditions take away this turn."""
     if not conditions:
         return 0
@@ -118,9 +115,7 @@ def save_outcome(
     active = active_conditions(character, conditions)
     if any(stat in rules.auto_fail_saves for rules in active):
         return True, "normal"
-    modes = [
-        "disadvantage" if stat in rules.save_disadvantage else "" for rules in active
-    ]
+    modes = ["disadvantage" if stat in rules.save_disadvantage else "" for rules in active]
     return False, "disadvantage" if "disadvantage" in modes else "normal"
 
 
@@ -131,9 +126,7 @@ def damage_resisted(
     """Whether a condition makes the character resistant to every kind of damage, typed or not."""
     if not conditions:
         return False
-    return any(
-        rules.resistance_all for rules in active_conditions(character, conditions)
-    )
+    return any(rules.resistance_all for rules in active_conditions(character, conditions))
 
 
 def condition_immunities(
@@ -183,7 +176,13 @@ def attack_against_mode(
     modes = [mode for mode in modes if mode]
     if "advantage" in modes and "disadvantage" in modes:
         return "normal"
-    return "advantage" if "advantage" in modes else "disadvantage" if "disadvantage" in modes else "normal"
+    return (
+        "advantage"
+        if "advantage" in modes
+        else "disadvantage"
+        if "disadvantage" in modes
+        else "normal"
+    )
 
 
 def condition_modifier(

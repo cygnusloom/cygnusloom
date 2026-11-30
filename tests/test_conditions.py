@@ -296,9 +296,7 @@ def test_a_paralyzed_npcs_own_save_reports_an_automatic_failure(
     assert result["automatic"] is True
     with Session(tools.engine) as db:
         saved = [
-            decode(row)
-            for row in events_since(db, campaign_id)
-            if row.kind == "character.saved"
+            decode(row) for row in events_since(db, campaign_id) if row.kind == "character.saved"
         ][-1]
     assert saved.automatic is True
     assert "automatically fails" in saved.render()
@@ -328,9 +326,7 @@ def test_a_prone_target_is_easier_to_hit_up_close(
     # An attack rolls its damage before its to-hit dice, so the damage dice come first. Prone
     # grants advantage, so the to-hit rolls twice.
     missed = replace(tools, rng=Rolls(3, 3, 5, 2)).attack("Foe", "Greatclub", "Rook")
-    hit = replace(tools, rng=Rolls(3, 3, 5, 18)).attack(
-        "Foe", "Greatclub", "Rook", force=True
-    )
+    hit = replace(tools, rng=Rolls(3, 3, 5, 18)).attack("Foe", "Greatclub", "Rook", force=True)
 
     assert missed["hit"] is False
     assert "hit" not in hit
@@ -383,9 +379,7 @@ def test_petrified_resists_weapon_damage(
     tools.place_participant("Foe2", 5, 7, force=True)
 
     normal = tools.player_attack("Foe", "Greatsword", attack_roll=15, damage_roll=8)
-    resisted = tools.player_attack(
-        "Foe2", "Greatsword", attack_roll=15, damage_roll=8, force=True
-    )
+    resisted = tools.player_attack("Foe2", "Greatsword", attack_roll=15, damage_roll=8, force=True)
 
     assert resisted["raw"] == normal["raw"] // 2
 
@@ -426,8 +420,6 @@ def test_a_grappled_character_attacks_a_third_party_with_disadvantage(
     tools.place_participant("Bystander", 5, 6)
     take_turn(tools, "Foe")
 
-    missed = replace(tools, rng=Rolls(3, 3, 18, 1)).attack(
-        "Foe", "Greatclub", "Bystander"
-    )
+    missed = replace(tools, rng=Rolls(3, 3, 18, 1)).attack("Foe", "Greatclub", "Bystander")
 
     assert missed["hit"] is False

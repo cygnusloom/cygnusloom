@@ -204,9 +204,7 @@ def test_a_dying_character_rolls_a_death_save_at_the_start_of_a_turn(
     assert character.dead or character.stable or sum(character.counters.values()) > 0
 
 
-def test_revival_returns_a_dead_character_to_play(
-    app: FastAPI, client_factory
-) -> None:
+def test_revival_returns_a_dead_character_to_play(app: FastAPI, client_factory) -> None:
     _client, campaign_id, _ctx, tools = _ready_fight(client_factory)
     with Session(app.state.engine) as db:
         record(db, campaign_id, CharacterDied(name="Rook", cause="a test"))

@@ -198,7 +198,9 @@ def roll_check(
     if roll_mode == "normal":
         roll_mode = condition_roll_mode(found, conditions, "check")
     if roll_mode not in ROLL_MODES:
-        raise InvalidInput(f"roll mode must be normal, advantage, or disadvantage, not {roll_mode!r}")
+        raise InvalidInput(
+            f"roll mode must be normal, advantage, or disadvantage, not {roll_mode!r}"
+        )
     if roll is None and best is not None and best_die:
         dice, keep = best
         rolled = sorted(
@@ -210,9 +212,7 @@ def roll_check(
             roll=kept, total=kept + bonus, difficulty=target, passed=kept + bonus >= target
         )
     elif roll is None:
-        rolled_values, rolled = roll_mode_values(
-            check.dice, rng, plus=plus, mode=roll_mode
-        )
+        rolled_values, rolled = roll_mode_values(check.dice, rng, plus=plus, mode=roll_mode)
         result = resolution.CheckResult(
             roll=rolled,
             total=rolled + bonus,

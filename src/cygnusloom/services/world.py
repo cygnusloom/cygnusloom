@@ -926,9 +926,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 damage,
             )
         if listed is not None and not same_item_name(listed.name, item):
-            result["catalogue_note"] = (
-                f"{item!r} resolved to the catalogue's {listed.name!r}."
-            )
+            result["catalogue_note"] = f"{item!r} resolved to the catalogue's {listed.name!r}."
         elif candidates:
             result["catalogue_note"] = (
                 f"{item!r} is not in the catalogue; it may mean "
@@ -3561,7 +3559,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         if isinstance(distance, bool) or not isinstance(distance, int) or distance < 0:
             raise InvalidInput("a shove distance must be a whole number, 0 or more")
         if not prone and distance < 1:
-            raise InvalidInput("a shove either knocks the target Prone or pushes it at least 1 foot")
+            raise InvalidInput(
+                "a shove either knocks the target Prone or pushes it at least 1 foot"
+            )
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             shover = state.characters.get(name_key(name))
@@ -3965,9 +3965,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             record(
                 db,
                 self.campaign_id,
-                TemporaryHitPointsChanged(
-                    name=character.name, amount=new_value, source=source
-                ),
+                TemporaryHitPointsChanged(name=character.name, amount=new_value, source=source),
             )
             db.commit()
             return {

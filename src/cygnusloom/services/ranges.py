@@ -298,7 +298,6 @@ def _cover(
     return best
 
 
-
 # How far from the attacker a cleared line is searched for the hint in a sight refusal.
 SIGHT_HINT_CELLS = 3
 

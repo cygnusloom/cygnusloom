@@ -692,7 +692,9 @@
           "description": "What the party achieved, in a few words."
         }
       },
-      "required": ["character"]
+      "required": [
+        "character"
+      ]
     }
   },
   {
@@ -956,7 +958,10 @@
           "description": "Replace the current pool even when it is larger."
         }
       },
-      "required": ["name", "amount"]
+      "required": [
+        "name",
+        "amount"
+      ]
     }
   },
   {
@@ -985,7 +990,9 @@
           "description": "The spell or character that revived them."
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
@@ -1000,7 +1007,15 @@
         },
         "action": {
           "type": "string",
-          "enum": ["dash", "disengage", "dodge", "help", "hide", "ready", "search"],
+          "enum": [
+            "dash",
+            "disengage",
+            "dodge",
+            "help",
+            "hide",
+            "ready",
+            "search"
+          ],
           "description": "The action to take."
         },
         "target": {
@@ -1017,7 +1032,10 @@
           "description": "Take it outside the character's turn or after it is spent. Set it only for a story exception."
         }
       },
-      "required": ["name", "action"]
+      "required": [
+        "name",
+        "action"
+      ]
     }
   },
   {
@@ -1035,7 +1053,10 @@
           "description": "The character being grappled."
         }
       },
-      "required": ["holder", "target"]
+      "required": [
+        "holder",
+        "target"
+      ]
     }
   },
   {
@@ -1049,7 +1070,9 @@
           "description": "Either character in the grapple."
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
@@ -1083,7 +1106,10 @@
           "description": "How the shove happened."
         }
       },
-      "required": ["name", "target"]
+      "required": [
+        "name",
+        "target"
+      ]
     }
   }
 ]

@@ -2,7 +2,9 @@
   {
     "type": "tool_call",
     "id": "add_participant",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Add a character to the encounter in progress, on a side. Player characters default to the party and NPCs to the foes. The turn order keeps each side together in the order the rule set's initiative set; when a side-initiative order is already settled, a late joiner joins their side's block. A local map's token cell becomes their cell. Set auto_place true to put them on a free cell at their side's edge and report it; otherwise place them with place_participant. For a whole band, use stage_encounter. A character who is not at the encounter's location is still added, and the result carries a warning to act on. An NPC with no attacks is also warned about: give them attacks with update_npc before their turn if they are meant to fight.",
     "parameters": {
       "properties": {
@@ -18,13 +20,17 @@
           "description": "Set true to put the character on a free cell at their side's edge and report it. Leave it false to place them with place_participant."
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "place_participant",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Put a participant on a cell of the encounter map; never move a target or rearrange the scene to make a player's action possible. Coordinates count from 0 at the top left: column increases to the right and row increases downward. Moving is limited to the rule set's movement per turn, counted in cells moved in a straight line or diagonal. Obstacles block: a cell with a blocking object cannot be entered or be the destination, so the participant goes around it. Terrain that costs extra movement to enter takes that many moves for each cell entered. Only the participant whose turn is running moves; moving anyone else is refused unless force is true, because each character moves on their own turn. Use this to move the acting participant, not to tell the story of how they got there.",
     "parameters": {
       "properties": {
@@ -43,13 +49,19 @@
           "type": "integer"
         }
       },
-      "required": ["name", "column", "row"]
+      "required": [
+        "name",
+        "column",
+        "row"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "remove_participant",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Take a character out of the encounter in progress. If they are taking their turn, it ends and the next participant's turn follows.",
     "parameters": {
       "properties": {
@@ -57,13 +69,17 @@
           "type": "string"
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "adjust_encounter_order",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Adjust the encounter's turn order, or whose turn is running now. Give order as every participant's name in the new sequence, current as the participant whose turn should be open now, or both. Use it only when the rule set's initiative or the story calls for an exception, such as a held or delayed action, choosing a side's order, a surprise round, or correcting a mistake. Choosing a side's order sets the order its members will take; it does not cut a running turn short. Never use it in normal play: the turn order stands, and the player presses End your turn to pass their character's turn. To let another character act now because the player insists, pass force true to that attack instead.",
     "parameters": {
       "properties": {
@@ -84,7 +100,9 @@
   {
     "type": "tool_call",
     "id": "create_encounter_map",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Create an encounter map: a grid of cells set in an existing location, where a tactical encounter takes place. Use it before starting an encounter there. Cells are scaled by the rule set's grid.",
     "parameters": {
       "properties": {
@@ -120,13 +138,19 @@
           "type": "string"
         }
       },
-      "required": ["name", "location", "description"]
+      "required": [
+        "name",
+        "location",
+        "description"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "update_encounter_map",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Change an encounter map: its name, the location it is in, its size, or its description. Refused if the new name is taken or a participant would be left outside the new size.",
     "parameters": {
       "properties": {
@@ -183,13 +207,20 @@
           "type": "integer"
         }
       },
-      "required": ["name", "columns", "rows", "description"]
+      "required": [
+        "name",
+        "columns",
+        "rows",
+        "description"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "delete_encounter_map",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Delete an encounter map. Refused while an encounter is using it.",
     "parameters": {
       "properties": {
@@ -197,13 +228,17 @@
           "type": "string"
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "start_encounter",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Start an encounter on an encounter map. Its location becomes the encounter's location. Only one encounter can be in progress at a time. Add every participant after starting, then settle initiative. Until it is settled, the player character and NPCs are listed in the order they join.",
     "parameters": {
       "properties": {
@@ -211,13 +246,17 @@
           "type": "string"
         }
       },
-      "required": ["map"]
+      "required": [
+        "map"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "stage_encounter",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Start an encounter on a map if none is in progress, then add and place a whole roster of characters at once, on their sides. Each entry may give a cell; without one the engine places the character on a free cell at their side's edge and reports it. Create any new NPCs with create_npc in the same round before this call: the calls run in order. Use this instead of start_encounter, add_participant, and place_participant for a band, a room of foes, or reinforcements.",
     "parameters": {
       "properties": {
@@ -253,23 +292,31 @@
                 "description": "Allow a cell that is occupied or blocked. Set it only when the story insists."
               }
             },
-            "required": ["name"]
+            "required": [
+              "name"
+            ]
           }
         }
       },
-      "required": ["roster"]
+      "required": [
+        "roster"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "end_encounter",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "End the encounter in progress. Any turn in progress ends with it."
   },
   {
     "type": "tool_call",
     "id": "create_monster",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Create a monster NPC from a bestiary statblock: find its id with search_monster and pass it as template, and any value you give replaces the template's. A creature named exactly like a statblock uses that statblock unless force is set. Attacks replace the template's attacks when given.",
     "parameters": {
       "properties": {
@@ -293,13 +340,18 @@
           "type": "boolean"
         }
       },
-      "required": ["name", "location"]
+      "required": [
+        "name",
+        "location"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "harm_character",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Harm a character from a hazard such as a fall, poison, fire, or a sprung trap, in or out of an encounter. Narrate what hurt them. Use it only for harm that does not come from an attack; an attack's harm goes through attack or player_attack. During an encounter, harm to an NPC waits for a turn; pass force true when the story must break the order, or resolve a hazard with resolve_hazard.",
     "parameters": {
       "properties": {
@@ -322,13 +374,20 @@
           "type": "string"
         }
       },
-      "required": ["name", "stat", "amount", "cause"]
+      "required": [
+        "name",
+        "stat",
+        "amount",
+        "cause"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "resolve_hazard",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Resolve a trap, fall, fire, poison, or other hazard that catches the characters. Name the hazard and its NPC targets; the engine rolls each save and applies the damage and condition to those who fail. Use it whenever the fiction springs a hazard, including during an encounter, and for a trap the party prepared earlier: it is part of the world, and its trigger is honored now rather than waiting for a particular character's turn. A player character caught in the hazard rolls their own save: use the rule set's player-save tool first, then apply what it costs. Never use attack or player_attack for a hazard.",
     "parameters": {
       "properties": {
@@ -376,13 +435,18 @@
           "type": "string"
         }
       },
-      "required": ["hazard", "targets"]
+      "required": [
+        "hazard",
+        "targets"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "heal_character",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Restore lost points of a stat, usually hit points, from a healing spell, art, or item. It never restores more than the character has lost.",
     "parameters": {
       "properties": {
@@ -409,13 +473,18 @@
           "type": "string"
         }
       },
-      "required": ["name", "amount"]
+      "required": [
+        "name",
+        "amount"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "recover_character",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Bring a character back from critical damage, where they were left unconscious and bleeding out. Use it only for a living character who is not dying; a dying character must be stabilized first. Narrate how they survived, and what it cost them. The harm they took stays as it was.",
     "parameters": {
       "properties": {
@@ -429,13 +498,19 @@
           "type": "string"
         }
       },
-      "required": ["name", "explanation", "consequence"]
+      "required": [
+        "name",
+        "explanation",
+        "consequence"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "resolve_attacks",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Resolve several NPC attacks on one character at once, such as several foes attacking the same character or one NPC using several weapons. Each attack rolls its own dice. Every attacker must be taking their turn unless force is true, and each attacker spends its one attack action for the turn, so a later attack action from the same NPC is refused. Use it only when the attackers' turns come up, after the initiative is set. Player characters attack with player_attack, not this tool. On an encounter map, each attack must be within its reach or range with a clear line of sight; move its attacker with place_participant first when it is refused for distance.",
     "parameters": {
       "properties": {
@@ -450,7 +525,10 @@
                 "type": "string"
               }
             },
-            "required": ["attacker", "attack"],
+            "required": [
+              "attacker",
+              "attack"
+            ],
             "type": "object"
           },
           "type": "array"
@@ -465,13 +543,18 @@
           "type": "string"
         }
       },
-      "required": ["target", "attacks"]
+      "required": [
+        "target",
+        "attacks"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "retreat",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Have a character try to run from the encounter. Pass safe as true only when the character has a safe way out; if not, the attempt is refused. A passed save takes the character out of the fight. A failed save leaves them in the fight.",
     "parameters": {
       "properties": {
@@ -482,13 +565,18 @@
           "type": "boolean"
         }
       },
-      "required": ["name", "safe"]
+      "required": [
+        "name",
+        "safe"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "stabilize",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Stabilize a dying character, stopping the clock that would kill them, when the story gives them aid: a healer, a rescue, a miracle. Narrate how. Use it only for a character who is dying.",
     "parameters": {
       "properties": {
@@ -504,13 +592,18 @@
           "type": "string"
         }
       },
-      "required": ["name", "explanation"]
+      "required": [
+        "name",
+        "explanation"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "set_armor",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Set a character's armor value. Use it when a character puts on or takes off armor, or when a monster's armor changes.",
     "parameters": {
       "properties": {
@@ -523,13 +616,18 @@
           "type": "string"
         }
       },
-      "required": ["name", "armor"]
+      "required": [
+        "name",
+        "armor"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "attack",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Make an NPC's attack against a character. Use it only when the attacker is taking their turn, after the initiative is set; an attack by anyone else is refused unless force is true. The tool resolves the statblock's full attacks per action, and that is the NPC's one attack action for the turn: a second attack action in the same turn is refused unless force is true. Player characters attack with player_attack, not this tool. The engine resolves the attack by the rule set's combat rules and narrates the result. On an encounter map, the attack must be within its melee reach or ranged band, with a clear line of sight; move the attacker with place_participant first when it is refused for distance.",
     "parameters": {
       "properties": {
@@ -557,18 +655,28 @@
         },
         "roll_mode": {
           "type": "string",
-          "enum": ["normal", "advantage", "disadvantage"],
+          "enum": [
+            "normal",
+            "advantage",
+            "disadvantage"
+          ],
           "default": "normal",
           "description": "How the attack is rolled when the rules give advantage or disadvantage: normal keeps one d20, advantage keeps the higher of two, and disadvantage keeps the lower."
         }
       },
-      "required": ["attacker", "attack", "target"]
+      "required": [
+        "attacker",
+        "attack",
+        "target"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "player_attack",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Ask the player to roll a player character's attack against a target. Use it when the player says what they attack with, the target is in the encounter, and it is that player character's turn; an attack outside their turn, or after the character has used the turn's attacks, is refused unless force is true. When the player orders a different character to attack, such as another player character or a hireling, and it is not that character's turn, do not call this tool for them: say plainly that they hold until their turn, and resolve the attack when their turn comes. Name the character when the table controls more than one player character or a hireling. On an encounter map, the weapon's reach or range and a clear line of sight are enforced; move the character with place_participant first when the attack is refused for distance.",
     "parameters": {
       "properties": {
@@ -601,7 +709,11 @@
         },
         "roll_mode": {
           "type": "string",
-          "enum": ["normal", "advantage", "disadvantage"],
+          "enum": [
+            "normal",
+            "advantage",
+            "disadvantage"
+          ],
           "default": "normal",
           "description": "How the attack is rolled when the rules give advantage or disadvantage: normal keeps one d20, advantage keeps the higher of two, and disadvantage keeps the lower. The player's reported roll is used as given."
         },
@@ -611,7 +723,10 @@
         },
         "extra": {
           "type": "string",
-          "enum": ["cleave", "light"],
+          "enum": [
+            "cleave",
+            "light"
+          ],
           "description": "Record this as an extra attack the rules grant this turn: cleave for a second creature after a hit with a Cleave weapon, or light for the Light property's attack with a different Light weapon. An extra attack is allowed once per turn and does not spend another attack action."
         },
         "extra_from": {
@@ -619,13 +734,18 @@
           "description": "For cleave, the first creature the same weapon hit this turn; the second target must be within 5 feet of it."
         }
       },
-      "required": ["target", "weapon"]
+      "required": [
+        "target",
+        "weapon"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "hireling_attack",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Attack for a hireling whose turn the GM plays, when the campaign gives hireling turns to the GM. The engine rolls the d20 and the damage, like an NPC's attack; it is refused when the player controls the hirelings or it is not that hireling's turn. Use player_attack instead when the player plays the hireling. On an encounter map, the weapon's reach or range and a clear line of sight are enforced; move the hireling with place_participant first when the attack is refused for distance.",
     "parameters": {
       "properties": {
@@ -658,7 +778,11 @@
         },
         "roll_mode": {
           "type": "string",
-          "enum": ["normal", "advantage", "disadvantage"],
+          "enum": [
+            "normal",
+            "advantage",
+            "disadvantage"
+          ],
           "default": "normal",
           "description": "How the attack is rolled when the rules give advantage or disadvantage."
         },
@@ -668,7 +792,10 @@
         },
         "extra": {
           "type": "string",
-          "enum": ["cleave", "light"],
+          "enum": [
+            "cleave",
+            "light"
+          ],
           "description": "Record this as an extra attack the rules grant this turn: cleave after a hit with a Cleave weapon, or light for the Light property's attack with a different Light weapon."
         },
         "extra_from": {
@@ -676,13 +803,19 @@
           "description": "For cleave, the first creature the same weapon hit this turn; the second target must be within 5 feet of it."
         }
       },
-      "required": ["character", "target", "weapon"]
+      "required": [
+        "character",
+        "target",
+        "weapon"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "roll_save",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Roll a save for a character. The engine rolls the die and compares it to the stat, and records the result. A failure does not defeat the character; apply what the save costs yourself. During an encounter, a save caused by someone's action belongs to a turn; pass force true when the story must break the order.",
     "parameters": {
       "properties": {
@@ -704,13 +837,19 @@
           "description": "What the save is for."
         }
       },
-      "required": ["name", "stat", "reason"]
+      "required": [
+        "name",
+        "stat",
+        "reason"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "use_turn_resource",
-    "requires": ["combat"],
+    "requires": [
+      "combat"
+    ],
     "description": "Spend one of the acting character's turn resources: an action, a bonus action, or a reaction. Use it for a declared action that another tool does not already spend, such as Dash, Help, Hide, Search, an object interaction, or a bonus-action feature. Attacks spend an action by themselves. Refuse quietly when the resource is gone; pass force true only for a story exception.",
     "parameters": {
       "properties": {
@@ -720,7 +859,11 @@
         },
         "resource": {
           "type": "string",
-          "enum": ["action", "bonus_action", "reaction"],
+          "enum": [
+            "action",
+            "bonus_action",
+            "reaction"
+          ],
           "description": "The resource being spent."
         },
         "cause": {
@@ -732,7 +875,10 @@
           "description": "Spend it outside the character's turn or after it is spent, or while incapacitated. Set it only for a story exception."
         }
       },
-      "required": ["name", "resource"]
+      "required": [
+        "name",
+        "resource"
+      ]
     }
   }
 ]

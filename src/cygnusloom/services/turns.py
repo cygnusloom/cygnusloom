@@ -2991,9 +2991,7 @@ async def _answer_reaction(
         who = str(pending.get("character", "") or "") or "The player"
         cause = str(pending.get("cause", "") or "") or "the action"
         if isinstance(answer, ChoiceAnswer) and answer.choice == "use":
-            result = await run_tool(
-                run.tool_calls, request, ctx=run.ctx, reaction_confirmed=True
-            )
+            result = await run_tool(run.tool_calls, request, ctx=run.ctx, reaction_confirmed=True)
             if isinstance(result, Ask):
                 _record(run.engine, run.campaign_id, _prompt_shown(result))
                 for entry in _flush(run):
