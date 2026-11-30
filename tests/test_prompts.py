@@ -21,6 +21,17 @@ from tests.factories import rules_for
 CAIRN = rules_for("cairn2e")
 
 
+def test_the_state_prompt_says_an_entity_argument_is_a_ref():
+    """Tools refuse a name, so the one instruction that decides a tool argument has to say so.
+
+    The shipped schema mode drops property descriptions, which leaves this sentence as the only
+    place the contract reaches the model.
+    """
+    prompt = state_instruction(rules_for())
+    assert "takes its ref, never its name" in prompt
+    assert "find gives you one" in prompt
+
+
 def test_dnd_tells_the_gm_that_a_hostile_spell_is_an_encounter_action():
     prompt = state_instruction(rules_for("dnd-srd-2024"))
     assert "A spell aimed at a hostile creature is an encounter action" in prompt
