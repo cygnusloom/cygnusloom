@@ -1,0 +1,363 @@
+# Entity references: one handle, one resolver, one lookup
+
+Status: proposal. No code changed yet.
+
+## The problem in one sentence
+
+Almost every GM tool names its subject in free text, the engine guesses which thing that text
+means, and when it cannot guess it refuses the call — so a naming slip costs a whole extra model
+round, and the guard rails that try to make guessing safe are woven through six services and the
+event log itself.
+
+## The finding that shapes the fix
+
+The catalogue half of this problem is already solved correctly, and the campaign half was never
+given the same treatment.
+
+`content/lookup.py:35` `resolve_id` is exactly the design this report asks for, applied to
+ruleset and world content:
+
+* an exact id always wins;
+* otherwise a loose, case- and punctuation-insensitive id;
+* otherwise a display name;
+* **exactly one match is required** — several raise `AmbiguousId` listing the candidates, none
+  raises `LookupError` listing the available ids;
+* never fuzzy, never a guess.
+
+Every campaign entity — characters, NPCs, places, items, objects, combatants, factions' assets,
+threats, clocks, vehicles — is resolved by six different hand-written finders that all do
+something slightly different, most of them fuzzy, several of them silently taking the first of
+several matches.
+
+So the recommendation is not a new idea. It is to give campaign entities the treatment content
+already gets, and to make the token the model copies a *handle* it was shown rather than a name
+it has to remember.
+
+## What the surface looks like today
+
+| Measurement | Value |
+| --- | --- |
+| Tools in the D&D 5.2.1 ruleset | 148 |
+| Tools taking at least one entity-reference argument | 108 |
+| Entity-reference arguments | 195 |
+| Of those, plain unconstrained `"type": "string"` | 171 |
+| Of those, constrained by an `enum` | 5 |
+
+(WWN: 171 tools / 130 / 224 / 197 free / 8 enum. Core: 128 / 88 / 159 / 139 / 1.)
+
+A representative sample of what those arguments say to the model:
+
+```json
+"location": { "type": "string",
+  "description": "The name of the location the NPC is at. It must already exist." },   // create_npc
+"condition": { "type": "string", "description": "The id of the condition to give." },  // add_condition
+"name": { "type": "string" },                                                          // add_participant
+```
+
+Nothing in the schema tells the model which strings are legal. The only feedback is a rejection
+after the fact.
+
+Those rejections are cheap to produce and expensive to consume: `services/tools.py:1199-1207`
+turns `InvalidInput`/`NotFound` into `{"error": "..."}` and the turn loop (`turns.py:2609-2612`)
+sends the model straight back round with no cap on state rounds. Every reference the model gets
+wrong is a full extra model call.
+
+## Seven failure classes, with the code that causes them
+
+### 1. Six finders, five different matching rules
+
+| Kind | Finder | Matching |
+| --- | --- | --- |
+| Place, character | `state.py:1021` `named()` | exact casefold, then punctuation-stripped, **places before characters**, first match |
+| Place, character (typed) | `views.py:3047` / `3063` | the above, then a type check that raises `"X is a character, not a location"` |
+| Faction, asset | `factions.py:250` / `265` | exact id, then casefolded name, first match |
+| Clock | `clocks.py:24` | alias, then loose name **or loose definition**, first match |
+| Threat | `threats.py:34` | alias, then loose name, first match |
+| Vehicle | `vehicles.py:32` | alias, then loose name, first match |
+| Improvement | `improvements.py:36` | alias, then loose id or name, first match |
+| Object | `objects.py:240` | exact name/contents, then **3-character substring**, first placed wins |
+| Document | `documents.py:711` | numeric id, unique exact name, unique substring — the only one that refuses ambiguity |
+| Encounter map | `encounters.py:138` | casefold, then `"<name> local map"`, then did-you-mean |
+| Combatant | `encounters.py:181` | exact casefold only, no suggestions |
+| Item stack | `world.py:833`, `state.py:1213` | first carried item matching case-insensitively **ignoring a plural `s`** |
+
+`name_key`/`alias_key` appear 693 times across `src/`. A model cannot build a reliable mental
+model of "how do I name a thing" from behaviour this varied, and neither can a maintainer.
+
+### 2. Item instances have no identity at all
+
+`inventory.carry_item` appends a new `Item` to `character.items` (`state.py:156-190` has no id
+field, `inventory.py:238`). Two swords are two list entries with the same name, and every later
+lookup takes the first one. The same is true of `WorldObject` ("if several identical objects are
+here, the one placed first is taken", `objects.py:112-135`).
+
+This is the one ambiguity the engine does not even try to detect.
+
+### 3. Same-named things in different kinds resolve by luck
+
+`harm.apply_harm` (`harm.py:29-38`) checks threats **before** characters, so a threat named
+"Marn" absorbs damage meant for the player character "Marn". Nothing prevents a threat and a
+character sharing a name — the uniqueness guard only covers places and characters.
+
+`ThreatAdded` and `VehicleAdded` derive their "stable id" from `alias_key(display)`
+(`threats.py:95`, `vehicles.py:84`), so a second threat whose name aliases the same way silently
+replaces the first in `apply`. Faction assets suffix their ids (`factions.py:299-307`) but never
+check display names, so duplicates exist and `_find_asset` returns the first.
+
+### 4. The most useful error messages never reach the model
+
+```python
+raise ValueError(f"there is no threat named {name!r}")        # threats.py:135
+raise ValueError(f"there is no clock named {name!r}")         # clocks.py:99
+raise ValueError(f"there is no vehicle definition named {name!r}")   # vehicles.py:122
+```
+
+`_call` (`tools.py:1206-1207`) maps anything that is not `InvalidInput`/`NotFound` to
+`{"error": "the tool failed"}`. A mistyped threat, clock, or vehicle name therefore returns a
+message with **no diagnostic content whatsoever** — the model cannot even tell which argument was
+wrong. This is a pure, unconditional round tax.
+
+### 5. The duplicate-name guard is a dead end
+
+`_ensure_free_name` (`world_support.py:3247`) is called from six creation paths:
+
+```
+"the name 'Marn' is already used by the character 'Marn'; use update_npc to change it,
+ or choose another name"
+```
+
+`update_npc` cannot change a name — it takes the name as identity (`world_support.py:2076-2094`),
+and there is no rename tool anywhere. The advice is unactionable, so the only recovery is for the
+model to invent a second name. This is the engine spending a round to make the fiction worse.
+
+`_ensure_no_same_place` (`world_support.py:3261`) exists for the same underlying reason: aliased
+names would otherwise shadow each other in `state.named`.
+
+### 6. The catalogue-versus-instance confusion is papered over with a hidden flag
+
+`give_item` (`world.py:894`) resolves a name catalogue-first, refuses when a loose name has
+several head-noun candidates ("there is no item named 'Bow' in the catalogue; it may mean Bow,
+Large, Bow, Small…"), and otherwise **invents** the item. `item_names.item_candidates`
+(`item_names.py:61`) guesses candidates by comparing head nouns, with a stopword list. There is a
+`force` flag to keep an invented name that collides with the catalogue — documented as "a fixture
+override and is not offered to the model", which is a tell that the two spaces are not
+distinguishable at the argument level.
+
+### 7. The GM is not shown enough of the world to name things correctly
+
+`world_state_text` (`views.py:1475-1721`) lists NPCs only at the player's place, hirelings, NPCs
+"in the wind", and storyline cast. Roads stop at 20 (`views.py:1538-1543`), discovered places and
+characters without a summary stop at 12 each (`views.py:1551-1580`), NPC stat lines at 12 per
+heading. Clocks and threats are not in the GM prompt at all.
+
+Nothing in the prompt carries an id. Storylines do (`[id] NAME`, `views.py:1741`) and are the one
+kind with a lookup the model can act on. Everything else the model must recall exactly.
+
+## Proposal
+
+### 1. A handle per entity
+
+Every campaign entity gets a **handle**: a slug derived from its display name, with a numeric
+suffix on collision.
+
+```
+brenna          marn-crale         old-mill          goblin          goblin-2
+```
+
+* Slug, not a number or a UUID — the user can read it in a log, and the model can copy it.
+* Assigned at creation, **never changes**, **never reused**. A rename (once renaming exists)
+  leaves the handle alone.
+* Campaign-unique, across all kinds. Not per-kind: a model that saw `old-mill` in a lookup should
+  be able to pass it to any tool without knowing which namespace it lives in.
+
+Kind is then a property of the *argument*, not the string, and the resolver checks it. Passing a
+place where a character is wanted becomes a deterministic, one-line error naming the real kind —
+not a hallucination tax.
+
+**The key implementation observation: handles need no stored field, no event change, and no
+migration.**
+
+Handles are allocated by replay. `CampaignState` keeps a `refs` registry; every creation event, as
+`apply()` runs, calls `state.refs.claim(slug(self.name))`, which returns `old-mill` the first time
+and `old-mill-2` the next. Replay is always in event order, so the assignment is deterministic and
+reproduces exactly — for new campaigns, for old ones, for imports, and for rollback. The handle is a
+*derived view* of the log, not new data.
+
+That is also why today's name uniqueness is not required for this to work, and why it can be
+lifted later. Storing the handle becomes necessary only if a rename should keep it (Phase 3).
+
+One caveat worth stating: places and characters already share one name namespace
+(`_ensure_free_name`, `state.py:1021`), but factions, threats, clocks, vehicles, improvements,
+projects, maps, and documents each have their own. Cross-kind collisions are therefore possible
+today — and are exactly failure class 3 below. The replayed allocator collapses them into one
+namespace without adding a single refusal.
+
+### 2. One resolver
+
+A single `services/refs.py`, modelled directly on `content/lookup.py`:
+
+```python
+def resolve(state, value, *, kind=None) -> Resolved   # entity + handle
+```
+
+Rules, in order, and nothing else:
+
+1. exact handle → that entity;
+2. exact display name, case- and whitespace-insensitive → that entity, if unique;
+3. otherwise `RefError` listing up to N candidates as `name (handle)`, and the available handles
+   when there are none.
+
+No fuzzy matching. No substring matching. No plural tolerance. No "first of several". No
+did-you-mean.
+
+Every finder in the table above becomes a call to this, with `kind` supplied by the caller. The
+table collapses from twelve behaviours to one.
+
+This is also where the `state.named()` union type goes away: `resolve(state, ref, kind="place")`
+cannot return a character, so `"X is a character, not a location"` and the six `_ensure_free_name`
+sites stop needing to reason about a shared namespace.
+
+### 3. One lookup surface that returns handles
+
+A single `find` tool:
+
+```
+find(kind="character", query="marn")  →
+  [{"ref": "marn-crale", "kind": "character", "name": "Marn Crale", "at": "The Salted Eel"},
+   {"ref": "marn-vell",  "kind": "character", "name": "Marn Vell",  "at": "Old Mill"}]
+```
+
+* Empty `query` lists that kind, so it doubles as the complete index the prompt deliberately does
+  not carry.
+* Word match over name, summary, and location.
+* Always returns handles.
+
+Then every existing `list_*` and `lookup_*` view gains a `ref` beside its `id`/`name`. Most
+already return an `id` (`threat_view`, `clock_view`, `vehicle_view`, `faction` and asset views,
+`storyline.id`), so this is largely a matter of making the *same key name* mean the same thing
+everywhere.
+
+`lookup_index` (`world_support.py:3125`) already does most of this and returns `name`, `brief`,
+`location`. Adding `ref` to it is a three-line change and covers most of the need.
+
+### 4. Show the handle where the prompt names the thing
+
+This is the cheapest, highest-leverage change in the report. Wherever `world_state_text` and the
+tool results name an entity, put the handle next to it:
+
+```
+At the Salted Eel: Brenna (brenna), Ostler Vane (ostler-vane).
+Carrying: Sword (sword), Sword (sword-2), Rope (rope).
+Factions: The Ashen Hand (ashen-hand): 3 cups; assets: Press Gang (press-gang).
+Encounter — 1. Marn Crale (marn-crale, character, party side).
+```
+
+A model that has just read `marn-crale` in the prompt has no reason to invent or misspell
+anything, and needs no lookup call. Cost is a few tokens per entity.
+
+Format note: always show the handle, even when it repeats the name (`Sword (sword)`). A rule with
+exceptions ("only when it differs") is harder for a model to apply than a rule without them, and
+the redundancy is what teaches the format.
+
+### 5. What gets deleted
+
+| Delete | Where | Why it exists today |
+| --- | --- | --- |
+| `state.named` alias fallback + union return | `state.py:1021` | one loose lookup that serves places and characters and returns either |
+| `_place_named` / `_character_named` kind dance | `views.py:3047`, `3063` | kind is an argument property |
+| `find_faction` / `_find_asset` name fallback | `factions.py:250`, `265` | resolver |
+| `_find` in clocks, threats, vehicles, improvements | 4 files | resolver |
+| `_find_object` substring match | `objects.py:240` | resolver + objects get handles |
+| `_find_document` substring match | `documents.py:711` | resolver |
+| `get_close_matches` did-you-mean (10 sites) | `views.py`, `encounters.py`, `tools.py`, `combat/attack.py` | resolver lists real candidates |
+| `same_item_name` plural tolerance | `state.py:1213` | resolver |
+| `item_candidates` head-noun guessing, stopword list | `item_names.py:61` | content ids are exact; instances have handles |
+| `give_item`'s `force` flag | `world.py:894` | instance vs template is explicit |
+| `_ensure_free_name`, `_ensure_no_same_place`, `_without_article` | `world_support.py:3247`, `3261` | duplicates become legal in Phase 3 |
+| `raise ValueError` in the three finders | `threats.py:135`, `clocks.py:99`, `vehicles.py:122` | one error type, `RefError`, always shown |
+
+On the order of 300–400 lines of matching, guarding, and suggestion code goes away, and with it the
+class of bug where two services disagree about what a name means.
+
+## Phasing
+
+### Phase 1 — handles, resolver, lookup (no storage, no migration)
+
+1. `services/refs.py`: `slug(name)`, `RefRegistry.claim(name)`, `resolve(state, value, kind=)`,
+   `RefError` with candidates. `CampaignState` gains `refs: RefRegistry`, filled by the creation
+   events' `apply()`.
+2. Route the twelve finders above through `resolve`.
+3. Add `ref` to `lookup_index`, every `list_*`/`view` return, and to `world_state_text` and the
+   encounter roster.
+4. Add the `find` tool (core ruleset JSON, no Python).
+5. Delete the matching code listed above, keeping `_ensure_free_name` for now.
+6. Make the three `ValueError` finders raise `InvalidInput` — this alone removes the "the tool
+   failed" dead end.
+
+Handles are derived, so old campaigns and imports need nothing. Any tool argument that still
+receives a display name keeps working, because rule 2 of the resolver is exact-name.
+
+### Phase 2 — items and combatants
+
+Give `Item` and `WorldObject` a `ref`, and key `Encounter.order`/`cells`/`sides` by it. This is
+the smallest containment of the change and fixes the ambiguity that the engine does not detect
+today at all. `ItemAdded`/`ObjectPlaced`/`ParticipantPlaced` gain an optional `ref`; `apply`
+falls back to `slug(name)` when it is empty, so old logs replay exactly as they do now.
+
+### Phase 3 — duplicates and renames (the expensive one; a separate decision)
+
+Allow two entities to share a display name: "Guard" and "Guard" become `guard` and `guard-2`.
+This is what finally removes `_ensure_free_name`, and it also enables a rename tool, which is
+currently impossible because the event log's identity *is* the name — 149 name-keyed lookups
+inside `apply()` across 209 event types.
+
+To do it, creation events store their handle and reference events carry handles instead of names.
+`apply()` resolves handle-first, name-second, so pre-Phase-3 logs keep replaying. This touches
+roughly 160 event classes and is the one part of this proposal with real migration risk.
+
+It is worth doing — three guards named "Guard" is better fiction than "Guard Aldric", "Guard
+Berta", "Guard Cwen", and the engine currently forces the latter — but it should not be bundled
+with Phase 1.
+
+### Phase 4 — tighten the schema (optional, late)
+
+Once the model demonstrably uses handles, rename entity arguments to `ref` and require a handle in
+the schema. Content churn is large (six rulesets, ~150 tools each), so this only pays once we
+have measured that the model reliably prefers handles over names — which only Phase 1's prompt
+change can tell us.
+
+## Cost and risks
+
+**Payload size.** The default offered tool set ranges from 65 tools / 68 KB (Academia Arcana) to
+112 tools / 103 KB (Hordes) of compact wire schema, sent every round. Phase 1 adds *no* schema
+bytes — the
+handle lives in prose and in the prompt. Putting entity `enum`s into tool schemas was considered
+and rejected: a campaign with 40 characters across 100 tools would dwarf the current payload for a
+list the model can already see in the prompt.
+
+**Prompt size.** Refs in `world_state_text` are the only recurring cost, a few tokens per listed
+entity. The lists that matter most (NPCs here, inventory, factions, roster) are already capped or
+small.
+
+**Backwards compatibility.** Phase 1 is purely additive and derived; no event changes. Phase 2
+adds an optional field with a name fallback. Phase 3 requires a `BACKWARDS-COMPATIBILITY` block in
+the event apply path and an import test against a pre-change export.
+
+**Behaviour change to watch.** Strict matching will refuse things that quietly worked: a GM that
+says "the old mill" for "Old Mill" now gets a candidate list instead of a silent match. That is
+the point, but it should be measured in a live run rather than assumed — if it costs more rounds
+than the current fuzziness saves, the case for Phase 1 weakens.
+
+## Open questions
+
+1. **Handle style.** `old-mill` (hyphenated slug) reads best. Is a kind prefix wanted at all
+   (`place.old-mill`), or is campaign-wide uniqueness plus a kind check enough? My recommendation
+   is no prefix, given handles are unique across kinds.
+2. **Duplicate display names.** Is Phase 3 in scope, or should names stay unique and Phase 1 be
+   the whole answer for now?
+3. **Rename tool.** Phase 3 unlocks it; is that wanted in the same effort or later?
+4. **One `find` tool versus many.** `lookup_index`, `search_location`, `search_npc`,
+   `search_documents`, `search_monster`, `search_marketplace`, `all_at_location` already overlap.
+   Should `find` replace them, or sit alongside them for one release?
+5. **Content handles.** Should content ids ever be shown in the same `(handle)` style, so the model
+   sees one convention for both spaces, or kept visually distinct?
