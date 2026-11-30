@@ -1938,7 +1938,6 @@ def _npc_state_name(npc: Character) -> str:
 
 # A crowded place would otherwise repeat every statblock in every prompt. The rest stay a
 # lookup away.
-_NPC_STAT_LIMIT = 12
 
 
 def npc_stat_line(
@@ -1961,7 +1960,7 @@ def npc_stat_line(
     for line in _combat_lines(character, spec, combat, monsters):
         if line.startswith(("Armor:", "Attacks:", "Attacks per action:", "Status:")):
             parts.append(line)
-    return f"{character.name}: {'; '.join(parts)}." if parts else None
+    return f"{character.name} [{character.ref}]: {'; '.join(parts)}." if parts else None
 
 
 def _npc_stat_lines(
@@ -1975,7 +1974,6 @@ def _npc_stat_lines(
     """The combat facts of the NPCs worth showing, with a note that no lookup is needed."""
     seen: set[str] = set()
     lines: list[str] = []
-    remaining = 0
     for name in names:
         key = name_key(name)
         if key in seen:
@@ -1984,18 +1982,10 @@ def _npc_stat_lines(
         line = npc_stat_line(state, name, spec, combat, monsters)
         if line is None:
             continue
-        if len(lines) >= _NPC_STAT_LIMIT:
-            remaining += 1
-            continue
         lines.append(f"- {line}")
     if not lines:
         return []
-    if remaining:
-        lines.append(f"And {remaining} more here; use get_statblock for those.")
-    else:
-        lines.append(
-            "Do not call get_statblock for an NPC listed above; its combat facts are here."
-        )
+    lines.append("Do not call get_statblock for an NPC listed above; its combat facts are here.")
     return [heading, *lines]
 
 

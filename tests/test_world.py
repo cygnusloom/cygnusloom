@@ -238,7 +238,7 @@ def test_the_gm_sees_npc_combat_stats_without_a_lookup(
         monsters=CONTRACT.monsters,
     )
     assert "NPC combat stats here:" in text
-    assert "- Guard: HP 12/12; Armor: 13; Attacks: Spear 1d6." in text
+    assert "- Guard [guard]: HP 12/12; Armor: 13; Attacks: Spear 1d6." in text
 
 
 def test_a_world_can_declare_a_place_inside_another(
