@@ -28,7 +28,6 @@ from tests.test_library_strictness import _core, _ruleset, _write
 KEPT_PYTHON = {
     "create_location",
     "lookup_rule",
-    "list_lookups",
     "refuse_action",
     "rename",
     "speak",

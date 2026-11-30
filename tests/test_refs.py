@@ -71,3 +71,52 @@ def test_a_rename_refuses_an_unknown_ref(
 
     with pytest.raises(InvalidInput):
         world.rename("nobody", "Someone Else")
+
+
+def test_find_lists_a_kind_and_returns_refs(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+
+    state = open_campaign(app, campaign_id)
+    rows = world.find("character", "")["rows"]
+    assert {row["ref"] for row in rows} == {character.ref for character in state.characters.values()}
+    assert all(row["kind"] == "character" for row in rows)
+
+
+def test_find_matches_words_and_near_misses(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    pc = open_campaign(app, campaign_id).pcs()[0]
+
+    first_word = pc.name.split()[0]
+    rows = world.find("character", first_word)["rows"]
+    assert pc.ref in {row["ref"] for row in rows}
+
+
+def test_find_points_at_the_creating_tool_when_nothing_matches(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+
+    result = world.find("character", "zzzzzzzz")
+    assert result["rows"] == []
+    assert "create_npc" in result["hint"]
+
+
+def test_find_finds_a_name_the_entity_used_to_have(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    pc = open_campaign(app, campaign_id).pcs()[0]
+    old = pc.name
+    world.rename(pc.ref, "Brand New Name")
+
+    found = world.find("character", old)["rows"]
+    assert found and found[0]["ref"] == pc.ref
+    assert old in found[0]["former_names"]

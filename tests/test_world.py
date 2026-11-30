@@ -725,18 +725,6 @@ def test_all_at_location_needs_a_location_when_the_player_has_none(
         world.all_at_location(_state(app, campaign_id), None)
     assert "error" in _tool(app, campaign_id, "all_at_location", {})
 
-
-def test_search_lookups_match_every_word_of_npc_and_location_details(
-    client_factory: Callable[[], TestClient], app
-):
-    _, campaign_id = _campaign_id(client_factory)
-    found = _tool(app, campaign_id, "search_npc", {"query": "ranger glowcap"})
-    assert [npc["name"] for npc in found["npcs"]] == ["Brin Gallowcap"]
-    assert _tool(app, campaign_id, "search_npc", {"query": "dragon"}) == {"npcs": []}
-    places = _tool(app, campaign_id, "search_location", {"query": "bridge"})
-    assert [place["name"] for place in places["locations"]] == ["Spore Bridge"]
-
-
 def test_get_statblock_returns_the_player_or_an_npc_on_request(
     client_factory: Callable[[], TestClient], app
 ):
@@ -1487,29 +1475,6 @@ def test_lookup_rule_returns_a_rule_in_full_or_names_the_rules(
     assert "no rule 'nope'" in missing["error"]
     assert "notes" in missing["error"]
 
-
-def test_list_lookups_gives_a_brief_of_every_tool_rule_location_and_npc(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    _, campaign_id = _campaign_id(client_factory)
-    listing = _tool(app, campaign_id, "list_lookups", {})
-    lookup_tools = {
-        call.name for call in LIBRARY.rule_sets["rolltest"].tool_calls.values() if call.lookup
-    }
-    assert {entry["tool"] for entry in listing["tools"]} == lookup_tools
-    assert all(entry["brief"] for entry in listing["tools"])
-    fixture_rules = LIBRARY.rule_sets["rolltest"].rules
-    assert {entry["rule"] for entry in listing["rules"]} == set(fixture_rules)
-    assert all(entry["brief"] for entry in listing["rules"])
-    locations = {entry["name"]: entry["brief"] for entry in listing["locations"]}
-    assert "Mossbell Hollow" in locations
-    npcs = {entry["name"]: entry for entry in listing["npcs"]}
-    assert set(BUNDLED_NPCS) <= set(npcs)
-    assert npcs["Mara Thistledown"]["location"] == BUNDLED_NPCS["Mara Thistledown"]
-    assert all(entry["brief"] for entry in listing["npcs"])
-    assert "Ada" not in npcs
-
-
 def _event_kinds(app: FastAPI, campaign_id: int) -> list[str]:
     with _db(app) as db:
         rows = db.exec(select(Event).where(Event.campaign_id == campaign_id).order_by(Event.seq))
@@ -1977,16 +1942,6 @@ def test_the_player_discovers_what_they_visit_but_npcs_do_not(
     state = _state(app, campaign_id)
     assert state.named("Glowcap Ring").discovered is True
     assert state.named("Spore Bridge").discovered is False
-
-
-def test_discovered_places_are_marked_in_lookups(client_factory: Callable[[], TestClient], app):
-    _, campaign_id = _campaign_id(client_factory)
-    _tool(app, campaign_id, "discover_location", {"name": "Glowcap Ring"})
-    found = _tool(app, campaign_id, "search_location", {"query": "Glowcap"})
-    entry = next(item for item in found["locations"] if item["name"] == "Glowcap Ring")
-    assert entry["discovered"] is True
-    assert entry["position_km"] == {"x": 0.6, "y": 0.5}
-
 
 def test_map_and_page_show_only_discovered_places_with_positions(
     client_factory: Callable[[], TestClient], app

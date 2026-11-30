@@ -2,7 +2,9 @@
   {
     "type": "tool_call",
     "id": "abandon_project",
-    "requires": ["social.projects"],
+    "requires": [
+      "social.projects"
+    ],
     "description": "Give up a project, a research effort, or another long effort.",
     "parameters": {
       "properties": {
@@ -13,13 +15,17 @@
           "type": "string"
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "advance_project",
-    "requires": ["social.projects"],
+    "requires": [
+      "social.projects"
+    ],
     "description": "Add progress to a project, a research effort, or another long effort. Record in the note what the time, money, or roll bought. The project completes when progress reaches its target.",
     "parameters": {
       "properties": {
@@ -37,13 +43,18 @@
           "type": "string"
         }
       },
-      "required": ["name", "amount"]
+      "required": [
+        "name",
+        "amount"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "start_project",
-    "requires": ["social.projects"],
+    "requires": [
+      "social.projects"
+    ],
     "description": "Begin a long-running effort and track its points toward a target: a project, a piece of research, or another long effort. The kind and goal are free text; the target is how many points of work it needs. Advance it with advance_project as time, money, and rolls are spent.",
     "parameters": {
       "properties": {
@@ -68,15 +79,12 @@
           "type": "integer"
         }
       },
-      "required": ["name", "kind", "goal", "target"]
+      "required": [
+        "name",
+        "kind",
+        "goal",
+        "target"
+      ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_projects",
-    "requires": ["social.projects"],
-    "python_module": "core",
-    "function": "list_projects",
-    "description": "List every project with its progress, notes, and whether it is complete or abandoned."
   }
 ]

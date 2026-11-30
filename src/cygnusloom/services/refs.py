@@ -112,6 +112,20 @@ class RefRegistry:
     by_name: dict[str, Any] = field(default_factory=dict)
     # Every handle ever handed out. A handle is never reused, even after its entity is gone.
     taken: set[str] = field(default_factory=set)
+    # The names an entity used to have, by handle, so `find` still answers a player who uses one.
+    # They are search fodder only: no prompt shows them.
+    former: dict[str, list[str]] = field(default_factory=dict)
+
+    def remember_former(self, ref: str, name: str) -> None:
+        """Keep an old display name, so a lookup by the old name still finds the entity."""
+        if not ref or not name:
+            return
+        names = self.former.setdefault(ref, [])
+        if name not in names:
+            names.append(name)
+
+    def former_names(self, entity: Any) -> list[str]:
+        return list(self.former.get(getattr(entity, "ref", ""), ()))
 
     def claim(self, kind: str, name: str, stored: str = "") -> str:
         """The handle for a new entity: the stored one when it is free, otherwise a free variant.

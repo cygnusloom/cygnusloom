@@ -1135,6 +1135,10 @@ class CampaignState:
         """The entity a handle names, or None. This is the only lookup a tool needs."""
         return self.refs.get(ref) if ref else None
 
+    def former_names(self, entity: Any) -> list[str]:
+        """The names an entity used to have, so a lookup still answers a player who uses one."""
+        return self.refs.former_names(entity)
+
     def entity(self, ref: str, name: str) -> Any | None:
         """The entity an event payload names.
 
@@ -1166,12 +1170,14 @@ class CampaignState:
         key = name_key(old)
         if key in self.characters:
             character = self.characters.pop(key)
+            self.refs.remember_former(character.ref, character.name)
             character.name = new
             self.characters[name_key(new)] = character
             self._rename_character_references(old, new)
             self.refs.renamed(old, character)
         elif key in self.places:
             place = replace(self.places.pop(key), name=new)
+            self.refs.remember_former(place.ref, old)
             self.places[name_key(new)] = place
             self._rename_place_references(old, new)
             self.refs.renamed(old, place)

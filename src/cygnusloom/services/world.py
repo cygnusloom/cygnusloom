@@ -79,6 +79,7 @@ from cygnusloom.services import (
 from cygnusloom.services import attacks as attack_modifiers
 from cygnusloom.services import checks as checks_service
 from cygnusloom.services import clock as clock_service
+from cygnusloom.services import find as find_service
 from cygnusloom.services import clocks as clocks_service
 from cygnusloom.services import counters as counters_service
 from cygnusloom.services import crafting as crafting_service
@@ -4474,6 +4475,45 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         """The options chosen once for the campaign, such as its experience track."""
         with session_scope(self.engine) as db:
             return dict(load_state(db, self.campaign_id).options)
+
+    def find(
+        self,
+        kind: str,
+        query: str = "",
+        max_price: float | None = None,
+    ) -> dict[str, Any]:
+        """Rows of one kind that match a query, each with the ref a tool argument needs.
+
+        An empty query lists the kind, so this doubles as the index of what exists. A miss names
+        the tool that would create the thing, so the GM never has to invent a ref.
+        """
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+        return find_service.find(
+            state,
+            kind,
+            query,
+            content=self._findable_content(),
+            max_price=max_price,
+        )
+
+    def _findable_content(self) -> dict[str, Any]:
+        """The content tables `find` can search, by kind."""
+        raw = self.items
+        if hasattr(raw, "marketplace"):
+            marketplace = raw.marketplace
+            items = {entry.id: entry for entry in (marketplace.items if marketplace else ())}
+        elif isinstance(raw, Mapping):
+            items = dict(raw)
+        else:
+            items = {}
+        return {
+            "item": items,
+            "monster": dict(self.monsters),
+            "condition": dict(self.conditions),
+            "feature": dict(self.character.features),
+            "move": dict(self.moves),
+        }
 
     def rename(self, ref: str, name: str) -> dict[str, Any]:
         """Change a character's or a place's display name, keeping its handle.

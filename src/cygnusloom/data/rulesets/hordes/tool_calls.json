@@ -202,12 +202,6 @@
   },
   {
     "type": "tool_call",
-    "id": "list_clocks",
-    "description": "List the campaign clocks and their current segments.",
-    "lookup": true
-  },
-  {
-    "type": "tool_call",
     "id": "advance_noise",
     "description": "Raise or lower the noise clock when the party is loud or quiet.",
     "parameters": {
@@ -257,12 +251,6 @@
         "threat"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_threats",
-    "description": "List the active threats, their harm, armor, and location.",
-    "lookup": true
   },
   {
     "type": "tool_call",
@@ -448,12 +436,6 @@
         "vehicle"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_vehicles",
-    "description": "List the party's vehicles, their fuel, condition, and location.",
-    "lookup": true
   },
   {
     "type": "tool_call",
@@ -763,20 +745,6 @@
         "site"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_improvements",
-    "description": "List the shelter's improvements, their progress, and their condition.",
-    "parameters": {
-      "properties": {
-        "site": {
-          "type": "string",
-          "description": "Limit the list to one shelter."
-        }
-      }
-    },
-    "lookup": true
   },
   {
     "type": "tool_call",

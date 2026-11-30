@@ -908,40 +908,6 @@
   },
   {
     "type": "tool_call",
-    "id": "search_location",
-    "lookup": true,
-    "description": "Find locations by words in their name or description. Every word in the query must appear. Use it to find a place you have described before, or to check whether a place already exists before you create one when it is not already in the world state.",
-    "parameters": {
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Words to look for."
-        }
-      },
-      "required": [
-        "query"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
-    "id": "search_npc",
-    "lookup": true,
-    "description": "Find NPCs anywhere in the world by words in their name, location, description, personality, accent, or quirks. Every word in the query must appear. Each result gives the NPC's location. Use it to check whether an NPC already exists before you create one when they are not already in the world state, or to find someone the story mentions.",
-    "parameters": {
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Words to look for."
-        }
-      },
-      "required": [
-        "query"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "get_statblock",
     "lookup": true,
     "description": "Get a character's statblock: stats, template, features, and fields. Works for the player character and for NPCs. Fetch one before a roll, before a change to a character's abilities or gear, or whenever their capabilities matter to the outcome, unless the world state already gives the facts you need.",
@@ -1003,14 +969,6 @@
         "rule"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_lookups",
-    "python_module": "core",
-    "function": "list_lookups",
-    "lookup": true,
-    "description": "List everything you can look up, each with a short brief: the lookup tools, the rules, and the locations and NPCs in the world. Use it at most once when you are genuinely unsure which entity a lookup needs; do not browse it for facts the world state already gives. Then look up the full entry with the matching tool."
   },
   {
     "type": "tool_call",
@@ -2431,23 +2389,6 @@
   },
   {
     "type": "tool_call",
-    "id": "list_custom_features",
-    "lookup": true,
-    "description": "List the features a character invented during play, with their kinds, subjects, mods, and Stress costs.",
-    "parameters": {
-      "properties": {
-        "character": {
-          "type": "string",
-          "description": "The name of the character."
-        }
-      },
-      "required": [
-        "character"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "create_faction",
     "enabled_by": {
       "social": [
@@ -2574,17 +2515,6 @@
         "change"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_factions",
-    "enabled_by": {
-      "social": [
-        "factions"
-      ]
-    },
-    "lookup": true,
-    "description": "List the campaign's factions with their traits, descriptions, and current cup points."
   },
   {
     "type": "tool_call",
@@ -2894,23 +2824,6 @@
   },
   {
     "type": "tool_call",
-    "id": "search_marketplace",
-    "lookup": true,
-    "description": "Find goods and services for sale by words in their name, category, or description. Every word in the query must appear. Each item gives its price, size, and description, and each service gives its price. Use these prices when a character buys with buy_item or buy_service.",
-    "parameters": {
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Words to look for, such as 'rope' or 'armor'."
-        }
-      },
-      "required": [
-        "query"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "hire_hireling",
     "character_options": true,
     "description": "Hire a character into a player character's company. The hireling has a rolled sheet like an NPC's and is controlled by the player. Its wage is paid in the rule set's currency from the employer each new day, and an employer who cannot pay is reported as unpaid. The employer must be a player character who has a location. Give the wage the hireling asks for, or the marketplace's listed wage for a hireling listed there. Leave personality, accent, or quirks out to have them rolled. Names must be unique among locations and characters. In a rule set with levels, the hireling joins with enough experience to catch up to the employer's level, and the player makes its level-up choices on the character sheet. To hire someone already in the story, use hire_existing_npc.",
@@ -3031,23 +2944,6 @@
   },
   {
     "type": "tool_call",
-    "id": "search_monster",
-    "lookup": true,
-    "description": "Find bestiary statblocks by words in their name, id, or description. Every word in the query must appear. Each result gives the statblock's stats, armor, and attacks, which create_monster or create_npc can use as a template.",
-    "parameters": {
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "Words to look for, such as 'wolf' or 'giant spider'."
-        }
-      },
-      "required": [
-        "query"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "roll_dice",
     "description": "Roll dice the rules call for, such as a feature die, a monster's recharge, or a hidden creature's Stealth; pass secret true when the players must not see the roll. Give a formula such as 1d12 or 2d6+3. The engine rolls and logs every face, so never invent this result.",
     "parameters": {
@@ -3110,27 +3006,6 @@
   },
   {
     "type": "tool_call",
-    "id": "search_documents",
-    "lookup": true,
-    "description": "Search the campaign's source documents for words or a phrase; a passage that contains more of the query's words ranks first. Returns short excerpts with the document, character offset, and section for each match, and how many of the words each passage contains. Search first when you need to find where a topic is covered, then read_document at that offset.",
-    "parameters": {
-      "properties": {
-        "query": {
-          "type": "string",
-          "description": "The word or phrase to find."
-        },
-        "document": {
-          "type": "string",
-          "description": "Optional id or name to search only one document."
-        }
-      },
-      "required": [
-        "query"
-      ]
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "rename",
     "python_module": "core",
     "function": "rename",
@@ -3148,6 +3023,55 @@
       "required": [
         "ref",
         "name"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "find",
+    "world_method": "find",
+    "lookup": true,
+    "description": "Look something up and get its ref. Every tool argument that names a thing takes a ref, so find it here first. The query may be a few words from a name, a title, or a place, and several rows may come back; pick the one that fits. An empty query lists everything of that kind. A miss says which tool would create it.",
+    "parameters": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "character",
+            "place",
+            "carried_item",
+            "object",
+            "faction",
+            "clock",
+            "threat",
+            "vehicle",
+            "improvement",
+            "project",
+            "map",
+            "storyline",
+            "note",
+            "region",
+            "road",
+            "custom_feature",
+            "item",
+            "monster",
+            "condition",
+            "feature",
+            "move"
+          ],
+          "description": "What sort of thing to look for."
+        },
+        "query": {
+          "type": "string",
+          "description": "Words from its name, title, summary, or place. Empty lists the kind."
+        },
+        "max_price": {
+          "type": "number",
+          "description": "Only for kind item or monster: the most it may cost."
+        }
+      },
+      "required": [
+        "kind"
       ]
     }
   }

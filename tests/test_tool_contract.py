@@ -33,13 +33,12 @@ CONSOLIDATED_TOOLS = {
     "use_item": frozenset({"academia-arcana"}),
     "buy_item": frozenset(),
     "buy_service": frozenset(),
-    "search_marketplace": frozenset(),
+    "find": frozenset(),
     "transfer_currency": frozenset(),
     "hire_hireling": frozenset({"academia-arcana"}),
     "hire_existing_npc": frozenset({"academia-arcana"}),
     "set_hireling_wage": frozenset({"academia-arcana"}),
     "dismiss_hireling": frozenset({"academia-arcana"}),
-    "search_monster": frozenset({"academia-arcana"}),
 }
 
 # Universal tools should be inherited, not redefined. Keep this empty unless a genuine full
@@ -263,12 +262,11 @@ def test_create_monster_keeps_each_rulesets_stat_model() -> None:
 # Academia's project tools and Cairn's scroll differ from a shared base only in prose and a
 # binding. These stubs name that base instead of restating a schema that must then be kept in
 # sync by hand.
-ACADEMIA_PROJECT_TOOLS = ("start_project", "advance_project", "abandon_project", "list_projects")
+ACADEMIA_PROJECT_TOOLS = ("start_project", "advance_project", "abandon_project")
 PROJECT_STUB_KEYS = {
     "start_project": {"type", "id", "extends", "description", "parameters"},
     "advance_project": {"type", "id", "extends", "description"},
     "abandon_project": {"type", "id", "extends", "description"},
-    "list_projects": {"type", "id", "extends", "description", "lookup"},
 }
 
 
@@ -306,7 +304,7 @@ def test_academia_project_tools_extend_core_without_restating_schemas() -> None:
         assert call.requires == ("social.projects",), tool_id
         assert call.description == raw["description"], tool_id
         assert call.description != base.description, tool_id
-        assert call.lookup is (tool_id == "list_projects"), tool_id
+        assert call.lookup is False, tool_id
 
     # The one schema delta is the Academia wording of `kind`, not a copy of the core schema.
     kind_parameters = _raw_tool("academia-arcana", "start_project")["parameters"]
