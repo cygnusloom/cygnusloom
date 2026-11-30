@@ -58,7 +58,7 @@ Nothing in the schema tells the model which strings are legal. The only feedback
 after the fact.
 
 Those rejections are cheap to produce and expensive to consume: `services/tools.py:1199-1207`
-turns `InvalidInput`/`NotFound` into `{"error": "..."}` and the turn loop (`turns.py:2609-2612`)
+turns `InvalidInput`/`NotFound` into `{"error": "..."}` and the turn loop (`turns.py:2608-2611`)
 sends the model straight back round with no cap on state rounds. Every reference the model gets
 wrong is a full extra model call.
 
@@ -269,7 +269,7 @@ the redundancy is what teaches the format.
 | `_find` in clocks, threats, vehicles, improvements | 4 files | resolver |
 | `_find_object` substring match | `objects.py:240` | resolver + objects get handles |
 | `_find_document` substring match | `documents.py:711` | resolver |
-| `get_close_matches` did-you-mean (10 sites) | `views.py`, `encounters.py`, `tools.py`, `combat/attack.py` | resolver lists real candidates |
+| `get_close_matches` did-you-mean for entity names | `views.py:3053`, `views.py:3069`, `encounters.py:145` | resolver lists the real candidates |
 | `same_item_name` plural tolerance | `state.py:1213` | resolver |
 | `item_candidates` head-noun guessing, stopword list | `item_names.py:61` | content ids are exact; instances have handles |
 | `give_item`'s `force` flag | `world.py:894` | instance vs template is explicit |
@@ -278,6 +278,10 @@ the redundancy is what teaches the format.
 
 On the order of 300–400 lines of matching, guarding, and suggestion code goes away, and with it the
 class of bug where two services disagree about what a name means.
+
+Not deleted: the suggestions in `tools.py:926`, `1083`, and `1275` (unknown tool, unknown argument,
+near-miss enum value) and the journal word search at `world_support.py:3074`. Those are about tool
+*shape* and prose search, not about which entity a string names, and they earn their keep.
 
 ## Phasing
 
