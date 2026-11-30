@@ -1,7 +1,7 @@
 # Entity references: one handle, one resolver, one lookup
 
 Status: implemented on `ref-6` as Cygnus Loom 6.0.0. The **Implementation** section at the end maps
-this plan onto the code and records the two places it deliberately stops short.
+this plan onto the code, and **Where this stops short** records the one step that was cut and why.
 
 > **Run this to completion.** The whole document is one deliverable. Splitting it into steps is for
 > ordering and for the two checkpoints, not for release boundaries: once implementation starts, work
@@ -499,6 +499,14 @@ What it does, in one pass over the rows in `seq` order:
 
 Names are left in place everywhere. The display name stays the text the player reads and the
 narration is written from; the handle is what the GM passes to tools.
+
+What shipped is steps 1 and 2. Steps 3 and 4 are not needed, and that follows from the boundary in
+**Implementation**: a reference payload is replayed in `seq` order alongside the `renamed` events
+that come after it, and the sweep that runs on a rename rewrites every name the state holds, so a
+5.x payload's display name still resolves at the moment it is applied. The handle has to be stamped
+where it is *derived* — at creation — because that is the one moment replay would otherwise
+recompute it from a name that has since changed. `campaign_migrations/v5.py:CREATION_KINDS` is
+therefore the whole of it, and it is tested against a converted campaign that is then played.
 
 ### Why stamp, rather than derive
 
