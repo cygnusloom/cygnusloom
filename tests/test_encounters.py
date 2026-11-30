@@ -212,7 +212,7 @@ def test_map_creation_is_validated(client_factory: Callable[[], TestClient]):
         assert "error" in _call(app, campaign_id, "create_encounter_map", bad)
     nowhere = {**args, "name": "Lost Green", "location": "Nowhere"}
     assert "there is no place with ref" in _call(app, campaign_id, "create_encounter_map", nowhere)["error"]
-    assert _encounter(app, campaign_id).maps.keys() == {MAP.casefold()}
+    assert set(_encounter(app, campaign_id).maps) == {"mossbell-green"}
 
 
 def test_only_one_encounter_runs_and_participants_join_in_order(
@@ -1316,7 +1316,7 @@ def test_encounter_map_can_be_renamed_and_moved_while_in_use(
         "rows": 12,
     }
     state = _encounter(app, campaign_id)
-    assert state.maps.keys() == {"green two"}
+    assert set(state.maps) == {"green-two"}
     assert state.maps["green two"].location == "Far Shore"
     assert state.encounter.map == "Green Two"
     assert state.encounter.location == "Far Shore"
@@ -1354,7 +1354,7 @@ def test_encounter_map_rename_keeps_its_own_name_and_refuses_clashes(
 
     same = _call(app, campaign_id, "update_encounter_map", {**base, "new_name": MAP.upper()})
     assert same["name"] == MAP.upper()
-    assert _encounter(app, campaign_id).maps.keys() == {MAP.casefold(), "shore green"}
+    assert set(_encounter(app, campaign_id).maps) == {"mossbell-green-2", "shore-green"}
 
 
 def test_campaign_page_says_when_no_one_is_on_the_encounter_map(

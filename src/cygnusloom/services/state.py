@@ -17,7 +17,7 @@ from cygnusloom.content.library import (  # noqa: F401  re-exported with the sta
     WORLD_MAP_PALETTES,
 )
 from cygnusloom.llm.base import ToolRequest
-from cygnusloom.services.refs import RefRegistry
+from cygnusloom.services.refs import RefRegistry, RefTable
 from cygnusloom.services.tools import Ask
 
 PC_KIND = "pc"
@@ -1022,8 +1022,8 @@ class CampaignState:
     # The account that owns the campaign. A player character with no `player_id` belongs to
     # the owner, which keeps campaigns recorded before sharing worked exactly as they did.
     owner_id: int | None = None
-    places: dict[str, Place] = field(default_factory=dict)
-    characters: dict[str, Character] = field(default_factory=dict)
+    places: RefTable = field(default_factory=RefTable)
+    characters: RefTable = field(default_factory=RefTable)
     # World objects by the id of the event that placed them.
     objects: dict[int, WorldObject] = field(default_factory=dict)
     notes: list[Note] = field(default_factory=list)
@@ -1049,15 +1049,15 @@ class CampaignState:
     # Options shared by the whole campaign, keyed by field id. Empty until they are chosen.
     options: dict[str, str] = field(default_factory=dict)
     # Long-running efforts by name without case, such as projects, research, and faction turns.
-    projects: dict[str, Project] = field(default_factory=dict)
+    projects: RefTable = field(default_factory=RefTable)
     # Named campaign clocks by stable id, such as noise or a horde's attention.
-    campaign_clocks: dict[str, CampaignClock] = field(default_factory=dict)
+    campaign_clocks: RefTable = field(default_factory=RefTable)
     # Non-character dangers by stable id.
-    threats: dict[str, Threat] = field(default_factory=dict)
+    threats: RefTable = field(default_factory=RefTable)
     # Party vehicles by stable id.
-    vehicles: dict[str, Vehicle] = field(default_factory=dict)
+    vehicles: RefTable = field(default_factory=RefTable)
     # Shelter improvements by stable id.
-    improvements: dict[str, SiteImprovement] = field(default_factory=dict)
+    improvements: RefTable = field(default_factory=RefTable)
     summary: str = ""
     through: int = 0
     turn: Turn | None = None
@@ -1065,13 +1065,13 @@ class CampaignState:
     # table is still in party setup and may add or remove starting hirelings.
     opened: bool = False
     # Regions of the world map by name without case.
-    regions: dict[str, Region] = field(default_factory=dict)
+    regions: RefTable = field(default_factory=RefTable)
     # Roads of the world map by name without case.
-    roads: dict[str, Road] = field(default_factory=dict)
+    roads: RefTable = field(default_factory=RefTable)
     # The world map's palette, ambient light, and custom colours.
     world_map_style: WorldMapStyle = field(default_factory=WorldMapStyle)
     # Encounter maps by name without case, and the encounter in progress, if any.
-    maps: dict[str, EncounterMap] = field(default_factory=dict)
+    maps: RefTable = field(default_factory=RefTable)
     encounter: Encounter | None = None
     clock: Clock = field(default_factory=Clock)
     # The GM's latest background-music cue, if any. A cue belongs to the scene it was chosen in.
@@ -1084,7 +1084,7 @@ class CampaignState:
     weather_streak: int = 0
     start_season: str | None = None
     # The campaign's factions by stable id, such as the school's colleges.
-    factions: dict[str, Faction] = field(default_factory=dict)
+    factions: RefTable = field(default_factory=RefTable)
     # The campaign's tallies by tally id, then entry id, such as each House's points.
     tallies: dict[str, dict[str, int]] = field(default_factory=dict)
     # The award keys each tally has already paid out, so an award is never paid twice.

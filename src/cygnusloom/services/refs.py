@@ -178,6 +178,103 @@ def _name_key(name: str) -> str:
     return name_key(name)
 
 
+def _alias_key(name: str) -> str:
+    """The looser key the engine compares authored ids with, such as "isthmus-town"."""
+    from cygnusloom.services.state import alias_key
+
+    return alias_key(name)
+
+
+class RefTable(dict[str, Any]):
+    """A state table whose keys are handles.
+
+    Identity is the handle: every entry is stored under it, iteration yields it, and a lookup by a
+    handle is the normal read. A display-name read still works, through an index this table keeps,
+    because the engine's internals name the thing they are acting on and a name is what the log's
+    older events carry. The index is never identity: it points at a handle, and a rename moves one
+    entry rather than re-keying anything.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_name: dict[str, str] = {}
+
+    def __setitem__(self, key: str, entity: Any) -> None:
+        ref = getattr(entity, "ref", "") or key
+        super().__setitem__(ref, entity)
+        self._index(entity, ref)
+
+    def __getitem__(self, key: str) -> Any:
+        try:
+            return dict.__getitem__(self, key)
+        except KeyError:
+            ref = self.by_name.get(key)
+            if ref is None:
+                raise
+            return dict.__getitem__(self, ref)
+
+    def __delitem__(self, key: str) -> None:
+        entity = self.get(key)
+        if entity is not None:
+            self.by_name.pop(_name_key(getattr(entity, "name", "")), None)
+        super().__delitem__(getattr(entity, "ref", "") or key)
+
+    def __contains__(self, key: object) -> bool:
+        if dict.__contains__(self, key):
+            return True
+        return isinstance(key, str) and key in self.by_name
+
+    def get(self, key: str, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def pop(self, key: str, *default: Any) -> Any:
+        entity = self.get(key, None)
+        if entity is None:
+            if default:
+                return default[0]
+            raise KeyError(key)
+        super().__delitem__(getattr(entity, "ref", "") or key)
+        self.by_name.pop(_name_key(getattr(entity, "name", "")), None)
+        return entity
+
+    def _index(self, entity: Any, ref: str) -> None:
+        name = getattr(entity, "name", "")
+        if not name:
+            return
+        self.by_name[_name_key(name)] = ref
+        # The engine also compares names with punctuation ignored, such as a world's authored id
+        # against the place's display name, so the looser key points at the same handle.
+        self.by_name.setdefault(_alias_key(name), ref)
+
+    def reindex(self, entity: Any, former: str = "") -> None:
+        """Point the name index at an entity's current name, dropping one it used to have."""
+        if former:
+            self.by_name.pop(_name_key(former), None)
+            self.by_name.pop(_alias_key(former), None)
+        self._index(entity, getattr(entity, "ref", ""))
+
+    def key_of(self, key: str) -> str | None:
+        """The handle a handle-or-name key names, or None."""
+        if dict.__contains__(self, key):
+            return key
+        return self.by_name.get(key)
+
+    def __reduce__(self) -> Any:
+        """A stored table keeps its name index, which the fold cache pickles."""
+        return (_rebuild_table, (dict(self), dict(self.by_name)))
+
+
+def _rebuild_table(entries: dict[str, Any], by_name: dict[str, str]) -> RefTable:
+    """Restore a table from the fold cache."""
+    table = RefTable()
+    dict.update(table, entries)
+    table.by_name = by_name
+    return table
+
+
 def resolve(state: Any, ref: str, kind: str, *, content: Mapping[str, Mapping[str, Any]] | None = None) -> Any:
     """The one entity, content entry, or custom feature that `ref` names.
 
@@ -292,16 +389,18 @@ def sync(state: Any) -> None:
         state.campaign_clocks,
         state.threats,
         state.vehicles,
-        state.improvements,
         state.projects,
         state.maps,
-        state.storylines,
     ):
-        for key, entity in list(table.items()):
+        entities = list(table.values())
+        table.clear()
+        if isinstance(table, RefTable):
+            table.by_name.clear()
+        for entity in entities:
             if not entity.ref:
                 stored = state.stored_refs.get(_name_key(entity.name), "")
                 entity = replace(entity, ref=registry.claim(entity.kind_of, entity.name, stored))
-                table[key] = entity
+            table[entity.ref] = entity
             registry.adopt(entity)
     for character in state.characters.values():
         for key, feature in list(character.custom_features.items()):
@@ -335,3 +434,19 @@ def sync(state: Any) -> None:
             note = replace(note, ref=registry.claim("note", note.subject or note.text[:MAX_REF_LENGTH]))
             state.notes[index] = note
         registry.adopt(note)
+    # Storylines keep their own numeric id as the table key, because tools and the story tab
+    # already address them by it, so they are indexed by handle without being re-keyed.
+    # A shelter improvement's id is composed from its site and kind, which callers already build,
+    # so it keeps that key and is indexed by handle without being re-keyed.
+    for key, improvement in list(state.improvements.items()):
+        if not improvement.ref:
+            improvement = replace(
+                improvement, ref=registry.claim("improvement", improvement.name)
+            )
+            state.improvements[key] = improvement
+        registry.adopt(improvement)
+    for key, storyline in list(state.storylines.items()):
+        if not storyline.ref:
+            storyline = replace(storyline, ref=registry.claim("storyline", storyline.name))
+            state.storylines[key] = storyline
+        registry.adopt(storyline)

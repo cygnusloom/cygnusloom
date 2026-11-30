@@ -42,7 +42,10 @@ def _tools(app: FastAPI, campaign_id: int) -> world.WorldTools:
 
 
 def _seeded_names() -> set[str]:
-    return {region.name.lower() for region in LIBRARY.setting_template("twin-lakes").regions}
+    """The handles a seeded region gets: its name, slugged."""
+    from cygnusloom.services.refs import slug
+
+    return {region.name for region in LIBRARY.setting_template("twin-lakes").regions}
 
 
 def test_bundled_twin_lakes_regions_are_seeded(
@@ -50,11 +53,12 @@ def test_bundled_twin_lakes_regions_are_seeded(
 ):
     campaign_id = _twin_lakes(client_factory)
     regions = _state(app, campaign_id).regions
-    assert set(regions) == _seeded_names()
+    # Keys are handles, which a name shared with a place can suffix, so the names are what compare.
+    assert {region.name for region in regions.values()} == _seeded_names()
     assert len(regions) == 12
     assert all(isinstance(region, Region) for region in regions.values())
     assert all(region.terrain in CAIRN.world_terrain for region in regions.values())
-    assert regions["west lake"].terrain == "lake"
+    assert regions["west-lake"].terrain == "lake"
     assert regions["east lake"].terrain == "lake"
 
 
@@ -256,7 +260,7 @@ def test_region_shapes_must_be_valid_polygons(client_factory: Callable[[], TestC
     bow_tie = [[0, 0], [2, 2], [2, 0], [0, 2]]
     with pytest.raises(InvalidInput, match="the region"):
         tools.create_region("Bow", "lake", bow_tie)
-    assert _state(app, campaign_id).regions.keys() == _seeded_names()
+    assert {region.name for region in _state(app, campaign_id).regions.values()} == _seeded_names()
 
 
 def test_force_must_be_true_or_false(client_factory: Callable[[], TestClient], app: FastAPI):
