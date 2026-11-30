@@ -628,7 +628,8 @@ Shipped on `ref-6` as Cygnus Loom 6.0.0. Where the code lands against this plan:
 | Nested references | `stage_encounter.roster[].name`, `cast_spell.targets[]`, `resolve_hazard.targets[]` |
 | `find` | `services/find.py`, `WorldTools.find`, declared `"lookup": true` |
 | Retired searches | the six `search_*` and the seven `list_*` entity tools |
-| Handles in the prompt | NPCs, hirelings, the party, the roster, carried items, factions and their assets, storylines, clocks, and threats in `world_state_text`; every entity view a tool returns carries its `ref` |
+| Handles in the prompt | NPCs, hirelings, the party, the roster, carried items, factions and their assets, storylines, clocks, and threats in `world_state_text`, each as `Name [ref]`; the NPC combat lines too; every entity view a tool returns carries its `ref` |
+| The contract, in words | one sentence in `STATE_INSTRUCTION` (`services/prompts.py`): a tool that acts on something already in the campaign takes its ref, the orientation gives it as `Brenna [brenna]`, and `find` gives one for anything else |
 | Rename | `character.renamed` / `location.renamed`, `WorldTools.rename`, `state.rename` |
 | 6.0 | `CAMPAIGN_MAJOR_VERSION = 6`, `campaign_migrations/v5.py`, stale fold cache dropped |
 
