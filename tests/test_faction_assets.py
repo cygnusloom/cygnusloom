@@ -86,7 +86,7 @@ def test_wwn_creates_and_lists_a_tally_less_faction(
     state = _with_pc(open_campaign(app, campaign_id))
     rules = content_library().rule_sets[RULE_SET]
     text = world_state_text(state, rules.campaign, tallies=rules.tallies)
-    assert f"{FACTION} ({TRAIT})" in text
+    assert f"{FACTION} [the-iron-league] ({TRAIT})" in text
     assert "0 ." not in text
 
 
@@ -231,7 +231,7 @@ def test_asset_state_reaches_the_world_text_and_compendium(
     state = _with_pc(open_campaign(app, campaign_id))
     rules = content_library().rule_sets[RULE_SET]
     text = world_state_text(state, rules.campaign, tallies=rules.tallies)
-    assert f"{FACTION} ({TRAIT}) [Turn 2: Infantry 6/6 HP ready]" in text
+    assert f"{FACTION} [the-iron-league] ({TRAIT}) [Turn 2: Infantry [infantry] 6/6 HP ready]" in text
 
     compendium = compendium_view(content_library(), RULE_SET, WORLD, state)
     section = next(section for section in compendium.sections if section.id == "factions")

@@ -759,7 +759,7 @@ def _status_lines(
             capacity = inventory_service.capacity_of(character, inventory)
             flag = " (over capacity)" if used > capacity else ""
             lines.append(f"Inventory: {used} of {capacity} slots{flag}")
-        carried = ", ".join(item.name for item in character.items)
+        carried = ", ".join(f"{item.name} [{item.ref}]" if item.ref else item.name for item in character.items)
         lines.append(f"Carrying: {carried or 'nothing'}")
         if currency and currency in character.currency:
             lines.append(f"Currency: {character.currency[currency]} {currency}")
@@ -1593,10 +1593,15 @@ def world_state_text(
                     else "points"
                 )
             trait = f" ({faction.trait})" if faction.trait else ""
-            standing = f"{faction.name}{trait}: {points} {cup}" if cup else f"{faction.name}{trait}"
+            handle = f" [{faction.ref}]" if faction.ref else ""
+            standing = (
+                f"{faction.name}{handle}{trait}: {points} {cup}"
+                if cup
+                else f"{faction.name}{handle}{trait}"
+            )
             if faction.assets:
                 assets = ", ".join(
-                    f"{asset.name} {asset.hp}/{asset.hp_max} HP "
+                    f"{asset.name} [{asset.ref}] {asset.hp}/{asset.hp_max} HP "
                     f"{'ready' if faction.asset_ready(asset) else 'acted'}"
                     for asset in sorted(
                         faction.assets.values(), key=lambda item: item.name.casefold()
@@ -1883,8 +1888,8 @@ def _excerpt(text: str, limit: int) -> str:
 
 
 def _npc_state_name(npc: Character) -> str:
-    """An NPC as the turn orientation lists them: the name and the traits a player can see. The
-    personality is there so the GM can weigh how likely the NPC is to speak unprompted."""
+    """An NPC as the turn orientation lists them: the name, its handle, and the traits a player can
+    see. The personality is there so the GM can weigh how likely the NPC is to speak unprompted."""
     tags = [npc.species] if npc.species else []
     if npc.story_only:
         tags.append("story only, no stats yet")
@@ -1894,7 +1899,8 @@ def _npc_state_name(npc: Character) -> str:
         tags.append("defeated" if npc.important else "body")
     elif npc.personality:
         tags.append(npc.personality)
-    return f"{npc.name} ({'; '.join(tags)})" if tags else npc.name
+    handle = f" [{npc.ref}]" if npc.ref else ""
+    return f"{npc.name}{handle} ({'; '.join(tags)})" if tags else f"{npc.name}{handle}"
 
 
 # A crowded place would otherwise repeat every statblock in every prompt. The rest stay a
@@ -2150,8 +2156,11 @@ def _encounter_lines(
         status = f", {who['status']}" if who["status"] else ""
         if who.get("reactions_left") == 0:
             status += ", reaction spent"
+        actor = state.characters.get(name_key(who["name"]))
+        handle = f" [{actor.ref}]" if actor is not None and actor.ref else ""
         lines.append(
-            f"- {who['number']}. {who['name']} ({kind}, {who['side']} side{status}), {where}{gap}."
+            f"- {who['number']}. {who['name']}{handle} ({kind}, {who['side']} side{status}), "
+            f"{where}{gap}."
         )
     if character is not None and combat is not None:
         names = [who["name"] for who in view["participants"] if not who["is_pc"]]

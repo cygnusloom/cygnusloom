@@ -126,7 +126,7 @@ def test_a_story_only_npc_here_is_marked_in_the_world_state(
         clock_rules=CAIRN.clock,
         inventory=CAIRN.inventory,
     )
-    assert f"{VUK} (story only, no stats yet; {vuk.personality})" in text
+    assert f"{VUK} [{vuk.ref}] (story only, no stats yet; {vuk.personality})" in text
 
 
 def test_present_rules_get_their_own_system_part():
