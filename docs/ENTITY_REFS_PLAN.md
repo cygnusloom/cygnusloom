@@ -49,11 +49,18 @@ Settled in review, and the rest of this document is written to them.
 | 3 | **Fuzzy search is a tool, not a resolver rule.** The GM finds a handle with `find`, or creates the thing. |
 | 4 | **One `find` tool** covers campaign entities and catalogue content, and replaces the six `search_*` tools. `all_at_location` stays. |
 | 5 | **Display names stay unique** for characters and places, because the players refer to them by name in speech. |
-| 6 | **Items, objects, and combatants may share a name**; nobody addresses a sword by proper name and the GM has handles. |
+| 6 | **Items and objects may share a name**; nobody addresses a sword by proper name, and the GM has handles. Characters and places stay unique per decision 5, which covers combatants because they are characters. |
 | 7 | **A rename tool ships in 6.0.** This is what makes uniqueness livable, and handles are what make rename possible at all. |
 | 8 | **Content ids are never normalized.** They keep their authored spelling; only the display convention is shared. |
 | 9 | **`find` returns the fields its kind needs** — price and size for an item, a statblock summary for a monster — and further calls get the detail. |
 | 10 | **This is Cygnus Loom 6.0.0** with a `campaign_migrations/v5.py` step converting every campaign to the 6.0 shape. |
+| 11 | **A slug is transliterated, kebab-cased, and capped** around 24 characters at a word boundary, with a kind-based fallback only when the result would be empty. |
+| 12 | **`find` returns near-miss rows above a threshold, and always a hint naming the create tool for that kind.** |
+| 13 | **`find` matches former names** and reports the current name and handle in the row it returns. |
+| 14 | **Handles are not a player-facing concept.** Nothing the player sees depends on one; the UI may reuse them opportunistically where they are convenient. |
+| 15 | **A rename is announced only by the event log and the GM's judgment.** No "formerly" marker in the prompt. |
+| 16 | **One union `feature` kind** covers ruleset and invented features, since the `custom-` prefix makes their ids disjoint; `find` labels each row with the kind it really is. |
+| 17 | **The seven `list_*` entity tools retire**; `find` with an empty query replaces them. |
 
 Decision 5 and decision 2 pull in opposite directions only on the surface. Handle-only arguments
 are what make a rename safe, and a rename tool is what makes the unique-name rule survivable. The
@@ -200,6 +207,11 @@ and a faction both called "The Ashen Hand".
   leaves the handle alone, which is the whole point of having one.
 * Campaign-unique, across all kinds. Not per-kind: a model that saw `old-mill` in a lookup should
   be able to pass it to any tool without knowing which namespace it lives in.
+* Formed by NFKD transliteration, then kebab-case, then a cap of about 24 characters at a word
+  boundary (decision 11). "Éowyn" becomes `eowyn` rather than `owyn`, and "Brenna the Younger of
+  Ash Hollow" stays short enough to repeat in every prompt. `alias_key` (`state.py:1177`) strips
+  non-ASCII outright, which would give every name in a non-Latin script the same empty handle, so
+  a name that transliterates to nothing falls back to the kind plus its allocation number.
 
 Kind is then a property of the *argument*, not the string, and the resolver checks it. Passing a
 place where a character is wanted becomes a deterministic, one-line error naming the real kind —
@@ -271,9 +283,19 @@ find(kind="item", query="sword", max_price=25)
 * Matching is fuzzy *by design here* — substring and token overlap over name, summary, and
   location — because this is the tool whose job is to turn half-remembered words into a handle.
   Ambiguity is fine: several rows come back and the GM picks one.
+* **Former names match too** (decision 13). When a player says "I ask Brenna the Younger" after a
+  rename, the row comes back as `{"ref": "brenna-vell", "name": "Brenna Vell", "former_names":
+  ["Brenna the Younger"]}`, so the GM can connect the player's words to the right entity. The
+  former names are search fodder only: `world_state_text` never shows them, so the GM's view stays
+  current-only and it narrates a rename only when the story calls for it (decision 15).
+* **A miss still helps.** Rows above a similarity threshold come back, and the result always ends
+  with a hint naming the create tool for that kind — `"no character matches 'marn' well; create one
+  with create_npc"` (decision 12). A paraphrase like "the smithy" for "Vane's Forge" still
+  resolves, and a genuine miss points at the next step instead of inviting an invented handle.
 * Each row carries the fields that kind is actually chosen by: price and size for a market item,
   a one-line statblock summary for a monster, the container for an object, the segment count for
-  a clock. Deeper detail stays with `get_statblock`, `lookup_condition`, `lookup_feature`, and
+  a clock, and the real kind (`feature` or `custom_feature`) for anything a character can invent.
+  Deeper detail stays with `get_statblock`, `lookup_condition`, `lookup_feature`, and
   `lookup_rule`.
 * **The tool is declared `"lookup": true`** in its content entry, so its results are preserved for
   the whole turn under `LOOKUP_RESULT_CHARS = 2000` instead of being cut to
@@ -282,13 +304,14 @@ find(kind="item", query="sword", max_price=25)
   truncated in a later round.
 
 Retiring with it: `search_location`, `search_npc`, `search_documents`, `search_monster`,
-`search_marketplace`, `list_lookups`. `all_at_location` stays — it answers "what is in this room",
-including objects, notes, and the player's presence, which a flat `find` cannot express.
-
-The `list_factions` / `list_clocks` / `list_threats` / `list_vehicles` / `list_improvements` /
-`list_projects` / `list_custom_features` family overlaps `find` too. Each is reviewed during the
-pass and retired unless it carries a field `find` does not; `list_documents`, `list_dice_tables`,
-`list_modules`, and `list_site_types` stay, because they index things rather than entities.
+`search_marketplace`, `list_lookups`, and the whole `list_*` entity family — `list_factions`,
+`list_clocks`, `list_threats`, `list_vehicles`, `list_improvements`, `list_projects`,
+`list_custom_features` (decision 17). Each is `find(kind=..., query="")` with a field or two, and
+keeping both recreates the duplication this change exists to remove; their prompt prose and tests
+are rewritten to name `find`. `all_at_location` stays — it answers "what is in this room",
+including objects, notes, and the player's presence, which a flat `find` cannot express — as do
+`list_documents`, `list_dice_tables`, `list_modules`, and `list_site_types`, which index things
+rather than entities.
 
 ### 4. Every `ref` argument declares its kind
 
@@ -301,12 +324,19 @@ pass and retired unless it carries a field `find` does not; `list_documents`, `l
 "target": { "type": "string", "ref_kind": "character",
             "description": "The target's ref, from find or the world state." },
 "item":   { "type": "string", "ref_kind": "item",
-            "description": "The catalogue item's ref. Use search via find, not a carried item." }
+            "description": "The catalogue item's ref, from find. Not a carried item." }
 ```
 
-One vocabulary, and the resolver knows the space from the kind: a campaign kind resolves in
-state, a content kind resolves in the ruleset. `feature` and `move` may resolve in either,
-instance first, and the result says which one answered.
+One vocabulary, and the resolver knows the space from the kind: a campaign kind resolves in state,
+a content kind resolves in the ruleset.
+
+`feature` is the one **union kind** (decision 16), because a feature can be ruleset content or
+something the character invented. The two cannot collide: invented features are already stored as
+`custom-` + slug (`custom_features.py:63-71`), so `custom-fireball` and `fireball` are distinct
+ids. The resolver therefore searches both with no precedence rule to get wrong — content first,
+then custom features, exactly as `lookup_feature` does today (`world.py:4536-4565`) — and `find`
+labels each row with the kind it really is, so the GM can see which it is about to use before it
+passes the ref.
 
 This is the mechanical bulk of the change: roughly 348 tool_call definitions across six rulesets
 (core 128, WWN 84, Hordes 41, D&D 36, Cairn 34, Arcana 25), of which about half carry an entity
@@ -351,10 +381,14 @@ What this requires from the log: every payload keeps **both** the ref and the di
 ref answers all future lookups; the name is what that moment in the record said, so replayed
 narration and event `render()` text stay truthful about what the player was told at the time.
 
-`prompts.py:272-274` already tells the narrator to give the player "the name as it now stands", so
-the prose side needs no new rule. The `_ensure_free_name` message does change from the dead-end
-"use update_npc to change it" to "use rename", which fixes failure class 5 without giving up
-uniqueness.
+`prompts.py:272-274` already tells the narrator to give the player "the name as it now stands". No
+marker is added to the world state (decision 15): the rename is an event in the log, the recent log
+lines reach the GM, and whether the player learns that the name changed is a story decision rather
+than an engine one. The one thing the engine owes the GM is a way back — `find` matches former
+names (decision 13) — so a player who uses the old name still reaches the right entity.
+
+The `_ensure_free_name` message does change from the dead-end "use update_npc to change it" to
+"use rename", which fixes failure class 5 without giving up uniqueness.
 
 ### 7. What gets deleted
 
@@ -371,7 +405,7 @@ uniqueness.
 | `give_item`'s `force` flag | `world.py:894` | instance vs template is explicit in the argument's kind |
 | `_ensure_no_same_place`, `_without_article` | `world_support.py:3261` | near-duplicate shadowing needs alias matching, which is gone |
 | `raise ValueError` in the three finders | `threats.py:135`, `clocks.py:99`, `vehicles.py:122` | one error type, `RefError`, always shown |
-| `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups` | ruleset JSON | `find` covers both spaces |
+| `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups`, and the seven `list_*` entity tools | ruleset JSON | `find` covers both spaces |
 
 Kept deliberately:
 
@@ -396,7 +430,7 @@ see the run-to-completion note at the top.
 | 1 | `services/refs.py`: `slug`, `RefRegistry.claim`, `resolve`, `RefError`. `ref` on the state dataclasses; `ref` on creation payloads; `ref` beside `name` on reference payloads; `apply()` resolves ref-first, name-second (`BACKWARDS-COMPATIBILITY: 6`). | Everything downstream reads a ref, so the log has to carry one first. |
 | 2 | `ref` on `Item`, `WorldObject`, and the encounter keys (`order`, `cells`, `sides`), replacing `name_key`. | Two swords are indistinguishable today; this is the ambiguity the engine does not even detect. |
 | 3 | Rename entity arguments to `ref` with `ref_kind`, across six rulesets (~348 definitions, about half carrying an entity argument). Creation arguments keep `name`. | The contract change. Biggest mechanical edit, smallest conceptual risk. |
-| 4 | Add `find`; retire `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups`; move `item_candidates` ranking into it; declare `"lookup": true`. | Without it, handle-only arguments have no recovery path. |
+| 4 | Add `find`; retire `search_location`, `search_npc`, `search_documents`, `search_monster`, `search_marketplace`, `list_lookups`, and the seven `list_*` entity tools; move `item_candidates` ranking into it; declare `"lookup": true`. | Without it, handle-only arguments have no recovery path. |
 | 5 | Handles inline in `world_state_text`, the roster, and every `ref`-bearing tool result; close the failure-class-7 gaps (clocks, threats, the 12-item caps). | Handle-only arguments make this load-bearing, not cosmetic. |
 | 6 | Delete the matching code listed above; route the twelve finders through `resolve`; make the three `ValueError` finders raise `InvalidInput`. | Only safe once the contract and the fallback tool exist. |
 | 7 | `rename(ref, name)` and the `renamed` event. | Makes uniqueness livable, and is the point of refs in reference payloads. |
@@ -525,13 +559,12 @@ naming the major version they are last relevant for.
 ## Cost and risks
 
 **Payload size.** The default offered tool set ranges from 65 tools / 68 KB (Academia Arcana) to
-112 tools / 103 KB (Hordes) of compact wire schema, sent every round. This change is close to
-neutral: `find` is one new tool and six retire, and `ref_kind` adds a short key to each entity
-argument (about 150 in the largest ruleset, so on the order of 2 KB) while the six retirements
-remove more than that. It should still be measured against the baseline rather than assumed.
-Putting entity `enum`s into tool schemas was considered and rejected: a campaign with 40 characters
-across 100 tools would dwarf the current payload for a list the model can already see in the
-prompt.
+112 tools / 103 KB (Hordes) of compact wire schema, sent every round. This change makes it
+smaller: `find` is one new tool and thirteen retire, while `ref_kind` adds a short key to each
+entity argument (about 150 in the largest ruleset, so on the order of 2 KB). It should still be
+measured against the baseline rather than assumed. Putting entity `enum`s into tool schemas was
+considered and rejected: a campaign with 40 characters across 100 tools would dwarf the current
+payload for a list the model can already see in the prompt.
 
 **Prompt size.** Refs in `world_state_text` are the only recurring cost, a few tokens per listed
 entity. The lists that matter most (NPCs here, inventory, factions, roster) are already capped or
@@ -548,46 +581,18 @@ error. That is the point, but it makes step 5 load-bearing and it should be meas
 rather than assumed — if rounds per turn get worse, the cause is a missing handle in the prompt,
 not the strictness itself.
 
-## Remaining open items
-
-Six points that would otherwise be guessed at during implementation. Each lists the options and a
-recommendation; none of them changes the ten decisions above.
-
-1. **What `find` returns when nothing matches well.** The GM's failure mode is inventing a handle,
-   so a hint naming the create tool for that kind (`"no character matches 'marn'; create one with
-   create_npc"`) converts a dead end into a next step. Open: whether to also return near-miss rows,
-   which helps a paraphrase ("the smithy" → "Vane's Forge") and risks anchoring on the wrong entry.
-   *Recommendation: rows above a similarity threshold, plus the create hint always.*
-2. **Where a handle may be visible.** Players refer to things by name, which is why names stay
-   unique. Showing handles in the compendium, the sheets, or the URL invites players to think in
-   ids. *Recommendation: GM-only; stable URLs are a separate, later win.*
-3. **How a rename is announced.** The narrator writes from the prompt and the player last saw the
-   old name, so an unmarked rename reads as a stranger arriving. *Recommendation: show
-   `formerly <old name>` in the world state for one turn.*
-4. **Arguments that can mean either space.** `feature` and `move` may be ruleset content or
-   something the character invented, and custom features get ids from names with `-2` suffixing
-   (`custom_features.py:63-71`), so an invented "Fireball" can collide with the ruleset's.
-   *Recommendation: instance first, the result says which answered, and creating an invented
-   feature refuses a name that collides with ruleset content.*
-5. **How a name becomes a slug.** `alias_key` strips every non-ASCII character, so "Éowyn" becomes
-   `owyn` and a name in a non-Latin script becomes the empty string — `claim("")` would hand out
-   one handle for every such entity. Length matters too: "Brenna the Younger of Ash Hollow" would
-   put a 36-character handle in the prompt on every mention. *Recommendation: NFKD transliteration,
-   kebab-case, capped around 24 characters at a word boundary, with a kind-based fallback only when
-   the result would be empty.*
-6. **The `list_*` family.** `find(kind="faction")` with an empty query is `list_factions`. Keeping
-   both recreates the "six tools do the same thing" problem this change exists to remove, but they
-   are named in prompt prose and tests. *Recommendation: retire `list_factions`, `list_clocks`,
-   `list_threats`, `list_vehicles`, `list_improvements`, `list_projects`, and
-   `list_custom_features`; keep `list_documents`, `list_dice_tables`, `list_modules`, and
-   `list_site_types`, which index things rather than entities.*
-
-Once these are decided they move into the Decisions table and this section is deleted.
-
 ## History
 
-This document went through two rounds of design review. The decisions above replaced the earlier
-proposal in three places worth recording, because each was a reversal rather than a refinement:
+This document went through three rounds of design review. Nothing is left open: every point raised
+during review is now a numbered decision above.
+
+The second round settled the shape of `find` and the slug rules. Its most useful finding was that
+one worry was unfounded: invented features cannot collide with ruleset ones, because
+`custom_features.py:63-71` already prefixes their ids with `custom-`. That removed a precedence rule
+and a creation-time refusal from the design.
+
+The first round decided the core proposal. It replaced the earlier draft in three places worth
+recording, because each was a reversal rather than a refinement:
 
 * **Argument style.** The first draft kept the existing `name`/`location`/`item` arguments and
   accepted either a handle or a name, on the grounds that renaming would break user-supplied
