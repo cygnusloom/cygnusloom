@@ -316,6 +316,7 @@ def _qualities(value: object) -> list[str]:
 
 def _asset_view(faction: Faction, asset: FactionAsset) -> dict[str, Any]:
     return {
+        "ref": asset.ref,
         "id": asset.id,
         "kind": asset.kind,
         "name": asset.name,
@@ -568,6 +569,7 @@ def _view(
         else faction.points
     )
     return {
+        "ref": faction.ref,
         "id": faction.id,
         "name": faction.name,
         "description": faction.description,

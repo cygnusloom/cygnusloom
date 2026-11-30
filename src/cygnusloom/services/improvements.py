@@ -43,6 +43,7 @@ def _find(state: Any, name: str) -> SiteImprovement | None:
 
 def improvement_view(improvement: SiteImprovement) -> dict[str, Any]:
     return {
+        "ref": improvement.ref,
         "id": improvement.id,
         "site": improvement.site,
         "improvement": improvement.improvement,

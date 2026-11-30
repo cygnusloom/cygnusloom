@@ -233,6 +233,7 @@ def find_custom_feature_in_state(state, feature: str) -> tuple[Character, Custom
 
 def feature_view(feature: CustomFeature) -> dict[str, Any]:
     return {
+        "ref": feature.ref,
         "id": feature.id,
         "name": feature.name,
         "feature_type": feature.feature_type,

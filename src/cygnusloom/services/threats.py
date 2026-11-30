@@ -41,6 +41,7 @@ def _find(state: Any, name: str) -> Threat | None:
 
 def threat_view(threat: Threat) -> dict[str, Any]:
     return {
+        "ref": threat.ref,
         "id": threat.id,
         "name": threat.name,
         "kind": threat.kind,

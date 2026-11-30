@@ -154,6 +154,7 @@ def end_clock(
 
 def clock_view(clock: CampaignClock, filled: int | None = None, segments: int | None = None) -> dict[str, Any]:
     return {
+        "ref": clock.ref,
         "id": clock.id,
         "name": clock.name,
         "definition": clock.definition,

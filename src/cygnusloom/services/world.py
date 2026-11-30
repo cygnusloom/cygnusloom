@@ -4458,6 +4458,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     def _project_view(self, db: Any, name: str) -> dict[str, Any]:
         project = load_state(db, self.campaign_id).projects[name_key(name)]
         return {
+            "ref": project.ref,
             "name": project.name,
             "kind": project.kind,
             "kind_label": project.kind_label or project.kind,

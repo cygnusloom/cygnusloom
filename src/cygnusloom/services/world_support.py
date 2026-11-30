@@ -2627,6 +2627,7 @@ def _storyline_text(value: object, label: str, limit: int) -> str:
 def _storyline_payload(state: CampaignState, storyline: Storyline) -> dict[str, Any]:
     focused = state.focused_storyline()
     return {
+        "ref": storyline.ref,
         "id": storyline.id,
         "name": storyline.name,
         "summary": storyline.summary,
@@ -2700,6 +2701,7 @@ def create_storyline(
     db.commit()
     return {
         "created": "storyline",
+        "ref": load_state(db, campaign_id).storylines[storyline_id].ref,
         "id": storyline_id,
         "name": name,
         "active": True,

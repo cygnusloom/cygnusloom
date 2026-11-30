@@ -18,7 +18,16 @@ from cygnusloom.services.events import (
     name_key,
 )
 
-from .factories import campaign_ready_fast, open_campaign, tools_for
+from .factories import (
+    campaign_ready_fast,
+    close_opening,
+    create_campaign_direct,
+    create_character_direct,
+    open_campaign,
+    signed_in_client,
+    tools_for,
+)
+from .test_hordes import FIELDS as HORDES_FIELDS
 
 
 def test_a_renamed_character_keeps_its_ref(
@@ -171,3 +180,25 @@ def test_a_rename_moves_every_name_the_state_holds() -> None:
     assert state.known["pipkin"].name == "Pipkin"
     assert state.known["pipkin"].location == "The Inn"
     assert state.storylines[1].characters == ("Pipkin", "Ada")
+
+
+def test_a_tool_result_names_the_handle_of_what_it_made(client_factory):
+    """A tool that makes a campaign thing returns its handle, so the GM's next call can name it.
+
+    Clocks, threats, and storylines are made once and referred to for the rest of the campaign,
+    and nothing else in the prompt carries their handles, so the result is the only place the GM
+    can learn them.
+    """
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, rule_set="hordes", world_template="unwritten-apocalypse")
+    create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
+    close_opening(client, campaign_id)
+    world = tools_for(client.app, campaign_id, rule_set="hordes")
+
+    clock = world.start_clock("noise")
+    assert clock["ref"]
+    assert world.resolve_ref(clock["ref"], "clock") == clock["name"]
+
+    threat = world.create_threat("walker", name="the walker")
+    assert threat["ref"]
+    assert world.resolve_ref(threat["ref"], "threat") == "the walker"

@@ -39,6 +39,7 @@ def _find(state: Any, name: str) -> Vehicle | None:
 
 def vehicle_view(vehicle: Vehicle) -> dict[str, Any]:
     return {
+        "ref": vehicle.ref,
         "id": vehicle.id,
         "name": vehicle.name,
         "definition": vehicle.definition,
