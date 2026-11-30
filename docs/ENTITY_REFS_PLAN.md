@@ -604,3 +604,35 @@ recording, because each was a reversal rather than a refinement:
 * **Content ids.** The first draft left open whether content ids should be normalized to match
   handles. They should not — they are load-bearing in saved campaigns and would be in user content,
   so only the display convention is shared.
+
+## Implementation
+
+Shipped on `ref-6` as Cygnus Loom 6.0.0. Where the code lands against this plan:
+
+| Plan | Where it lives |
+| --- | --- |
+| Handle per entity | `services/refs.py` — `slug`, `RefRegistry`, `resolve`, `RefError`, `sync` |
+| Refs on state | `ref: str` and `kind_of` on every entity in `services/state.py` |
+| Replay allocation | `refs.sync` at the end of every fold, honouring `state.stored_refs` |
+| Handle in the log | `ref` on every creation payload; `campaign_migrations/v5.py` stamps it |
+| `ref` arguments | `ref_kind` / `ref_as` in the ruleset JSON; `_resolve_refs` in `services/tools.py` |
+| Nested references | `stage_encounter.roster[].name`, `cast_spell.targets[]`, `resolve_hazard.targets[]` |
+| `find` | `services/find.py`, `WorldTools.find`, declared `"lookup": true` |
+| Retired searches | the six `search_*` and the seven `list_*` entity tools |
+| Handles in the prompt | NPCs, carried items, factions, assets, and the encounter roster |
+| Rename | `character.renamed` / `location.renamed`, `WorldTools.rename`, `state.rename` |
+| 6.0 | `CAMPAIGN_MAJOR_VERSION = 6`, `campaign_migrations/v5.py`, stale fold cache dropped |
+
+Two boundaries are deliberate and worth stating, because they look like omissions:
+
+* **Services still take display names.** A ref is resolved at the tool boundary, and the handler
+  receives the entity's current name. That is what makes the change a contract change rather than a
+  rewrite of every service: the model can only ever pass a handle, while the engine's internals keep
+  the names the log has always used. The finders named in *What gets deleted* therefore remain as
+  internal plumbing; what is gone is the fuzzy matching on the model's path. The one exception is
+  `rename`, which needs identity rather than a name and so takes a ref all the way down.
+* **Tests translate names to handles in one place.** `tests/conftest.py` wraps `run_tool` so a
+  scripted call that says `{"name": "Brin Gallowcap"}` is rewritten to the handle before the engine
+  sees it. Without it, thousands of pre-handle scripts would need rewriting, and what each test is
+  about would be buried in the churn. It is a test-only shim; the engine has no name fallback, which
+  `test_a_rename_refuses_an_unknown_ref` and the resolver's own error text pin down.

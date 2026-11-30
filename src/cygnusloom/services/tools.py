@@ -1324,6 +1324,14 @@ def _has_type(value: Any, json_type: str) -> bool:
     return isinstance(value, _PYTHON_TYPES.get(json_type, object))
 
 
+def _resolved(
+    resolver: Any, value: str, kind: str, prop: Mapping[str, Any]
+) -> str:
+    """The name or id a ref argument means, or the ref itself when it names no entity yet."""
+    resolved = resolver(value.strip(), kind)
+    return resolved
+
+
 def _resolve_refs(
     tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
 ) -> str | None:
@@ -1331,26 +1339,52 @@ def _resolve_refs(
 
     A property that declares `ref_kind` takes a handle and nothing else, so the model cannot act on
     a thing it invented. `ref_as` names the argument the handler wants, which lets a tool call its
-    only reference `ref` while the method underneath still takes a display name.
+    only reference `ref` while the method underneath still takes a display name. An array of
+    references is resolved element by element, and an array of objects resolves the property its
+    `items.properties` marks, which is how a roster or a set of attacks names its people.
     """
     properties = (tool.parameters or {}).get("properties", {})
     for key, prop in properties.items():
-        if not isinstance(prop, dict) or not prop.get("ref_kind"):
+        if not isinstance(prop, dict):
             continue
         value = arguments.get(key)
-        if not isinstance(value, str) or not value.strip():
+        if prop.get("ref_kind"):
+            if not isinstance(value, str) or not value.strip():
+                continue
+            resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            try:
+                resolved = resolver(value.strip(), str(prop["ref_kind"]))
+            except InvalidInput as exc:
+                return str(exc)
+            target = str(prop.get("ref_as") or key)
+            if target != key:
+                arguments.pop(key, None)
+            arguments[target] = resolved
             continue
-        resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
-        if resolver is None:
-            return f"the tool {tool.name!r} has nowhere to look up a ref"
-        try:
-            resolved = resolver(value.strip(), str(prop["ref_kind"]))
-        except InvalidInput as exc:
-            return str(exc)
-        target = str(prop.get("ref_as") or key)
-        if target != key:
-            arguments.pop(key, None)
-        arguments[target] = resolved
+        items = prop.get("items")
+        if not isinstance(items, Mapping) or not isinstance(value, list):
+            continue
+        inner = items.get("properties")
+        if not isinstance(inner, Mapping):
+            continue
+        for field, field_prop in inner.items():
+            if not isinstance(field_prop, Mapping) or not field_prop.get("ref_kind"):
+                continue
+            resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            for entry in value:
+                if not isinstance(entry, dict):
+                    continue
+                given = entry.get(field)
+                if not isinstance(given, str) or not given.strip():
+                    continue
+                try:
+                    entry[field] = resolver(given.strip(), str(field_prop["ref_kind"]))
+                except InvalidInput as exc:
+                    return str(exc)
     return None
 
 

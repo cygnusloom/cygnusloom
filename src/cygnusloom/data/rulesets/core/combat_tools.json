@@ -293,7 +293,8 @@
             "properties": {
               "name": {
                 "type": "string",
-                "description": "The character's name. They must already exist; create new NPCs with create_npc before this call."
+                "description": "The character's ref, from find or the world state.",
+                "ref_kind": "character"
               },
               "side": {
                 "type": "string",
@@ -426,7 +427,8 @@
         "targets": {
           "description": "Its ref, from find or the world state.",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
           "type": "array",
           "ref_kind": "character"

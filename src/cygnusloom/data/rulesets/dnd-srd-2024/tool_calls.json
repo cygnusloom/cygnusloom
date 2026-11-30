@@ -276,7 +276,8 @@
         "targets": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
           "description": "Every creature the spell affects, by name; leave it out when the spell affects no creature. The engine measures each target on the encounter map before the cast spends anything."
         },

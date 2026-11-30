@@ -318,6 +318,25 @@ def _install_display_name_shim() -> None:
                     if found is not None and getattr(found, "ref", ""):
                         payload[key] = found.ref
                         changed = True
+                for key, prop in properties.items():
+                    items = prop.get("items") if isinstance(prop, dict) else None
+                    value = payload.get(key)
+                    inner = items.get("properties") if isinstance(items, dict) else None
+                    if not isinstance(inner, dict) or not isinstance(value, list):
+                        continue
+                    for field, field_prop in inner.items():
+                        if not isinstance(field_prop, dict) or not field_prop.get("ref_kind"):
+                            continue
+                        for entry in value:
+                            if not isinstance(entry, dict):
+                                continue
+                            given = entry.get(field)
+                            if not isinstance(given, str) or not given.strip():
+                                continue
+                            found = state.refs.by_name.get(given.strip().casefold())
+                            if found is not None and getattr(found, "ref", ""):
+                                entry[field] = found.ref
+                                changed = True
                 if changed:
                     request = replace(request, arguments=json.dumps(payload))
         return await original(tool_calls, request, answer, ctx, **kwargs)
