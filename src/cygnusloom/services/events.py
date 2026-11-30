@@ -26,6 +26,7 @@ from sqlmodel import Session, select
 
 from cygnusloom.db.models import Campaign, Event, User
 from cygnusloom.llm.base import ToolRequest
+from cygnusloom.services import refs
 from cygnusloom.services.accounts import public_name_for
 from cygnusloom.services.state import (  # noqa: F401
     CAMPAIGN_WIDE,
@@ -381,6 +382,7 @@ def load_state(db: Session, campaign_id: int, before: int | None = None) -> Camp
             state = pickle.loads(cached.packed)
             state.owner_id = owner_id
             _apply_rows(state, appended)
+            refs.sync(state)
             _resolve_player_names(db, state)
             _store_fold(engine, campaign_id, before, state, count, last_id, last_seq)
             return state
@@ -390,6 +392,7 @@ def load_state(db: Session, campaign_id: int, before: int | None = None) -> Camp
     state = CampaignState(owner_id=owner_id)
     rows = list(db.exec(statement.order_by(Event.seq)))
     _apply_rows(state, rows)
+    refs.sync(state)
     _resolve_player_names(db, state)
     _store_fold(engine, campaign_id, before, state, count, last_id, last_seq)
     return state
