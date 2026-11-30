@@ -494,6 +494,41 @@ class RollMade(GameEvent):
 
 
 @dataclass(frozen=True)
+class CharacterRenamed(GameEvent):
+    """A character's display name changed. The handle did not, so every tool call the GM already
+    made still names the same character."""
+
+    kind: ClassVar[str] = "character.renamed"
+
+    ref: str
+    before: str
+    after: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.rename(self.before, self.after)
+
+    def render(self) -> str:
+        return f"{self.before} is now called {self.after}."
+
+
+@dataclass(frozen=True)
+class LocationRenamed(GameEvent):
+    """A place's display name changed. The handle did not."""
+
+    kind: ClassVar[str] = "location.renamed"
+
+    ref: str
+    before: str
+    after: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.rename(self.before, self.after)
+
+    def render(self) -> str:
+        return f"{self.before} is now called {self.after}."
+
+
+@dataclass(frozen=True)
 class StatChanged(GameEvent):
     """A generic change to one of a character's current stat scores. `before` and `after` are the
     current values, not the maximums."""

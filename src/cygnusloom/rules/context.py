@@ -462,6 +462,10 @@ class CoreWorld(Protocol):
     def set_stat_max(self, name: str, stat: str, value: int, cause: str = "") -> dict[str, Any]:
         """Set a character's maximum score for one stat to `value`, recording the change."""
 
+    def rename(self, ref: str, name: str) -> dict[str, Any]:
+        """Change a character's or a place's display name, keeping its handle and every tool call
+        that already named it."""
+
 
 class World(CoreWorld, Protocol):
     """The campaign's world as a rule set's own modules may change and read it: the core

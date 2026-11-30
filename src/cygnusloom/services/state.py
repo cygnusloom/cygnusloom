@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, ClassVar
 
@@ -1154,6 +1154,72 @@ class CampaignState:
         """The place an event payload names, by handle first and display name second."""
         found = self.entity(ref, name)
         return found if isinstance(found, Place) else None
+
+    def rename(self, old: str, new: str) -> None:
+        """Change a character's or a place's display name everywhere the state holds it.
+
+        The handle does not change, so every tool call the GM already made still resolves. The
+        stored names do change, which is the point: a name is how the players refer to something.
+        `apply` runs in log order, so events recorded before the rename already used the old name
+        and events after it use the new one.
+        """
+        key = name_key(old)
+        if key in self.characters:
+            character = self.characters.pop(key)
+            character.name = new
+            self.characters[name_key(new)] = character
+            self._rename_character_references(old, new)
+            self.refs.renamed(old, character)
+        elif key in self.places:
+            place = replace(self.places.pop(key), name=new)
+            self.places[name_key(new)] = place
+            self._rename_place_references(old, new)
+            self.refs.renamed(old, place)
+
+    def _rename_character_references(self, old: str, new: str) -> None:
+        "Rewrite every stored name of a renamed character."
+        old_key, new_key = name_key(old), name_key(new)
+        known = self.known.pop(old_key, None)
+        if known is not None:
+            known.name = new
+            self.known[new_key] = known
+        for character in self.characters.values():
+            if name_key(character.employer) == old_key:
+                character.employer = new
+        for storyline in self.storylines.values():
+            storyline.characters = tuple(new if name_key(entry) == old_key else entry for entry in storyline.characters)
+        encounter = self.encounter
+        if encounter is not None:
+            encounter.order = [new if name_key(entry) == old_key else entry for entry in encounter.order]
+            for key in ("cells", "sides", "attacked_with", "hit_with", "hit_targets"):
+                table = getattr(encounter, key, None)
+                if isinstance(table, dict) and old_key in table:
+                    table[new_key] = table.pop(old_key)
+            if encounter.acting is not None and name_key(encounter.acting) == old_key:
+                encounter.acting = new
+        if old_key in self.experience_award_keys:
+            self.experience_award_keys[new_key] = self.experience_award_keys.pop(old_key)
+        for pool in self.encounter_experience.values():
+            pool.party = [new if name_key(entry) == old_key else entry for entry in pool.party]
+            pool.defeated = tuple(new if name_key(entry) == old_key else entry for entry in pool.defeated)
+
+    def _rename_place_references(self, old: str, new: str) -> None:
+        "Rewrite every stored name of a renamed place."
+        old_key = name_key(old)
+        for character in self.characters.values():
+            if character.location is not None and name_key(character.location) == old_key:
+                character.location = new
+        for key, place in list(self.places.items()):
+            if place.parent is not None and name_key(place.parent) == old_key:
+                self.places[key] = replace(place, parent=new)
+        for known in self.known.values():
+            if name_key(known.location) == old_key:
+                known.location = new
+        for storyline in self.storylines.values():
+            storyline.locations = tuple(new if name_key(entry) == old_key else entry for entry in storyline.locations)
+        encounter = self.encounter
+        if encounter is not None and name_key(encounter.location) == old_key:
+            encounter.location = new
 
     def pcs(self) -> list[Character]:
         """Every player character in play, in the order they joined. Hirelings are not player

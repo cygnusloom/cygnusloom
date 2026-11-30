@@ -3249,12 +3249,12 @@ def _ensure_free_name(state: CampaignState, name: str) -> None:
     if isinstance(existing, Place):
         raise InvalidInput(
             f"the name {name!r} is already used by the location {existing.name!r}; "
-            "use update_location to change it, or choose another name"
+            "use rename to change it, or choose another name"
         )
     if isinstance(existing, Character):
         raise InvalidInput(
             f"the name {name!r} is already used by the character {existing.name!r}; "
-            "use update_npc to change it, or choose another name"
+            "use rename to change it, or choose another name"
         )
 
 

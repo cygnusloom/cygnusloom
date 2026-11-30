@@ -3128,5 +3128,27 @@
         "query"
       ]
     }
+  },
+  {
+    "type": "tool_call",
+    "id": "rename",
+    "python_module": "core",
+    "function": "rename",
+    "description": "Rename a character or place; its ref and earlier calls stay valid.",
+    "parameters": {
+      "properties": {
+        "ref": {
+          "type": "string",
+          "ref_kind": "character"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "name"
+      ]
+    }
   }
 ]

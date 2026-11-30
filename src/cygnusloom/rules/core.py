@@ -7,6 +7,11 @@ from typing import Any
 from cygnusloom.rules.context import ToolContext, brief
 
 
+async def rename(ref: str, name: str, ctx: ToolContext) -> dict[str, Any]:
+    """Change a character's or a place's display name, keeping its handle."""
+    return ctx.world.rename(ref, name)
+
+
 async def create_location(
     name: str,
     description: str,

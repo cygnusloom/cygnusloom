@@ -174,7 +174,7 @@ TOOL_GROUPS: dict[str, frozenset[str]] = {
     ),
     # The record lookups are here so the first tool list stays small; a message about
     # something that already happened loads them, and load_tool can always fetch them.
-    "record": frozenset({"search_log", "list_log_types"}),
+    "record": frozenset({"search_log", "list_log_types", "rename"}),
 }
 _CHARACTER_OPTIONS_SCHEMA = {
     "type": "object",

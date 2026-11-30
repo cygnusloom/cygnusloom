@@ -79,6 +79,8 @@ TRAVEL_ARGUMENT = "travel"
 # what the rule set defines. A source with no entries leaves the enum out, which lets core author
 # a universal tool whose choices come from each inheriting rule set.
 ENUM_FROM_KEY = "enum_from"
+# The schema key that says which kind of thing a `ref` argument names.
+REF_KIND_KEY = "ref_kind"
 # The engine passes its ToolContext to a function that declares this parameter. The model
 # never sees it, so it must not appear in a tool's schema.
 CONTEXT_ARGUMENT = "ctx"
@@ -11286,6 +11288,7 @@ SCHEMA_KEYS = frozenset(
         "minItems",
         "maxItems",
         "enum_from",
+        "ref_kind",
     }
 )
 UNSUPPORTED_SCHEMA_KEYS = ("$ref", "anyOf", "oneOf", "allOf")

@@ -30,6 +30,7 @@ KEPT_PYTHON = {
     "lookup_rule",
     "list_lookups",
     "refuse_action",
+    "rename",
     "speak",
     "ooc",
 }

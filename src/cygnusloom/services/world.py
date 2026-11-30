@@ -121,6 +121,7 @@ from cygnusloom.services.events import (
     PARTY_SIDE,
     PC_KIND,
     ActionRefused,
+    CharacterRenamed,
     CharacterRevived,
     CharacterSaved,
     CheckMade,
@@ -142,6 +143,7 @@ from cygnusloom.services.events import (
     ItemAmmoChanged,
     ItemRemoved,
     ItemUsesSet,
+    LocationRenamed,
     MarkSet,
     MaxChanged,
     ModuleUsed,
@@ -4472,6 +4474,40 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         """The options chosen once for the campaign, such as its experience track."""
         with session_scope(self.engine) as db:
             return dict(load_state(db, self.campaign_id).options)
+
+    def rename(self, ref: str, name: str) -> dict[str, Any]:
+        """Change a character's or a place's display name, keeping its handle.
+
+        Players refer to characters and places by name, so a name has to stay unique and has to be
+        fixable. The handle is what keeps every earlier tool call pointing at the same entity.
+        """
+        wanted = name.strip()
+        if not wanted:
+            raise InvalidInput("a name is required")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            found = state.by_ref(ref.strip())
+            if found is None or found.kind_of not in {"character", "place"}:
+                raise InvalidInput(
+                    f"there is no character or place with ref {ref!r}; "
+                    "use find to get one"
+                )
+            existing = state.named(wanted)
+            if existing is not None and existing is not found:
+                what = "location" if existing.kind_of == "place" else "character"
+                raise InvalidInput(
+                    f"the name {wanted!r} is already used by the {what} {existing.name!r}; "
+                    "choose another name"
+                )
+            event = CharacterRenamed if found.kind_of == "character" else LocationRenamed
+            record(
+                db,
+                self.campaign_id,
+                event(ref=found.ref, before=found.name, after=wanted),
+            )
+            db.commit()
+            renamed = load_state(db, self.campaign_id)
+        return {"ref": found.ref, "name": wanted, "before": found.name, "kind": found.kind_of}
 
     def lookup_move(self, move: str) -> dict[str, Any]:
         """A move's full definition, so the GM can see when it triggers and what its bands do."""
