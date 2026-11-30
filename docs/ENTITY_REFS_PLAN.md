@@ -2,6 +2,11 @@
 
 Status: decided, ready for implementation. No code changed yet.
 
+> **Run this to completion.** The whole document is one deliverable. Splitting it into steps is for
+> ordering and for the two checkpoints, not for release boundaries: once implementation starts, work
+> continues until every step below is done and the tests pass. The only reason to stop early is a
+> clarifying question.
+
 ## The problem in one sentence
 
 Almost every GM tool names its subject in free text, the engine guesses which thing that text
@@ -381,8 +386,10 @@ Kept deliberately:
 
 ## Work breakdown
 
-All of this is 6.0. The order matters: identity first, then the contract, then the prompt that has
-to make the contract usable.
+All of this is one piece of work, in this order. The ordering matters: identity first, then the
+contract, then the prompt that has to make the contract usable. It is broken into steps so the
+change can be reviewed and tested in a sane sequence, **not** so it can be released in pieces —
+see the run-to-completion note at the top.
 
 | Step | Work | Why here |
 | --- | --- | --- |
@@ -396,18 +403,20 @@ to make the contract usable.
 | 8 | `CAMPAIGN_MAJOR_VERSION = 6`, `campaign_migrations/v5.py`, `STEPS`, tests. | Last, so the conversion targets the finished shape. |
 
 Two checkpoints deserve a live session rather than tests alone, because they are behavioural cliffs
-and the `cygnusloom-philosophy` skill is explicit that we need to see a real model in the harness:
+and the `cygnusloom-philosophy` skill is explicit that we need to see a real model in the harness.
+They are measurement points *inside* the run, not stopping points: run them, record what they show,
+fix what they expose, and carry on.
 
 * **After step 3.** Handle-only arguments are the moment the GM can no longer get away with a name.
   The measurement is rounds per turn and reference errors per turn against a 5.6 baseline. If it
-  gets worse, the cause is almost certainly a step-5 gap rather than the contract, and knowing
-  which gaps bite is the point of running it.
+  gets worse, the cause is almost certainly a step-5 gap rather than the contract, so the finding
+  feeds straight back into step 5.
 * **After step 7.** Renaming is new behaviour in the fiction; watch that narration keeps using the
   current name and that nothing re-resolves the old one.
 
-Steps 1 and 2 can land behind the conversion without any tool change, which means the log can
-carry refs for a release-worth of testing before the contract depends on them — worth doing if
-step 3 turns out to need a longer soak.
+The work is done when all eight steps are in, `tests/` passes, a converted 5.6 campaign plays a
+full turn, and a fresh 6.0 campaign plays a live session with the GM using handles rather than
+names throughout.
 
 ## Versioning and migration
 
