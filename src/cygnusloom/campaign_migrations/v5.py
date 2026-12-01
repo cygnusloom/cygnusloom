@@ -12,34 +12,13 @@ from typing import Any
 
 from cygnusloom.content.library import ContentLibrary
 from cygnusloom.db.models import Campaign, Event
-from cygnusloom.services.refs import slug
+from cygnusloom.services.refs import CREATION_KINDS, slug
 
 FROM_MAJOR = 5
 TO_MAJOR = 6
 
 # The event kinds whose payload creates an entity, with the field holding its display name. Note
 # and item payloads name other things, so they are left to derive their handle at replay.
-CREATION_KINDS = {
-    "location.added": "place",
-    "region.added": "region",
-    "road.added": "road",
-    "pc.added": "character",
-    "npc.added": "character",
-    "npc.statted": "character",
-    "hireling.added": "character",
-    "faction.added": "faction",
-    "faction.asset_added": "asset",
-    "campaign_clock.started": "clock",
-    "threat.added": "threat",
-    "vehicle.added": "vehicle",
-    "improvement.added": "improvement",
-    "map.created": "map",
-    "storyline.created": "storyline",
-    "project.started": "project",
-    "custom_feature.created": "custom_feature",
-}
-
-
 def _payload(row: Event) -> dict[str, Any]:
     raw = json.loads(row.payload)
     if not isinstance(raw, dict):

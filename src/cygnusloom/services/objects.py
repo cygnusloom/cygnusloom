@@ -89,6 +89,7 @@ def place_object(
         campaign_id,
         ObjectPlaced(
             place=found.name,
+            ref=state.refs.claim("object", name or contents),
             contents=contents,
             currency=currency,
             item=item,

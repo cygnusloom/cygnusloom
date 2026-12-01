@@ -19,6 +19,7 @@ from cygnusloom.services.events import (
     Character,
     KnownNpc,
     Storyline,
+    invalidate_state_cache,
     name_key,
 )
 from cygnusloom.services.tools import ToolRun, run_tool
@@ -162,6 +163,74 @@ def test_the_tool_layer_places_an_object_named_after_nothing_it_holds(
 
 async def _never_awaited(*_args: object) -> None:
     return None
+
+
+def test_a_handle_does_not_move_when_the_log_is_folded_again(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A handle is handed out when the thing is made and written into the log with it, so a cold
+    fold cannot shuffle the handles between two things that share a name.
+
+    A live campaign named a note after its village and then made the village. The note held the
+    handle for the rest of the turn, and the next fold gave it to the place instead: every ref
+    the GM had already been given stopped naming what it named.
+    """
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    world.add_note("A quarry village on the down.", subject="Berrow")
+    made = world.create_location("Berrow", "A quarry village on the down.")
+
+    warm = _handles(app, campaign_id)
+    invalidate_state_cache(campaign_id, app.state.engine)
+    cold = _handles(app, campaign_id)
+
+    assert cold == warm
+    assert open_campaign(app, campaign_id).places[made["ref"]].name == "Berrow"
+
+
+def _handles(app: FastAPI, campaign_id: int) -> dict[str, str]:
+    """Every handle in the campaign, and what kind of thing it names."""
+    state = open_campaign(app, campaign_id)
+    return {ref: entity.kind_of for ref, entity in state.refs.by_ref.items()}
+
+
+def test_every_kind_keeps_its_handle_across_a_cold_fold(client_factory):
+    """The handle is written into the creation event, so replaying the log hands out the same
+    ones in the same order, whatever a later fold's iteration order is.
+
+    Without this a campaign's handles were re-derived on every cold fold, and a campaign that
+    shared a name between two kinds could swap their handles a server restart apart.
+    """
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, rule_set="hordes", world_template="unwritten-apocalypse"
+    )
+    create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
+    close_opening(client, campaign_id)
+    world = tools_for(client.app, campaign_id, rule_set="hordes")
+    world.create_region("The Flats", "ruins", [[-40, -40], [40, -40], [40, 40], [-40, 40]])
+    place = world.create_location("Tin Yard", "A walled yard of stacked cars.", x=0.0, y=0.0)
+    world.create_npc("Patch", "Tin Yard", "A scavenger who holds the yard.")
+    world.give_item("Ada", "crowbar")
+    world.place_object("Tin Yard", "a crate of nails", False, "a test")
+    world.create_local_map(
+        name="The Yard",
+        location="Tin Yard",
+        description="Stacked cars.",
+        template="city_block",
+        columns=8,
+        rows=8,
+    )
+    world.start_clock("noise")
+    world.create_threat("walker", name="the walker")
+    world.add_note("The yard is quiet.", subject="Tin Yard")
+
+    warm = _handles(client.app, campaign_id)
+    invalidate_state_cache(campaign_id, client.app.state.engine)
+    cold = _handles(client.app, campaign_id)
+
+    assert cold == warm
+    assert open_campaign(client.app, campaign_id).places[place["ref"]].name == "Tin Yard"
 
 
 def test_a_rename_refuses_a_name_another_entity_holds(

@@ -117,6 +117,7 @@ def create_faction(
         FactionAdded(
             faction_id=faction_id,
             name=faction_name,
+            ref=state.refs.claim("faction", faction_name),
             description=bounded_text(description, "description", MAX_TEXT),
             trait=_optional(trait, "trait", MAX_NAME),
             tally=tally_id,
@@ -371,6 +372,7 @@ def add_faction_asset(
             asset_id=asset_id,
             asset_kind=definition.id,
             name=asset_name,
+            ref=state.refs.claim("asset", asset_name),
             category=definition.category,
             hp_max=definition.hp,
             hp=definition.hp,

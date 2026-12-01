@@ -67,6 +67,7 @@ def ensure_clock(
         CampaignClockStarted(
             id=definition.id,
             name=definition.label,
+            ref=state.refs.claim("clock", definition.label),
             definition=definition.id,
             segments=definition.segments,
             filled=start,

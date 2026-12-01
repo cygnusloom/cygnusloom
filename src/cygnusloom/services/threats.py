@@ -84,6 +84,7 @@ def create_threat(
 ) -> dict[str, Any]:
     definition = _definition(definition_name, definitions)
     display = name.strip() or definition.name
+    state = load_state(db, campaign_id)
     magnitude_value = definition.magnitude if magnitude is None else magnitude
     magnitude_value = max(0, min(5, magnitude_value))
     capacity = definition.harm
@@ -95,6 +96,7 @@ def create_threat(
         ThreatAdded(
             id=alias_key(display),
             name=display,
+            ref=state.refs.claim("threat", display),
             kind_of_threat=definition.kind,
             definition=definition.id,
             description=definition.description,
@@ -229,6 +231,7 @@ def split_horde(
             ThreatAdded(
                 id=alias_key(f"{horde.id}-{display}"),
                 name=display,
+                ref=state.refs.claim("threat", display),
                 kind_of_threat=definition.kind,
                 definition=definition.id,
                 description=definition.description,
@@ -302,6 +305,7 @@ def merge_horde(
         ThreatAdded(
             id=alias_key(display),
             name=display,
+            ref=state.refs.claim("threat", display),
             kind_of_threat=horde_definition.kind,
             definition=horde_definition.id,
             description=horde_definition.description,

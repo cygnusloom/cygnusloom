@@ -438,6 +438,7 @@ def create_map(
     description = bounded_text(description, "description", MAX_MAP_TEXT)
     event = MapCreated(
         name=name,
+        ref=state.refs.claim("map", name),
         location=place.name,
         columns=columns,
         rows=rows,

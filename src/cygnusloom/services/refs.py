@@ -16,6 +16,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 from typing import Any
 
 from cygnusloom.services.common import InvalidInput
@@ -60,6 +61,31 @@ CONTENT_KINDS: tuple[str, ...] = (
 # Every kind an argument may declare. `feature` is a union: it covers a rule set's features and the
 # ones a character invented, which carry a `custom-` prefix and so can never collide with them.
 KINDS: frozenset[str] = frozenset({*CAMPAIGN_KINDS, *CONTENT_KINDS})
+
+# The kinds an event creates, by event kind. A creation payload's `ref` is the one handle its
+# entity keeps from then on, so only these events may stamp one: an event that names an existing
+# thing in `name` — an item added to a character, say — carries that thing's name, not a new one.
+CREATION_KINDS: Mapping[str, str] = MappingProxyType(
+    {
+        "location.added": "place",
+        "region.added": "region",
+        "road.added": "road",
+        "pc.added": "character",
+        "npc.added": "character",
+        "npc.statted": "character",
+        "hireling.added": "character",
+        "faction.added": "faction",
+        "faction.asset_added": "asset",
+        "campaign_clock.started": "clock",
+        "threat.added": "threat",
+        "vehicle.added": "vehicle",
+        "improvement.added": "improvement",
+        "map.created": "map",
+        "storyline.created": "storyline",
+        "project.started": "project",
+        "custom_feature.created": "custom_feature",
+    }
+)
 
 # The kinds a handle belongs to when a caller has not said. A create tool keeps `name`, so this is
 # only used for error text and for `find` labels.
@@ -147,6 +173,9 @@ class RefRegistry:
         ref = getattr(entity, "ref", "")
         if ref:
             self.by_ref[ref] = entity
+            # A handle the log already stamped is taken just as one this registry handed out
+            # is, so nothing made later can be given the same one.
+            self.taken.add(ref)
         name = getattr(entity, "name", "")
         if name:
             self.by_name[_name_key(name)] = entity

@@ -266,7 +266,8 @@ def carry_item(
     and a wilderness bounty use so gear the book hands out is never lost to a full pack. A single-pool rule
     set adds it over capacity and says so. A campaign that does not track inventory space records
     the item without any capacity refusal, penalty item, or full-pack drain."""
-    character = character_named(load_state(db, campaign_id), name)
+    state = load_state(db, campaign_id)
+    character = character_named(state, name)
     tracked = tracks_inventory(db, campaign_id)
     capacity = capacity_of(character, rules)
     before = used_slots(character)
@@ -303,6 +304,7 @@ def carry_item(
         ItemAdded(
             name=character.name,
             item=item.name,
+            ref=state.refs.claim("carried_item", item.name),
             size=item.size,
             slots=item.slots,
             kind_of_item=item.kind,

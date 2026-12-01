@@ -353,7 +353,7 @@ def _apply_rows(state: CampaignState, rows: Sequence[Event]) -> None:
         event.apply(state, row.id or 0)
         stored = getattr(event, "ref", "")
         name = getattr(event, "name", "")
-        if stored and name and isinstance(name, str):
+        if stored and name and isinstance(name, str) and event.kind in refs.CREATION_KINDS:
             # A creation payload's handle is what the entity keeps from then on, so replay never
             # derives a different one from a name that may since have changed.
             state.stored_refs.setdefault(name_key(name), stored)
@@ -650,6 +650,7 @@ class LocationAdded(GameEvent):
             location_id=self.location_id,
             majority_species=self.majority_species,
             site_type=self.site_type,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -719,6 +720,7 @@ class RegionAdded(GameEvent):
             pattern=self.pattern,
             ink=self.ink,
             label=self.label,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -743,6 +745,7 @@ class RegionUpdated(GameEvent):
     label: str | None = None
 
     def apply(self, state: CampaignState, event_id: int) -> None:
+        previous = state.regions.get(name_key(self.name))
         state.regions[name_key(self.name)] = Region(
             self.name,
             self.terrain,
@@ -752,6 +755,7 @@ class RegionUpdated(GameEvent):
             pattern=self.pattern,
             ink=self.ink,
             label=self.label,
+            ref=getattr(previous, "ref", ""),
         )
 
     def render(self) -> str:
@@ -781,6 +785,7 @@ class RoadAdded(GameEvent):
             self.road_kind,
             tuple((x, y) for x, y in self.points),
             discovered=self.discovered,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -801,11 +806,13 @@ class RoadUpdated(GameEvent):
     discovered: bool
 
     def apply(self, state: CampaignState, event_id: int) -> None:
+        previous = state.roads.get(name_key(self.name))
         state.roads[name_key(self.name)] = Road(
             self.name,
             self.road_kind,
             tuple((x, y) for x, y in self.points),
             discovered=self.discovered,
+            ref=getattr(previous, "ref", ""),
         )
 
     def render(self) -> str:
@@ -893,6 +900,7 @@ class PcAdded(GameEvent):
             feature_choices={key: list(values) for key, values in self.feature_choices.items()},
             stat_modifiers=dict(self.stat_modifiers),
             player_id=self.player_id,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -1047,6 +1055,7 @@ class NpcAdded(GameEvent):
             skills=dict(self.skills),
             feature_choices={key: list(values) for key, values in self.feature_choices.items()},
             stat_modifiers=dict(self.stat_modifiers),
+            ref=self.ref,
         )
         state.characters[name_key(self.name)] = npc
         pc = _player_present(state)
@@ -1195,6 +1204,7 @@ class HirelingAdded(GameEvent):
             hireling=True,
             employer=self.employer,
             wage=self.wage,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -1432,7 +1442,7 @@ class NoteAdded(GameEvent):
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         subject = CAMPAIGN_WIDE if self.subject is None else self.subject
-        state.notes.append(Note(id=event_id, subject=subject, text=self.text))
+        state.notes.append(Note(id=event_id, subject=subject, text=self.text, ref=self.ref))
 
     def render(self) -> str:
         if self.subject is None:
@@ -1864,6 +1874,7 @@ class StorylineCreated(GameEvent):
         first_active = not state.active_storylines()
         state.storylines[event_id] = Storyline(
             id=event_id,
+            ref=self.ref,
             name=self.name,
             summary=self.summary,
             plot=self.plot,
@@ -2493,6 +2504,7 @@ class MapCreated(GameEvent):
             background_color=self.background_color,
             grid_color=self.grid_color,
             style=self.style,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -2549,6 +2561,7 @@ class MapUpdated(GameEvent):
             background_color=before.background_color,
             grid_color=before.grid_color,
             style=before.style,
+            ref=before.ref,
         )
         encounter = state.encounter
         if encounter is not None and name_key(encounter.map) == key:
@@ -2982,6 +2995,7 @@ class ProjectStarted(GameEvent):
             cost=self.cost,
             currency=self.currency,
             owner=self.owner,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -4878,6 +4892,7 @@ class FactionAdded(GameEvent):
             tally=self.tally,
             entry=self.entry,
             points=self.points if not self.tally else 0,
+            ref=self.ref,
         )
         if self.tally and self.entry:
             state.tallies.setdefault(self.tally, {})[self.entry] = self.points
@@ -4991,6 +5006,7 @@ class FactionAssetAdded(GameEvent):
             counter=self.counter,
             qualities=list(self.qualities),
             notes=list(self.notes),
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -5230,6 +5246,7 @@ class CustomFeatureCreated(GameEvent):
             mods=list(self.mods),
             stress=self.stress,
             cause=self.cause,
+            ref=self.ref,
         )
         character.custom_features[feature.id] = feature
         character.features[feature.id] = 1
@@ -6004,6 +6021,7 @@ class ItemAdded(GameEvent):
                 capacity=self.capacity,
                 caliber=self.caliber,
                 condition=self.condition,
+                ref=self.ref,
             )
         )
 
@@ -6046,6 +6064,7 @@ class ObjectPlaced(GameEvent):
             item_slots=self.item_slots,
             hidden=self.hidden,
             name=self.name,
+            ref=self.ref,
         )
 
     def render(self) -> str | None:
@@ -6300,6 +6319,7 @@ class CampaignClockStarted(GameEvent):
             filled=self.filled,
             visible=self.visible,
             description=self.description,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -6390,6 +6410,7 @@ class ThreatAdded(GameEvent):
             magnitude=self.magnitude,
             location=self.location,
             visible=self.visible,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -6514,6 +6535,7 @@ class VehicleAdded(GameEvent):
             cargo=self.cargo,
             noise=self.noise,
             location=self.location,
+            ref=self.ref,
         )
 
     def render(self) -> str:
