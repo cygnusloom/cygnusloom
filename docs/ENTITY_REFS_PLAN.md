@@ -1,7 +1,9 @@
 # Entity references: one handle, one resolver, one lookup
 
-Status: implemented on `ref-6` as Cygnus Loom 6.0.0. The **Implementation** section at the end maps
-this plan onto the code, and **Where this stops short** records the one step that was cut and why.
+Status: implemented on `ref-6` as Cygnus Loom 6.0.0, and played. The **Implementation** section at
+the end maps this plan onto the code, **Where this stops short** records the one step that was
+cut and why, and **The live checkpoint** records the two sessions a real model played and the
+three things they found.
 
 > **Run this to completion.** The whole document is one deliverable. Splitting it into steps is for
 > ordering and for the two checkpoints, not for release boundaries: once implementation starts, work
@@ -629,6 +631,7 @@ Shipped on `ref-6` as Cygnus Loom 6.0.0. Where the code lands against this plan:
 | `find` | `services/find.py`, `WorldTools.find`, declared `"lookup": true` |
 | Retired searches | the six `search_*` and the seven `list_*` entity tools |
 | Handles in the prompt | NPCs, hirelings, the party, the roster, carried items, factions and their assets, storylines, clocks, and threats in `world_state_text`, each as `Name [ref]`; the NPC combat lines too; every entity view a tool returns carries its `ref` |
+| A create answers with the handle | `_made` in `services/world_support.py`, `item_handle` in `services/inventory.py`: a place, character, road, map, object, or carried item comes back with the handle it was given |
 | The contract, in words | one sentence in `STATE_INSTRUCTION` (`services/prompts.py`): a tool that acts on something already in the campaign takes its ref, the orientation gives it as `Brenna [brenna]`, and `find` gives one for anything else |
 | Rename | `character.renamed` / `location.renamed`, `WorldTools.rename`, `state.rename` |
 | 6.0 | `CAMPAIGN_MAJOR_VERSION = 6`, `campaign_migrations/v5.py`, stale fold cache dropped |
@@ -673,6 +676,47 @@ checkpoint: a real model given a fresh 6.0 campaign and a converted 5.6 campaign
 full turn, watching rounds per turn and reference errors per turn against the 5.6 baseline. The
 automated half of that is in place — `tests/test_campaign_migrations.py` exports a 5.x campaign,
 converts it, and asserts the converted campaign is ready to play (its encounter is waiting on the
-right character, its handles are stamped in log order) — but the behavioural half, a real model
-under the harness, needs a session.
+right character, its handles are stamped in log order) — and the behavioural half is recorded
+below.
+
+### The live checkpoint
+
+Two live sessions ran against `deepseek/deepseek-flash` through the real UI: a fresh 6.0 campaign
+played for a full opening and then five turns, and a second campaign that reached a staged
+encounter and fought it to a kill. Between them: world creation, four NPCs, three storylines, a
+local map, movement, an ability check rolled by the player, dialogue, notes, a rename-free NPC
+update, initiative, a full attack, and the end of the encounter. **No turn failed and no action
+was lost.** Every entity call the engine refused, the GM retried in the next round with the
+handle it had been told, and the story moved on.
+
+Three findings came out of it, all fixed:
+
+* **A create did not answer with the handle of what it made.** Places, characters, roads, maps,
+  objects, and carried items returned the new thing's name only, which is why the GM addressed a
+  village it had just invented by name in the next turn and was refused. Clocks, threats,
+  storylines, factions, projects, vehicles, and improvements already answered with theirs; the
+  family that creates the map and the cast now does too, and `_made` reads the handle back from
+  the fold rather than deriving it a second time.
+* **The prompt told the GM that a same-round ref was safe.** That sentence was true while tools
+  took names and false the moment they took handles, because a ref only exists once the round's
+  results come back. One live round made four NPCs and a storyline naming all four; every handle
+  in it was refused. The instruction now says the ref arrives with the results, so acting on
+  something you are making belongs in the next round.
+* **`place_object`'s object name was marked as a `place` ref.** The bulk marking of 270 arguments
+  took the property called `name` on the tool whose `name` means the new object, so a live round
+  could not place a tally stick: the tool layer resolved the object's own name as a place and
+  refused it with the list of places. Every marked argument was then checked against the
+  description it had before marking, and this was the only one that meant a new thing. The tool
+  layer is now exercised in a test, because calling the service directly never reaches the code
+  that resolves refs and so never showed the bug.
+
+What is left is the model's habit rather than the engine's arithmetic: roughly one entity call in
+three writes the display name first. The refusal now names the handle that was meant — `there is
+no character with ref 'Corin Sedge'; the character 'Corin Sedge' is 'corin-sedge'` — so the
+correction is one call rather than another guess. A fuzzy match is still not on the table: a
+handle is exact, and a near miss only points at a handle that already exists.
+
+Two smaller things the sessions turned up are recorded rather than fixed: `ISSUE_TRACKER.md`
+holds the road tools a world with no road kinds still offers, and a resource refusal that used to
+read "cannot spend a action" now says "an action".
 
