@@ -5215,9 +5215,7 @@ def _load_map_style(data: Mapping[str, Any], label: str) -> MapStyle:
         world_label,
     )
     local_label = f"{block_label}: local"
-    local = check_object_keys(
-        block.get("local", {}), {"style", "palette", "ambient"}, local_label
-    )
+    local = check_object_keys(block.get("local", {}), {"style", "palette", "ambient"}, local_label)
     return MapStyle(
         chart=_style_choice(world, "chart", WORLD_MAP_CHARTS, world_label) or "chart",
         palette=_style_choice(world, "palette", WORLD_MAP_PALETTES, world_label) or "parchment",
@@ -5505,9 +5503,7 @@ def _build_rule_set(
     quick_actions = _load_quick_actions(head.data, label)
     unknown_types = sorted(set(quick_actions.ability_types) - set(character.feature_types))
     if unknown_types:
-        raise ContentError(
-            f"{label}: quick_actions names unknown feature types {unknown_types}"
-        )
+        raise ContentError(f"{label}: quick_actions names unknown feature types {unknown_types}")
     known_tags = {feature.tag for feature in character.features.values() if feature.tag}
     unknown_tags = sorted(set(quick_actions.ability_tags) - known_tags)
     if unknown_tags:
@@ -5537,9 +5533,7 @@ def _build_rule_set(
         "stats": sorted(character.stats),
         "skills": sorted(character.skills),
         "items": sorted(character.items),
-        "weapons": sorted(
-            item.id for item in character.items.values() if item.harm or item.damage
-        ),
+        "weapons": sorted(item.id for item in character.items.values() if item.harm or item.damage),
         "clocks": sorted(campaign_clocks),
         "threats": sorted(threats),
         "site_types": sorted(site_types),
@@ -6025,9 +6019,7 @@ def _optional_roll_mode(data: Mapping[str, Any], key: str, label: str) -> str:
     """A roll mode that affects a kind of attack, or empty when the key is absent."""
     value = data.get(key, "")
     if not isinstance(value, str) or value.strip().casefold() not in ("", *ROLL_MODES):
-        raise ContentError(
-            f"{label}: {key!r} must be normal, advantage, disadvantage, or empty"
-        )
+        raise ContentError(f"{label}: {key!r} must be normal, advantage, disadvantage, or empty")
     return value.strip().casefold()
 
 
@@ -6389,10 +6381,7 @@ def _load_combat(
         range_penalties=_signed_map(data, "range_bands", label),
         range_modes=_roll_mode_map(data, "range_band_modes", label),
         ranged_in_melee_mode=_optional_roll_mode(data, "ranged_in_melee", label),
-        ranged_in_melee_penalty=_optional_signed_whole(
-            data, "ranged_in_melee_penalty", label
-        )
-        or 0,
+        ranged_in_melee_penalty=_optional_signed_whole(data, "ranged_in_melee_penalty", label) or 0,
         two_handed_ranged_in_melee=(
             required_text(data, "two_handed_ranged_in_melee", label)
             if "two_handed_ranged_in_melee" in data
@@ -6568,7 +6557,16 @@ def _load_morale(
     morale_label = f"{label}: morale"
     morale_data = check_object_keys(
         morale_data,
-        {"save_stat", "triggers", "lone_at", "retreat_stat", "dice", "mode", "per_member", "on_failure"},
+        {
+            "save_stat",
+            "triggers",
+            "lone_at",
+            "retreat_stat",
+            "dice",
+            "mode",
+            "per_member",
+            "on_failure",
+        },
         morale_label,
     )
     stats = {
@@ -8810,15 +8808,11 @@ def _load_vehicles(
             description=_optional_text(d.data, "description", label) or "",
             speed=required_text(d.data, "speed", label),
             handling=(
-                _optional_signed_whole(d.data, "handling", label)
-                if "handling" in d.data
-                else 0
+                _optional_signed_whole(d.data, "handling", label) if "handling" in d.data else 0
             ),
             armor=_whole(d.data, "armor", label, 0) if "armor" in d.data else 0,
             condition_max=(
-                _whole(d.data, "condition_max", label, 1)
-                if "condition_max" in d.data
-                else 6
+                _whole(d.data, "condition_max", label, 1) if "condition_max" in d.data else 6
             ),
             fuel_max=_whole(d.data, "fuel_max", label, 0) if "fuel_max" in d.data else 6,
             seats=_whole(d.data, "seats", label, 1) if "seats" in d.data else 2,
@@ -8905,9 +8899,7 @@ def _load_recipes(
             inputs=_load_item_list(d.data.get("inputs"), label, character.items),
             tools=tools,
             skill=skill,
-            difficulty=_whole(d.data, "difficulty", label, 1)
-            if "difficulty" in d.data
-            else 8,
+            difficulty=_whole(d.data, "difficulty", label, 1) if "difficulty" in d.data else 8,
             hours=_whole(d.data, "hours", label, 0) if "hours" in d.data else 1,
             output={
                 "item": output_item,
@@ -8964,9 +8956,7 @@ def _load_improvements(
             cost=_load_item_list(d.data.get("cost"), label, character.items),
             hours=_whole(d.data, "hours", label, 0) if "hours" in d.data else 4,
             skill=skill,
-            difficulty=_whole(d.data, "difficulty", label, 1)
-            if "difficulty" in d.data
-            else 8,
+            difficulty=_whole(d.data, "difficulty", label, 1) if "difficulty" in d.data else 8,
             defense=_whole(d.data, "defense", label, 0) if "defense" in d.data else 0,
             security=_whole(d.data, "security", label, 0) if "security" in d.data else 0,
             comfort=_whole(d.data, "comfort", label, 0) if "comfort" in d.data else 0,
@@ -9047,9 +9037,7 @@ def _load_conditions(
             raise ContentError(f"{label}: 'level_counter' names no counter ({level_counter!r})")
         far_mode = _optional_text(d.data, "attack_against_far", label) or ""
         if far_mode and far_mode not in CONDITION_ROLL_MODES:
-            raise ContentError(
-                f"{label}: 'attack_against_far' must be advantage or disadvantage"
-            )
+            raise ContentError(f"{label}: 'attack_against_far' must be advantage or disadvantage")
         condition_immunities = _names(d.data, "condition_immunities", label)
         conditions[d.id] = ConditionRules(
             id=d.id,
@@ -9099,8 +9087,7 @@ def _check_imposes(
         for condition_id in feature.imposes:
             if condition_id not in conditions:
                 raise ContentError(
-                    f"{template}: feature {feature.id!r} imposes unknown condition "
-                    f"{condition_id!r}"
+                    f"{template}: feature {feature.id!r} imposes unknown condition {condition_id!r}"
                 )
 
 
@@ -10459,9 +10446,7 @@ def _check_noise(op: Mapping[str, Any], check: _EffectCheck) -> None:
 def _check_clock(op: Mapping[str, Any], check: _EffectCheck) -> None:
     if not isinstance(op.get("id"), str) or not op["id"].strip():
         raise ContentError(f"{check.label}: 'clock.id' must be a clock name")
-    if "delta" in op and (
-        isinstance(op["delta"], bool) or not isinstance(op["delta"], int)
-    ):
+    if "delta" in op and (isinstance(op["delta"], bool) or not isinstance(op["delta"], int)):
         raise ContentError(f"{check.label}: 'clock.delta' must be a whole number")
     if "set" in op and (isinstance(op["set"], bool) or not isinstance(op["set"], int)):
         raise ContentError(f"{check.label}: 'clock.set' must be a whole number")

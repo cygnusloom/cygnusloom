@@ -146,7 +146,9 @@ def test_a_local_map_can_be_restyled(client_factory):
 def test_the_world_map_page_draws_the_roads(client_factory):
     client, campaign_id, tools = _campaign(client_factory)
     _basin(tools)
-    tools.create_location("Nine Bridge", "A rail bridge over the narrows.", discovered=True, x=4, y=1)
+    tools.create_location(
+        "Nine Bridge", "A rail bridge over the narrows.", discovered=True, x=4, y=1
+    )
     tools.create_road("Route 9", "highway", ROAD, discovered=True)
     body = client.get(f"/campaigns/{campaign_id}").text
     assert 'class="map-road"' in body
