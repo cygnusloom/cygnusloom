@@ -1243,8 +1243,7 @@ def create_road(
             "another name"
         )
     if road_kind not in kinds:
-        choices = ", ".join(sorted(kinds)) or "none"
-        raise InvalidInput(f"{road_kind!r} is not a road kind. The road kinds are: {choices}.")
+        raise InvalidInput(_no_such_road_kind(road_kind, kinds))
     if not isinstance(discovered, bool):
         raise InvalidInput("discovered must be true or false")
     corners = _road_points(points)
@@ -1285,8 +1284,7 @@ def update_road(
         raise InvalidInput(f"there is no road named {name!r}")
     chosen_kind = where.kind if road_kind is None else road_kind
     if chosen_kind not in kinds:
-        choices = ", ".join(sorted(kinds)) or "none"
-        raise InvalidInput(f"{chosen_kind!r} is not a road kind. The road kinds are: {choices}.")
+        raise InvalidInput(_no_such_road_kind(chosen_kind, kinds))
     corners = [tuple(point) for point in where.points] if points is None else _road_points(points)
     if discovered is not None and not isinstance(discovered, bool):
         raise InvalidInput("discovered must be true or false")
@@ -1303,6 +1301,22 @@ def update_road(
     )
     db.commit()
     return {"updated": "road", "name": where.name}
+
+
+def _no_such_road_kind(road_kind: str, kinds: Mapping[str, RoadKind]) -> str:
+    """Why a road cannot be laid with this kind.
+
+    A world whose rule set defines no roads draws none, and saying only that the kinds are "none"
+    leaves the GM guessing at another word: live sessions spent a call on each of "trail", "road",
+    and "path" before giving up. Such a road is the narration's, so say that.
+    """
+    if not kinds:
+        return (
+            "this world draws no roads, so there are no road kinds to choose: describe the road "
+            "in the narration and skip create_road"
+        )
+    choices = ", ".join(sorted(kinds))
+    return f"{road_kind!r} is not a road kind. The road kinds are: {choices}."
 
 
 def _road_points(points: Sequence[Sequence[float]]) -> list[tuple[float, float]]:

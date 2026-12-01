@@ -4,13 +4,6 @@ Tackle triaged issues in the order presented (untraiged issues have no particula
 
 # Untriaged Issues
 
-* Roads in a world with no road kinds. Two live D&D SRD sessions in a row had the GM try
-  `create_road` with an invented kind ("trail", then "road" and "path") and be refused with
-  "'trail' is not a road kind. The road kinds are: none." The tool is offered even though no
-  call can ever succeed, and the refusal does not say what to do instead, so the GM spends a
-  round per attempt. Either leave the road tools out of a world that has no kinds, or have the
-  refusal say the roads are narrated rather than drawn.
-
 * Hordes: `roll_move` rejects a stat the move does not use (a live run asked for Scavenge with Know-how). The refusal is clear and the GM retries, but the move tool schema or the Hordes prompt should name the stat each move rolls so the model does not have to guess.
 
 # Triaged Issues

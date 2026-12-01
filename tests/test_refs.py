@@ -109,6 +109,31 @@ def test_a_maker_tool_takes_a_name_it_has_not_been_given_yet(
     assert seen, "no maker tool was checked"
 
 
+def test_an_item_a_character_buys_or_is_given_is_named_not_looked_up(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A catalogue is a convenience, not a gate: a character can buy or be given an item no rule
+    set lists, naming it and its price. Marking the argument as a catalogue ref took that away,
+    and a live shop visit spent seven calls on refusals for rope and a lantern.
+    """
+    for rule_set in content_library().rule_sets.values():
+        for name in ("buy_item", "give_item", "place_object"):
+            tool = rule_set.tool_calls.get(name)
+            if tool is None:
+                continue
+            prop = tool.parameters["properties"].get("item")
+            assert prop is not None, name
+            assert not prop.get("ref_kind"), f"{name}.item takes any item name"
+
+
+def test_equipping_armor_names_a_carried_item(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """The handler matches the armour against what the character carries, so that is the kind."""
+    tool = rules_for("dnd-srd-2024").tool_calls["equip_armor"]
+    assert tool.parameters["properties"]["item"]["ref_kind"] == "carried_item"
+
+
 def test_a_place_object_takes_the_place_by_handle(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:

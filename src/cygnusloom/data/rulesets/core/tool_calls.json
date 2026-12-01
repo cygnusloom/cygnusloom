@@ -1212,8 +1212,7 @@
         },
         "item": {
           "type": "string",
-          "description": "Its ref, from find or the world state.",
-          "ref_kind": "item"
+          "description": "The name of an item in the object, if any."
         },
         "item_size": {
           "type": "string",
@@ -2685,8 +2684,7 @@
         },
         "item": {
           "type": "string",
-          "description": "Its ref, from find or the world state.",
-          "ref_kind": "item"
+          "description": "The name of the item."
         },
         "size": {
           "type": "string",
@@ -2854,8 +2852,7 @@
         },
         "item": {
           "type": "string",
-          "description": "Its ref, from find or the world state.",
-          "ref_kind": "item"
+          "description": "The name of the item, as listed in the catalogue when it is there."
         },
         "price": {
           "type": "integer",

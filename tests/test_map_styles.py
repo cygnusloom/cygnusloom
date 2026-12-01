@@ -12,7 +12,7 @@ import pytest
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import load_state, name_key
 from cygnusloom.services.views import map_view
-from tests.factories import db, rules_for
+from tests.factories import campaign_ready_fast, db, rules_for, tools_for
 from tests.test_hordes import _campaign
 
 RULE_SET = "hordes"
@@ -24,6 +24,20 @@ BASIN = [[-10.0, -8.0], [10.0, -8.0], [10.0, 8.0], [-10.0, 8.0]]
 def _basin(tools) -> None:
     """Ground for a road to run over."""
     tools.create_region("The Basin", "farmland", BASIN, discovered=True)
+
+
+def test_a_world_with_no_roads_says_the_road_is_narrated(client_factory):
+    """A rule set that draws no roads cannot be given one, and telling the GM only that the kinds
+    are "none" made it try trail, road, and path in turn across three live sessions."""
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    tools = tools_for(_client.app, campaign_id)
+    assert not rules_for().roads, "the neutral rule set draws no roads"
+
+    with pytest.raises(InvalidInput) as refused:
+        tools.create_road("The Old Road", "trail", ROAD)
+
+    assert "draws no roads" in str(refused.value)
+    assert "narration" in str(refused.value)
 
 
 def test_a_road_is_laid_and_drawn_on_the_map(client_factory):

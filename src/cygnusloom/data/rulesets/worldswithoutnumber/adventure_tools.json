@@ -668,7 +668,7 @@
         },
         "item": {
           "type": "string",
-          "ref_kind": "item",
+          "ref_kind": "carried_item",
           "description": "The carried armor or shield's ref, from find, or its catalogue id."
         },
         "equipped": {
