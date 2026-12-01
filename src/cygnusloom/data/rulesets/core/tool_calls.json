@@ -67,7 +67,7 @@
         },
         "terrain": {
           "type": "string",
-          "description": "The id of the terrain kind this ground is."
+          "description": "The id of a terrain kind from map_options' world terrains, such as bog, fen, moor, hills, or coast."
         },
         "points": {
           "type": "array",
@@ -1788,7 +1788,7 @@
               },
               "detail": {
                 "type": "string",
-                "description": "The fact itself, as one or two sentences the table can use."
+                "description": "The fact itself, as one or two sentences the table can use, at most 400 characters."
               }
             },
             "required": [
@@ -1815,7 +1815,7 @@
         },
         "detail": {
           "type": "string",
-          "description": "The fact itself, as one or two sentences the table can use."
+          "description": "The fact itself, as one or two sentences the table can use, at most 400 characters."
         }
       },
       "required": [
@@ -3148,7 +3148,7 @@
             "feature",
             "move"
           ],
-          "description": "What sort of thing to look for."
+          "description": "What sort of thing to look for. A place is place, not location, and a person is character."
         },
         "query": {
           "type": "string",

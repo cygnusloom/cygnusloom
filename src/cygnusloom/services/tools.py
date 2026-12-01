@@ -186,8 +186,10 @@ _CHARACTER_OPTIONS_SCHEMA = {
     ),
     "additionalProperties": True,
 }
-# Short choice lists are cheaper to keep than to have the model guess and retry a tool round.
-_WIRE_SMALL_ENUM = 20
+# Short choice lists are cheaper to keep than to have the model guess and retry a tool round. The
+# line is set to hold a tool's whole fixed vocabulary — `find`'s kinds are the longest at 21 — and
+# stays far below a rule set's content ids, which the lookup tools hand out one call at a time.
+_WIRE_SMALL_ENUM = 24
 
 
 @dataclass(frozen=True)

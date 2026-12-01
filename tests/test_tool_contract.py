@@ -13,7 +13,7 @@ import json
 import pytest
 
 from cygnusloom.content.library import DATA_DIR, ContentLibrary
-from cygnusloom.services.tools import tool_specs
+from cygnusloom.services.tools import WIRE_TOOL_SCHEMA_MODES, tool_specs, wire_tool_specs
 from cygnusloom.services.world import WorldTools
 from tests.conftest import bundled_library
 from tests.support import content_tree
@@ -117,6 +117,28 @@ def test_item_size_choices_come_from_each_rulesets_item_data() -> None:
                 continue
             size = call.parameters["properties"]["size"]
             assert size["enum"] == list(rule_set.item_sizes), (rule_set_id, tool_id)
+
+
+@pytest.mark.parametrize("rule_set_id", RULE_SETS)
+def test_find_states_the_kinds_it_accepts_on_the_wire(rule_set_id: str) -> None:
+    """`find` is how every other tool's argument is looked up, so nothing can look it up itself: the
+    wire schema is the only place a model can read its kinds. A kind it has to guess is a refused
+    call, so every wire mode names them, as an enum or in the description.
+
+    A live run wrote `kind: location` for `place` and lost a round to it; that is the failure this
+    guards."""
+    calls = bundled_library().rule_sets[rule_set_id].tool_calls
+    kinds = list(calls["find"].parameters["properties"]["kind"]["enum"])
+    for mode in WIRE_TOOL_SCHEMA_MODES:
+        wired = {
+            spec["function"]["name"]: spec["function"]["parameters"]
+            for spec in wire_tool_specs(calls, mode=mode) or []
+        }
+        kind = wired["find"]["properties"]["kind"]
+        stated = kind.get("enum") or [
+            option for option in kinds if option in str(kind.get("description", ""))
+        ]
+        assert stated == kinds, f"{mode} hides {sorted(set(kinds) - set(stated))}"
 
 
 @pytest.mark.parametrize("rule_set_id", RULE_SETS)
