@@ -1,0 +1,23 @@
+[
+  {
+    "type": "rule_set",
+    "id": "roadless",
+    "name": "Roadless set",
+    "description": "A rule set whose world draws no roads, for tests."
+  },
+  {
+    "type": "road",
+    "id": "highway",
+    "disabled": true
+  },
+  {
+    "type": "road",
+    "id": "street",
+    "disabled": true
+  },
+  {
+    "type": "road",
+    "id": "track",
+    "disabled": true
+  }
+]

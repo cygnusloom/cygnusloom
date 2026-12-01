@@ -4814,7 +4814,7 @@ def _rule_set_table_genres(definitions: Sequence[Definition], template: str) -> 
 # loader.
 META_KEYS = frozenset({"extends", "patch", "remove", "disabled"})
 # The definition types the optional defaults layer understands.
-DEFAULT_DEFINITION_TYPES = frozenset({"clock", "rest", "world_terrain", "prompt", "tool_call"})
+DEFAULT_DEFINITION_TYPES = frozenset({"clock", "rest", "world_terrain", "prompt", "tool_call", "road"})
 
 
 def _strip_meta(data: Mapping[str, Any], kind: str = "") -> dict[str, Any]:

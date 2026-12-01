@@ -1,0 +1,27 @@
+[
+  {
+    "type": "road",
+    "id": "highway",
+    "name": "Highway",
+    "color": "#edb457",
+    "width": 1.0,
+    "rule": "A paved or well-kept highway. The fastest way between towns, and the most exposed."
+  },
+  {
+    "type": "road",
+    "id": "street",
+    "name": "Street",
+    "color": "#fbf8ee",
+    "width": 0.6,
+    "rule": "A street within a town. It reaches the places along it and carries noise."
+  },
+  {
+    "type": "road",
+    "id": "track",
+    "name": "Track",
+    "color": "#b9a37c",
+    "width": 0.4,
+    "dashed": true,
+    "rule": "A dirt track or overgrown lane. Slower going, but quiet."
+  }
+]

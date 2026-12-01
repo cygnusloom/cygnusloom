@@ -142,6 +142,24 @@ def test_find_states_the_kinds_it_accepts_on_the_wire(rule_set_id: str) -> None:
 
 
 @pytest.mark.parametrize("rule_set_id", RULE_SETS)
+def test_every_ruleset_can_lay_a_road(rule_set_id: str) -> None:
+    """A road's kind comes from the rule set's own roads, and the core map prompt tells the GM to
+    lay one whenever the story opens a road between places. A rule set with no road kinds therefore
+    offers a call that can only be refused: live play spent two of them in one turn, inventing a
+    kind for each. The defaults layer holds the kinds every world can use."""
+    rule_set = bundled_library().rule_sets[rule_set_id]
+    assert rule_set.roads, rule_set_id
+    assert {"create_road", "update_road"} <= set(rule_set.tool_calls), rule_set_id
+
+
+def test_a_ruleset_keeps_the_road_kinds_it_defines() -> None:
+    """A default supplies a kind the rule set does not define; the rule set's own words win."""
+    hordes = bundled_library().rule_sets["hordes"]
+    assert list(hordes.roads) == ["highway", "street", "track", "rail"]
+    assert hordes.roads["track"].rule.startswith("A dirt track, fire road")
+
+
+@pytest.mark.parametrize("rule_set_id", RULE_SETS)
 def test_every_tool_has_one_resolvable_handler(rule_set_id: str) -> None:
     calls = bundled_library().rule_sets[rule_set_id].tool_calls
     names: set[str] = set()
