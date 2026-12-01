@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import Callable
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from cygnusloom.llm.base import ToolRequest
+from cygnusloom.rules.context import ToolContext
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     NPC_KIND,
@@ -17,6 +21,7 @@ from cygnusloom.services.events import (
     Storyline,
     name_key,
 )
+from cygnusloom.services.tools import ToolRun, run_tool
 
 from .conftest import content_library
 from .factories import (
@@ -111,6 +116,52 @@ def test_a_place_object_takes_the_place_by_handle(
     properties = tool.parameters["properties"]
     assert properties["place"]["ref_kind"] == "place"
     assert not properties["name"].get("ref_kind")
+
+
+def test_the_tool_layer_places_an_object_named_after_nothing_it_holds(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A live round could not place a tally stick: the tool layer resolved the object's own name
+    as a place, so the call was refused with the list of places.
+
+    Calling the service directly never showed it, because the marking only takes effect in the
+    tool layer that resolves refs before the handler runs.
+    """
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    place = next(iter(open_campaign(app, campaign_id).places.values()))
+    ctx = ToolContext(
+        world=world,
+        speak=_never_awaited,
+        ooc=lambda no_narration: None,
+        rules={},
+        lookup_tools={},
+    )
+    request = ToolRequest(
+        id="call_1",
+        name="place_object",
+        arguments=json.dumps(
+            {
+                "place": place.ref,
+                "name": "Sedge's tally stick",
+                "contents": "A hazel stick notched in dozens of small cuts.",
+                "hidden": False,
+                "cause": "the GM stocked it",
+            }
+        ),
+    )
+
+    run = asyncio.run(run_tool(rules_for().tool_calls, request, None, ctx))
+
+    assert isinstance(run, ToolRun)
+    data = json.loads(run.output)
+    assert "error" not in data, run.output
+    assert data["name"] == "Sedge's tally stick"
+    assert data["ref"]
+
+
+async def _never_awaited(*_args: object) -> None:
+    return None
 
 
 def test_a_rename_refuses_a_name_another_entity_holds(
