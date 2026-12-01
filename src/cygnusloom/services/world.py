@@ -303,6 +303,11 @@ _REFUSAL_SAFE_TOOLS = frozenset(
 )
 
 
+def _with_article(phrase: str) -> str:
+    """A noun phrase with its article, so a refusal reads "spend an action" rather than "a action"."""
+    return f"{'an' if phrase[:1].lower() in 'aeiou' else 'a'} {phrase}"
+
+
 def _turn_tool_names(messages: Sequence[Mapping[str, Any]]) -> list[str]:
     """The tool names called so far in the open turn, from its recorded messages."""
     names: list[str] = []
@@ -3849,7 +3854,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                     state,
                     character.name,
                     player_control=player_control,
-                    action=f"spend a {resource.replace('_', ' ')}",
+                    action=f"spend {_with_article(resource.replace('_', ' '))}",
                 )
                 if error is not None:
                     raise InvalidInput(error)
