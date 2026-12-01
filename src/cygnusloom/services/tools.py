@@ -14,6 +14,7 @@ from typing import Any
 
 from cygnusloom.content.library import (
     CONTEXT_ARGUMENT,
+    PASS_REF_KEY,
     PROMPT_ARGUMENT,
     MoveChoice,
     PlayerInput,
@@ -1358,6 +1359,11 @@ def _resolve_refs(
                 resolved = resolver(value.strip(), str(prop["ref_kind"]))
             except InvalidInput as exc:
                 return str(exc)
+            if prop.get(PASS_REF_KEY):
+                # The handler changes the name, so it is given the handle that names the thing
+                # rather than the name it currently has.
+                arguments[key] = value.strip()
+                continue
             target = str(prop.get("ref_as") or key)
             if target != key:
                 arguments.pop(key, None)

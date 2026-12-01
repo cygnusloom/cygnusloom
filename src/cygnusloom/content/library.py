@@ -83,6 +83,9 @@ ENUM_FROM_KEY = "enum_from"
 REF_KIND_KEY = "ref_kind"
 # The schema key naming the handler parameter a `ref` argument reaches.
 REF_AS_KEY = "ref_as"
+# The schema key saying the handler needs the handle itself, not the name it names. Rename is the
+# case: it changes the name, so it cannot be handed one.
+PASS_REF_KEY = "pass_ref"
 # The engine passes its ToolContext to a function that declares this parameter. The model
 # never sees it, so it must not appear in a tool's schema.
 CONTEXT_ARGUMENT = "ctx"
@@ -11292,6 +11295,7 @@ SCHEMA_KEYS = frozenset(
         "enum_from",
         "ref_kind",
         "ref_as",
+        "pass_ref",
     }
 )
 UNSUPPORTED_SCHEMA_KEYS = ("$ref", "anyOf", "oneOf", "allOf")

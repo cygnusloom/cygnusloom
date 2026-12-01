@@ -228,13 +228,16 @@ def take_object(
         ObjectTaken(object_id=obj.id, name=taker.name, contents=obj.contents, cause=cause),
     )
     db.commit()
-    return {
+    result: dict[str, Any] = {
         "object": _label(obj),
-        "ref": item_handle(db, campaign_id, taker.name, item) if item else "",
         "character": taker.name,
         "currency": obj.currency,
         "item": item,
     }
+    if item:
+        # An item taken is carried from here on, so the result names the handle it now has.
+        result["ref"] = item_handle(db, campaign_id, taker.name, item)
+    return result
 
 
 def _label(obj: WorldObject) -> str:

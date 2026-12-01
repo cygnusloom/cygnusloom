@@ -233,6 +233,40 @@ def test_every_kind_keeps_its_handle_across_a_cold_fold(client_factory):
     assert open_campaign(client.app, campaign_id).places[place["ref"]].name == "Tin Yard"
 
 
+def test_the_rename_tool_is_given_the_handle_rather_than_the_name(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """Rename changes the name, so the tool layer cannot hand it the name it currently has.
+
+    Every other ref argument reaches its handler as the display name; rename is the one tool that
+    needs the handle, and a live turn found it being handed the name: 'there is no character or
+    place with ref \'Wren\'' for the very character it was naming.
+    """
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    pc = open_campaign(app, campaign_id).pcs()[0]
+    ctx = ToolContext(
+        world=world,
+        speak=_never_awaited,
+        ooc=lambda no_narration: None,
+        rules={},
+        lookup_tools={},
+    )
+    request = ToolRequest(
+        id="call_1",
+        name="rename",
+        arguments=json.dumps({"ref": pc.ref, "name": "Ada the Grey"}),
+    )
+
+    run = asyncio.run(run_tool(rules_for().tool_calls, request, None, ctx))
+
+    assert isinstance(run, ToolRun)
+    data = json.loads(run.output)
+    assert "error" not in data, run.output
+    renamed = open_campaign(app, campaign_id).characters[pc.ref]
+    assert renamed.name == "Ada the Grey"
+
+
 def test_a_rename_refuses_a_name_another_entity_holds(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:

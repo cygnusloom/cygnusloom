@@ -3104,6 +3104,7 @@
         "ref": {
           "type": "string",
           "ref_kind": "character",
+          "pass_ref": true,
           "description": "Its ref, from find or the world state."
         },
         "name": {
