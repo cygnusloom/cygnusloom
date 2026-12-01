@@ -310,7 +310,28 @@ def resolve(state: Any, ref: str, kind: str, *, content: Mapping[str, Mapping[st
             located = _custom_feature(state, wanted)
             if located is not None:
                 return located
-    raise RefError(f"there is no {kind_label(kind)} with ref {wanted!r}; {_available(registry, kind, state, content)}")
+    pointer = _near_miss(registry, wanted, kind, state)
+    raise RefError(
+        f"there is no {kind_label(kind)} with ref {wanted!r}; "
+        f"{pointer}{_available(registry, kind, state, content)}"
+    )
+
+
+def _near_miss(registry: RefRegistry, wanted: str, kind: str, state: Any) -> str:
+    """A pointer to the handle a display name was asking for, or an empty string.
+
+    A ref is matched exactly, so writing a name where a handle belongs is an error. The commonest
+    near miss is a name written the way the prompt shows it, whose handle is that name slugged:
+    saying so turns a wasted round into an immediate correction, and it never picks between two
+    candidates, because a handle is unique and a slug names at most one of them.
+    """
+    candidate = slug(wanted)
+    if not candidate or candidate == wanted:
+        return ""
+    found = registry.get(candidate)
+    if found is None or not _matches(found, kind, state):
+        return ""
+    return f"the {kind_label(kind)} {getattr(found, 'name', candidate)!r} is {candidate!r}; "
 
 
 def _kind_of(entity: Any) -> str:

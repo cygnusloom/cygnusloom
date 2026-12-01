@@ -91,6 +91,41 @@ def test_a_rename_refuses_an_unknown_ref(
         world.rename("nobody", "Someone Else")
 
 
+def test_a_refusal_points_at_the_handle_a_name_was_asking_for(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """Writing a display name where a handle belongs is still an error, but the error names the
+    handle, so the GM corrects itself in the same round instead of guessing again.
+
+    Live sessions lost a round to this on roughly every third entity call, each time to a name
+    the campaign had just shown the GM beside its handle.
+    """
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    pc = open_campaign(app, campaign_id).pcs()[0]
+
+    with pytest.raises(InvalidInput) as refused:
+        world.resolve_ref(pc.name, "character")
+
+    assert pc.ref in str(refused.value)
+    assert "is " in str(refused.value)
+
+
+def test_a_refusal_never_invents_a_handle_for_something_that_is_not_there(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A near miss is a pointer to a real handle, so an entity the campaign does not hold is
+    reported as missing rather than quietly found by its slug."""
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+
+    with pytest.raises(InvalidInput) as refused:
+        world.resolve_ref("Mother Auva Callow", "character")
+
+    assert "there is no character with ref 'Mother Auva Callow'" in str(refused.value)
+    assert "mother-auva-callow" not in str(refused.value)
+
+
 def test_find_lists_a_kind_and_returns_refs(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
