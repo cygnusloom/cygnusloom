@@ -390,7 +390,8 @@ class VehicleSlotTile:
 
 @dataclass(frozen=True)
 class VehicleSlotGroup:
-    """One kind of space on a vehicle, drawn as a row of tiles."""
+    """One kind of space off the vehicle's outline, drawn as a row of tiles: the roof, or
+    space a fitting added beyond the outline."""
 
     id: str
     name: str
@@ -406,9 +407,23 @@ class VehicleSlotGroup:
 
 
 @dataclass(frozen=True)
+class VehicleCell:
+    """One grid cell of a vehicle: a fixed part such as a wheel, a fitting, or an empty slot."""
+
+    kind: str
+    fixed: bool = False
+    label: str = ""
+    icon: str = ""
+    detail: str = ""
+    filled: bool = False
+    continued: bool = False
+    custom: bool = False
+
+
+@dataclass(frozen=True)
 class VehiclePanel:
-    """A vehicle as the player sees it: its state and its slots laid out as tiles, so the
-    improvements and the space they take up are visible at a glance."""
+    """A vehicle as the player sees it: its outline drawn as a grid of parts and slots, with
+    the fittings that fill them, plus the space that sits off the outline such as the roof."""
 
     ref: str
     name: str
@@ -428,12 +443,198 @@ class VehiclePanel:
     location: str
     here: bool
     notes: tuple[str, ...]
-    groups: tuple[VehicleSlotGroup, ...]
+    # The outline, front row first. A None cell is open space outside the vehicle.
+    rows: tuple[tuple[VehicleCell | None, ...], ...]
+    columns: int
+    strips: tuple[VehicleSlotGroup, ...]
     fittings: tuple[dict[str, Any], ...]
     defense: int = 0
     security: int = 0
     comfort: int = 0
     storage: int = 0
+
+
+# How a fixed part of the outline is drawn. A part is always there and takes no slot.
+VEHICLE_PART_ICONS = {
+    "wheel": "wheel",
+    "frame": "barricade",
+    "seat": "chair",
+    "engine": "generator",
+    "windshield": "window",
+}
+VEHICLE_PART_LABELS = {
+    "wheel": "Wheel",
+    "frame": "Frame",
+    "seat": "Seat",
+    "engine": "Engine",
+    "windshield": "Windscreen",
+}
+
+
+def _default_outline(
+    capacity: Mapping[str, Mapping[str, int]],
+) -> tuple[tuple[str | None, ...], ...]:
+    """A plain outline for a vehicle whose definition gives none: one row per slot kind, as wide
+    as the roomiest kind. It keeps a third-party vehicle drawable without a hand-made shape."""
+    kinds = [(kind, int(entry.get("capacity", 0))) for kind, entry in capacity.items()]
+    kinds = [(kind, count) for kind, count in kinds if count > 0]
+    if not kinds:
+        return ()
+    width = max(count for _, count in kinds)
+    return tuple(
+        tuple(kind if index < count else None for index in range(width)) for kind, count in kinds
+    )
+
+
+def _vehicle_fittings(state: CampaignState, vehicle: Any) -> list[Any]:
+    """This vehicle's fittings, in the order they fill its space."""
+    key = alias_key(vehicle.name)
+    return sorted(
+        (
+            improvement
+            for improvement in state.improvements.values()
+            if improvement.owner_kind == "vehicle" and alias_key(improvement.site) == key
+        ),
+        key=lambda improvement: improvement.name.casefold(),
+    )
+
+
+def _fitting_look(improvement: Any, definitions: Mapping[str, Any]) -> tuple[str, str]:
+    """A fitting's icon and the line under its name on a tile."""
+    found = definitions.get(improvement.improvement)
+    icon = found.icon if found is not None and found.icon else ""
+    if not icon and improvement.custom:
+        icon = "workshop"
+    detail = "complete" if improvement.completed else f"{improvement.progress}/{improvement.target}"
+    return icon, detail
+
+
+def _fit_tiles(
+    state: CampaignState,
+    vehicle: Any,
+    layout: tuple[tuple[str | None, ...], ...],
+    capacity: Mapping[str, Mapping[str, int]],
+    definitions: Mapping[str, Any],
+    slot_kinds: Mapping[str, Any],
+) -> tuple[tuple[tuple[VehicleCell | None, ...], ...], int, tuple[VehicleSlotGroup, ...]]:
+    """Lay the vehicle's fittings into its outline, front row first, and collect the space that
+    has no place on the outline into strips. A fitting that needs more room than the outline
+    shows carries on into its strip. `capacity` is the total and used space per slot kind, and
+    `slot_kinds` names each kind for a strip."""
+    fittings = _vehicle_fittings(state, vehicle)
+    columns = max((len(row) for row in layout), default=0)
+    # Where each kind can be fitted on the outline, in reading order.
+    places: dict[str, list[tuple[int, int]]] = {}
+    for row_index, row in enumerate(layout):
+        for column_index, cell in enumerate(row):
+            if cell is not None and cell in capacity:
+                places.setdefault(cell, []).append((row_index, column_index))
+    # The outline has this many cells of each kind; capacity beyond that is drawn as a strip.
+    outline = {kind: len(spots) for kind, spots in places.items()}
+    filled: dict[tuple[int, int], VehicleCell] = {}
+    poured: dict[str, list[VehicleSlotTile]] = {}
+    for improvement in fittings:
+        if not improvement.slot:
+            continue
+        icon, detail = _fitting_look(improvement, definitions)
+        spots = places.get(improvement.slot, [])
+        for index in range(max(1, improvement.slots)):
+            if spots:
+                position = spots.pop(0)
+                filled[position] = VehicleCell(
+                    kind=improvement.slot,
+                    label=improvement.name,
+                    icon=icon,
+                    detail=detail,
+                    filled=True,
+                    continued=index > 0,
+                    custom=improvement.custom,
+                )
+            else:
+                poured.setdefault(improvement.slot, []).append(
+                    VehicleSlotTile(
+                        kind=improvement.slot,
+                        filled=True,
+                        name=improvement.name,
+                        icon=icon,
+                        detail=detail,
+                        continued=index > 0,
+                        custom=improvement.custom,
+                    )
+                )
+    rows: list[tuple[VehicleCell | None, ...]] = []
+    for row_index, row in enumerate(layout):
+        cells: list[VehicleCell | None] = []
+        for column_index, cell in enumerate(row):
+            if cell is None:
+                cells.append(None)
+            elif cell not in capacity:
+                cells.append(
+                    VehicleCell(
+                        kind=cell,
+                        fixed=True,
+                        label=VEHICLE_PART_LABELS.get(cell, cell.replace("-", " ").title()),
+                        icon=VEHICLE_PART_ICONS.get(cell, ""),
+                    )
+                )
+            else:
+                kind_definition = slot_kinds.get(cell)
+                cells.append(
+                    filled.get(
+                        (row_index, column_index),
+                        VehicleCell(
+                            kind=cell,
+                            label=(
+                                kind_definition.name
+                                if kind_definition is not None
+                                else cell.replace("-", " ").title()
+                            ),
+                            icon=(kind_definition.icon if kind_definition is not None else ""),
+                        ),
+                    )
+                )
+        rows.append(tuple(cells))
+    strips: list[VehicleSlotGroup] = []
+    for kind, entry in capacity.items():
+        spare = max(0, int(entry.get("capacity", 0)) - outline.get(kind, 0))
+        tiles = poured.get(kind, [])
+        if spare == 0 and not tiles:
+            continue
+        kind_definition = slot_kinds.get(kind)
+        while len(tiles) < spare:
+            tiles.append(VehicleSlotTile(kind=kind))
+        strips.append(
+            VehicleSlotGroup(
+                id=kind,
+                name=(
+                    kind_definition.name
+                    if kind_definition is not None
+                    else kind.replace("-", " ").title()
+                ),
+                icon=kind_definition.icon
+                if kind_definition is not None and kind_definition.icon
+                else "",
+                description=kind_definition.description if kind_definition is not None else "",
+                capacity=int(entry.get("capacity", 0)),
+                used=int(entry.get("used", 0)),
+                tiles=tuple(tiles),
+            )
+        )
+    return tuple(rows), columns, tuple(strips)
+
+
+def _fitted_total(
+    state: CampaignState,
+    vehicle: Any,
+    definitions: Mapping[str, Any],
+    field: str,
+) -> int:
+    """The total of one stat, such as defense, that a vehicle's finished fittings grant."""
+    return sum(
+        int(getattr(definitions.get(improvement.improvement), field, 0) or 0)
+        for improvement in _vehicle_fittings(state, vehicle)
+        if improvement.completed and improvement.improvement in definitions
+    )
 
 
 def vehicle_panels(
@@ -443,13 +644,14 @@ def vehicle_panels(
     pc_location: str | None = None,
     vehicles: Mapping[str, Any] | None = None,
 ) -> tuple[VehiclePanel, ...]:
-    """Every party vehicle, the one the player is with first, with its space laid out as tiles.
-    `slots` are the rule set's vehicle slot kinds; `improvements` its definitions, used only for
-    a fitting's icon when it has one."""
+    """Every party vehicle, the one the player is with first, with its outline drawn as a grid
+    of parts and slots. `slots` are the rule set's vehicle slot kinds; `improvements` its
+    definitions, used for a fitting's icon; `vehicles` its vehicle definitions for the outline."""
     if not state.vehicles:
         return []
     definitions = improvements or {}
     vehicle_definitions = vehicles or {}
+    slot_kinds = slots or {}
     here = name_key(pc_location) if pc_location else ""
     ordered = sorted(
         state.vehicles.values(),
@@ -457,95 +659,20 @@ def vehicle_panels(
     )
     panels: list[VehiclePanel] = []
     for vehicle in ordered:
-        key = alias_key(vehicle.name)
-        fittings = sorted(
-            (
-                improvement
-                for improvement in state.improvements.values()
-                if improvement.owner_kind == "vehicle" and alias_key(improvement.site) == key
-            ),
-            key=lambda improvement: improvement.name.casefold(),
+        definition = vehicle_definitions.get(vehicle.definition)
+        layout = definition.layout if definition is not None and definition.layout else ()
+        capacity = vehicles_service.slot_layout(state, vehicle)
+        if not layout:
+            layout = _default_outline(capacity)
+        rows, columns, strips = _fit_tiles(
+            state, vehicle, layout, capacity, definitions, slot_kinds
         )
-        capacity = dict(vehicle.slots)
-        used: dict[str, int] = {}
-        for improvement in fittings:
-            if improvement.completed:
-                for kind, count in improvement.adds_slots.items():
-                    capacity[kind] = capacity.get(kind, 0) + count
-            if improvement.slot:
-                used[improvement.slot] = used.get(improvement.slot, 0) + max(
-                    1, improvement.slots
-                )
-        kinds = list(vehicle.slots)
-        for improvement in fittings:
-            for kind in (improvement.slot, *improvement.adds_slots):
-                if kind and kind not in kinds:
-                    kinds.append(kind)
-        groups: list[VehicleSlotGroup] = []
-        for kind in kinds:
-            definition = (slots or {}).get(kind)
-            total = capacity.get(kind, 0)
-            filled = used.get(kind, 0)
-            tiles: list[VehicleSlotTile] = []
-            for improvement in fittings:
-                if improvement.slot != kind:
-                    continue
-                icon = ""
-                found = definitions.get(improvement.improvement)
-                if found is not None and found.icon:
-                    icon = found.icon
-                elif improvement.custom:
-                    icon = "workshop"
-                detail = (
-                    "complete"
-                    if improvement.completed
-                    else f"{improvement.progress}/{improvement.target}"
-                )
-                tiles.append(
-                    VehicleSlotTile(
-                        kind=kind,
-                        filled=True,
-                        name=improvement.name,
-                        icon=icon,
-                        detail=detail,
-                        custom=improvement.custom,
-                    )
-                )
-                for _ in range(max(1, improvement.slots) - 1):
-                    tiles.append(
-                        VehicleSlotTile(
-                            kind=kind,
-                            filled=True,
-                            name=improvement.name,
-                            icon=icon,
-                            detail=detail,
-                            continued=True,
-                        )
-                    )
-            for _ in range(max(0, total - len(tiles))):
-                tiles.append(VehicleSlotTile(kind=kind))
-            groups.append(
-                VehicleSlotGroup(
-                    id=kind,
-                    name=definition.name if definition is not None else kind.replace("-", " ").title(),
-                    icon=definition.icon or "" if definition is not None else "",
-                    description=definition.description if definition is not None else "",
-                    capacity=total,
-                    used=filled,
-                    tiles=tuple(tiles),
-                )
-            )
         panels.append(
             VehiclePanel(
                 ref=vehicle.ref,
                 name=vehicle.name,
                 definition=vehicle.definition,
-                icon=(
-                    vehicle_definitions[vehicle.definition].icon
-                    if vehicle.definition in vehicle_definitions
-                    and vehicle_definitions[vehicle.definition].icon
-                    else ""
-                ),
+                icon=(definition.icon if definition is not None and definition.icon else ""),
                 description=vehicle.description,
                 speed=vehicle.speed,
                 handling=vehicle.handling,
@@ -560,28 +687,17 @@ def vehicle_panels(
                 location=vehicle.location,
                 here=bool(here and name_key(vehicle.location) == here),
                 notes=tuple(vehicle.notes),
-                groups=tuple(groups),
-                fittings=tuple(improvement_view(i) for i in fittings),
-                defense=sum(
-                    int(getattr(definitions.get(i.improvement), "defense", 0) or 0)
-                    for i in fittings
-                    if i.completed
+                rows=rows,
+                columns=columns,
+                strips=strips,
+                fittings=tuple(
+                    improvement_view(improvement)
+                    for improvement in _vehicle_fittings(state, vehicle)
                 ),
-                security=sum(
-                    int(getattr(definitions.get(i.improvement), "security", 0) or 0)
-                    for i in fittings
-                    if i.completed
-                ),
-                comfort=sum(
-                    int(getattr(definitions.get(i.improvement), "comfort", 0) or 0)
-                    for i in fittings
-                    if i.completed
-                ),
-                storage=sum(
-                    int(getattr(definitions.get(i.improvement), "storage", 0) or 0)
-                    for i in fittings
-                    if i.completed
-                ),
+                defense=_fitted_total(state, vehicle, definitions, "defense"),
+                security=_fitted_total(state, vehicle, definitions, "security"),
+                comfort=_fitted_total(state, vehicle, definitions, "comfort"),
+                storage=_fitted_total(state, vehicle, definitions, "storage"),
             )
         )
     return tuple(panels)

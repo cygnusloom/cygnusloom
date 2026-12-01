@@ -1508,5 +1508,10 @@
     "category": "spells",
     "path": "spells/force.svg",
     "label": "Force"
+  },
+  "wheel": {
+    "category": "objects",
+    "path": "objects/wheel.svg",
+    "label": "Wheel"
   }
 }

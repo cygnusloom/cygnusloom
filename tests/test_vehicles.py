@@ -191,13 +191,14 @@ def test_the_vehicle_panel_draws_slots_and_fittings(client_factory):
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
-    assert 'id="panel-vehicles"' in page.text
-    assert 'data-vehicle-set="side-vehicle"' in page.text
+    assert 'id="view-vehicle"' in page.text
+    assert 'data-view-target="vehicle"' in page.text
+    assert 'data-vehicle-set="page-vehicle"' in page.text
     assert 'data-vehicle-set="map-vehicle"' in page.text
     assert "Bunks" in page.text
-    assert "vehicle-slot filled" in page.text
-    assert "vehicle-slot empty" in page.text
-    assert "Cabin" in page.text
+    assert "vehicle-cell fitted" in page.text
+    assert "vehicle-cell slot" in page.text
+    assert "vehicle-cell part part-wheel" in page.text
 
 
 def test_the_vehicle_panel_fragment_renders_without_the_page(client_factory):

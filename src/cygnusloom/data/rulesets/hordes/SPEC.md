@@ -677,6 +677,7 @@ the party's moving base.
 | Cargo | inventory slots for gear and loot |
 | Noise | how loud it is; a drive raises the noise clock by this much |
 | Slots | the fitting space it has, by kind |
+| Layout | its outline from above: rows of parts, slot kinds, and open space |
 
 Vehicle types: bicycle (no fuel, quiet, slow), motorcycle (fast, loud, one
 seat), sedan (four seats), pickup (bed for cargo), van (six seats, gear), camper
@@ -738,17 +739,46 @@ vehicle starts with a number of each.
 
 ### The vehicle panel
 
-The party's vehicles are drawn as a panel of slot tiles: one group per slot
-kind, one tile per slot, and a fitting's name and progress on its tiles. Empty
-slots are dashed outlines, a fitting that takes several slots spans its tiles,
-and a custom fitting is marked as invented. A vehicle with several options is
-chosen with a chip row, so the map panel keeps its own choice.
+A vehicle is drawn the way a survival game draws one: from above, as a grid of
+tiles with the front at the top. The vehicle definition's `layout` gives that
+outline as rows of cells, each cell a fixed **part** or a **slot** kind:
 
-The panel appears twice: as a **Vehicle** tab in the always-shown map panel,
-which shows a compact version, and as a **Vehicle** tab in the sidebar, which
-shows the full card with slot descriptions, bonuses, and fuel capacity. Both
-work at phone widths: the slot groups wrap, tiles shrink to a minimum size, and
-nothing scrolls sideways.
+| Part | Meaning |
+|------|---------|
+| `wheel` | an axle |
+| `frame` | body panel, bumper, or hull |
+| `engine` | the engine bay |
+| `seat` | a seat, where it is not part of the cabin |
+| `windshield` | glass at the front |
+
+A `null` cell is open space outside the vehicle, which gives a car its hood, a
+boat its bow, and a bicycle its narrow frame. Fittings are poured into the
+outline's slot cells in reading order, front row first: a fitting's icon and
+name on its first cell, an ellipsis on the cells it carries on into, and its
+progress underneath. Empty slots keep their kind's icon and name at low
+contrast, so the diagram shows what could go where. A fitting that needs more
+room than the outline shows, or space a fitting added, becomes a **strip**
+under the outline, labelled with the kind and its used and total space. The roof
+is always a strip, because it sits above the outline rather than in it.
+
+- Every fitting the rule set defines has a `slot`; a fitting can also add space
+  (`adds_slots`) or fuel capacity (`adds_fuel`), which is how a roof rack, a
+  trailer, or extra tanks change the diagram.
+- A fitting the GM invents is drawn like any other and marked as invented, so
+  an improvised snorkel or welded ram sits in the same picture.
+- A vehicle a third party adds without a `layout` still draws: it falls back to
+  one row per slot kind, as wide as the roomiest kind.
+- Content validates the outline: every cell must name a part or a slot kind, and
+  the cells of each kind must add up to that vehicle's `slots`.
+
+The panel appears in three places: a compact **Vehicle** tab in the always-shown
+map panel, a **Vehicle** tab in the sidebar with the outline at a readable size
+plus bonuses and the fittings list, and the full-size **Vehicles** page in the
+workspace view, where the outline is large and the fittings and their
+descriptions sit beside it. A vehicle with several options is chosen with a chip
+row, so each place keeps its own choice. All three work at phone widths: the
+outline scales to the column, fitting names clamp to two lines, and nothing
+scrolls sideways.
 
 ## Exploration and rare loot
 

@@ -16,6 +16,13 @@
       "hold": 1,
       "chassis": 1
     },
+    "layout": [
+      [null, "wheel", null],
+      [null, "frame", null],
+      [null, "hold", null],
+      [null, "chassis", null],
+      [null, "wheel", null]
+    ],
     "travel_mode": "bike",
     "icon": "bicycle"
   },
@@ -37,6 +44,14 @@
       "hold": 1,
       "chassis": 1
     },
+    "layout": [
+      [null, "wheel", null],
+      [null, "frame", null],
+      [null, "cabin", null],
+      [null, "hold", null],
+      [null, "chassis", null],
+      [null, "wheel", null]
+    ],
     "km_per_fuel": 15,
     "travel_mode": "car",
     "icon": "motorcycle"
@@ -59,6 +74,15 @@
       "hold": 2,
       "chassis": 1
     },
+    "layout": [
+      ["frame", "windshield", "frame"],
+      ["frame", "engine", "frame"],
+      ["wheel", "cabin", "wheel"],
+      ["frame", "cabin", "frame"],
+      ["frame", "hold", "frame"],
+      ["wheel", "hold", "wheel"],
+      ["frame", "chassis", "frame"]
+    ],
     "km_per_fuel": 25,
     "travel_mode": "car",
     "icon": "car"
@@ -81,6 +105,16 @@
       "hold": 3,
       "chassis": 1
     },
+    "layout": [
+      ["frame", "windshield", "frame"],
+      ["frame", "engine", "frame"],
+      ["wheel", "cabin", "wheel"],
+      ["frame", "frame", "frame"],
+      ["frame", "hold", "frame"],
+      ["frame", "hold", "frame"],
+      ["wheel", "hold", "wheel"],
+      ["frame", "chassis", "frame"]
+    ],
     "km_per_fuel": 20,
     "travel_mode": "car",
     "icon": "truck"
@@ -103,6 +137,14 @@
       "hold": 4,
       "chassis": 1
     },
+    "layout": [
+      ["frame", "windshield", "windshield", "frame"],
+      ["wheel", "engine", "engine", "wheel"],
+      ["frame", "cabin", "cabin", "frame"],
+      ["frame", "hold", "hold", "frame"],
+      ["wheel", "hold", "hold", "wheel"],
+      ["frame", "chassis", "frame", "frame"]
+    ],
     "km_per_fuel": 20,
     "travel_mode": "car",
     "icon": "truck"
@@ -126,6 +168,14 @@
       "roof": 1,
       "chassis": 1
     },
+    "layout": [
+      ["frame", "windshield", "windshield", "frame"],
+      ["wheel", "engine", "engine", "wheel"],
+      ["frame", "cabin", "cabin", "frame"],
+      ["wheel", "cabin", "hold", "wheel"],
+      ["frame", "hold", "hold", "frame"],
+      ["frame", "chassis", "frame", "frame"]
+    ],
     "km_per_fuel": 20,
     "travel_mode": "car",
     "icon": "truck"
@@ -148,6 +198,15 @@
       "hold": 5,
       "chassis": 2
     },
+    "layout": [
+      ["frame", "windshield", "windshield", "frame"],
+      ["wheel", "engine", "engine", "wheel"],
+      ["frame", "cabin", "hold", "frame"],
+      ["wheel", "hold", "hold", "wheel"],
+      ["frame", "hold", "hold", "frame"],
+      ["frame", "chassis", "chassis", "frame"],
+      ["frame", "frame", "frame", "frame"]
+    ],
     "km_per_fuel": 15,
     "travel_mode": "car",
     "icon": "truck"
@@ -167,9 +226,18 @@
     "noise": 3,
     "slots": {
       "cabin": 1,
-      "hold": 4,
+      "hold": 5,
       "chassis": 3
     },
+    "layout": [
+      ["frame", "windshield", "windshield", "frame"],
+      ["wheel", "engine", "engine", "wheel"],
+      ["frame", "cabin", "hold", "frame"],
+      ["wheel", "hold", "hold", "wheel"],
+      ["frame", "hold", "hold", "frame"],
+      ["frame", "chassis", "chassis", "frame"],
+      ["wheel", "chassis", "frame", "wheel"]
+    ],
     "km_per_fuel": 15,
     "travel_mode": "car",
     "icon": "truck"
@@ -192,6 +260,14 @@
       "hold": 3,
       "chassis": 1
     },
+    "layout": [
+      ["frame", "windshield", "windshield", "frame"],
+      ["wheel", "engine", "engine", "wheel"],
+      ["frame", "cabin", "cabin", "frame"],
+      ["wheel", "hold", "hold", "wheel"],
+      ["frame", "hold", "chassis", "frame"],
+      ["frame", "frame", "frame", "frame"]
+    ],
     "km_per_fuel": 20,
     "travel_mode": "car",
     "icon": "truck"
@@ -214,6 +290,14 @@
       "hold": 3,
       "chassis": 1
     },
+    "layout": [
+      [null, "frame", "frame", null],
+      ["frame", "windshield", "windshield", "frame"],
+      ["frame", "cabin", "cabin", "frame"],
+      ["frame", "hold", "hold", "frame"],
+      ["frame", "hold", "chassis", "frame"],
+      [null, "engine", "engine", null]
+    ],
     "km_per_fuel": 15,
     "travel_mode": "car",
     "icon": "boat"

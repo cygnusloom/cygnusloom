@@ -148,6 +148,8 @@ DEFAULT_CREATIVE_ROLE = "oracle"
 # How hard a generated place is to find. A site's find level tells the GM whether the party can
 # walk up to it or must earn the entrance through a rumour, a map, or a named contact.
 SITE_FINDS = ("common", "uncommon", "hidden", "secret")
+# The fixed parts a vehicle's outline can show, which are always there and take no slot.
+VEHICLE_PARTS = ("wheel", "frame", "engine", "seat", "windshield")
 # What kind of place a site type is, used to filter the site list when a city block is built.
 SITE_CATEGORIES = (
     "home",
@@ -2479,6 +2481,9 @@ class VehicleDefinition:
     noise: int
     # How many slots of each kind the vehicle starts with, such as two cabin and three hold.
     slots: Mapping[str, int] = field(default_factory=dict)
+    # The vehicle's outline, front row first: each cell is a fixed part, a slot kind, or None
+    # for open space. The panel draws it as a grid of tiles.
+    layout: tuple[tuple[str | None, ...], ...] = ()
     # How far one point of fuel carries the vehicle, in kilometres. Zero means it needs no fuel.
     km_per_fuel: int = 0
     # The rule set's travel mode this vehicle moves at, such as "car"; empty uses the default.
@@ -8840,6 +8845,44 @@ def _slot_counts(
     return counts
 
 
+def _vehicle_layout(
+    value: object, label: str, vehicle_slots: Mapping[str, VehicleSlot]
+) -> tuple[tuple[tuple[str | None, ...], ...], dict[str, int]]:
+    """A vehicle's outline: rows of fixed parts, slot kinds, and open space, with the slot cells
+    counted so the outline and the capacity cannot disagree."""
+    if value is None:
+        return (), {}
+    if not isinstance(value, list) or not value:
+        raise ContentError(f"{label}: 'layout' must be a non-empty list of rows")
+    rows: list[tuple[str | None, ...]] = []
+    counts: dict[str, int] = {}
+    width: int | None = None
+    for index, row in enumerate(value):
+        if not isinstance(row, list) or not row:
+            raise ContentError(f"{label}: layout row {index + 1} must be a non-empty list")
+        if width is None:
+            width = len(row)
+        elif len(row) != width:
+            raise ContentError(f"{label}: every layout row must be the same width")
+        cells: list[str | None] = []
+        for cell in row:
+            if cell is None or cell == "":
+                cells.append(None)
+                continue
+            if not isinstance(cell, str):
+                raise ContentError(f"{label}: layout cells must be names or null")
+            if cell in VEHICLE_PARTS:
+                cells.append(cell)
+                continue
+            if cell in vehicle_slots:
+                cells.append(cell)
+                counts[cell] = counts.get(cell, 0) + 1
+                continue
+            raise ContentError(f"{label}: layout names no vehicle part or slot ({cell!r})")
+        rows.append(tuple(cells))
+    return tuple(rows), counts
+
+
 def _load_vehicles(
     definitions: list[Definition],
     character: CharacterSpec,
@@ -8870,6 +8913,7 @@ def _load_vehicles(
                 "cargo",
                 "noise",
                 "slots",
+                "layout",
                 "km_per_fuel",
                 "travel_mode",
                 "icon",
@@ -8877,6 +8921,21 @@ def _load_vehicles(
             },
             label,
         )
+        layout, layout_slots = _vehicle_layout(
+            d.data.get("layout"), label, vehicle_slots
+        )
+        slots = _slot_counts(d.data.get("slots"), label, vehicle_slots)
+        if layout:
+            # A kind the outline shows must match its capacity. A kind the outline does not
+            # show, such as the roof, is drawn as its own strip with no place on the grid.
+            for kind, count in layout_slots.items():
+                if slots and slots.get(kind, 0) != count:
+                    raise ContentError(
+                        f"{label}: 'slots' gives {kind} {slots.get(kind, 0)} but the layout "
+                        f"shows {count}"
+                    )
+            if not slots:
+                slots = layout_slots
         vehicles[d.id] = VehicleDefinition(
             id=d.id,
             name=required_text(d.data, "name", label),
@@ -8897,7 +8956,8 @@ def _load_vehicles(
             seats=_whole(d.data, "seats", label, 1) if "seats" in d.data else 2,
             cargo=_whole(d.data, "cargo", label, 0) if "cargo" in d.data else 0,
             noise=_whole(d.data, "noise", label, 0) if "noise" in d.data else 2,
-            slots=_slot_counts(d.data.get("slots"), label, vehicle_slots),
+            slots=slots,
+            layout=layout,
             km_per_fuel=(
                 _whole(d.data, "km_per_fuel", label, 0) if "km_per_fuel" in d.data else 0
             ),

@@ -1,4 +1,4 @@
-{% from "macros.html" import character_actions, journal_text, map_board, map_places, time_strip %}
+{% from "macros.html" import character_actions, journal_text, map_board, map_places, time_strip, vehicle_views %}
     <section class="view map-page" id="view-map" data-view="map" aria-labelledby="map-title" hidden>
       <h2 id="map-title">Map</h2>
       {{ map_board(world_map, framed=true, prefix="side") }}
@@ -131,6 +131,14 @@
       <p class="muted" data-filter-empty hidden>No characters match that search.</p>
     </section>
     {% if compendium %}
+    <section class="view vehicle-page" id="view-vehicle" data-view="vehicle" aria-labelledby="vehicle-title" hidden>
+      <h2 id="vehicle-title">Vehicles</h2>
+      {% if scene.vehicle_panels %}
+      {{ vehicle_views(scene.vehicle_panels, "page-vehicle") }}
+      {% else %}
+      <p class="muted">The party has no vehicle yet.</p>
+      {% endif %}
+    </section>
     <section class="view compendium-page" id="view-compendium" data-view="compendium" aria-labelledby="compendium-title" hidden>
       <h2 id="compendium-title">Compendium</h2>
       {% include "_compendium.html" %}

@@ -382,34 +382,51 @@
     </svg>
   </button>
 {%- endmacro %}
-{% macro vehicle_slot_tiles(panel, compact=false) -%}
-  <div class="vehicle-layout">
-    {% for group in panel.groups %}
-    <section class="vehicle-slot-group" aria-label="{{ group.name }}">
-      <p class="vehicle-slot-heading">
-        {% if group.icon %}<img class="inline-icon" src="{{ icon_path(group.icon) }}" alt="">{% endif %}
-        <strong>{{ group.name }}</strong>
-        <span class="muted">{{ group.used }} / {{ group.capacity }}</span>
-      </p>
-      <div class="vehicle-slots">
-        {% for tile in group.tiles %}
-          {% if tile.filled %}
-          <span class="vehicle-slot filled{% if tile.continued %} continued{% endif %}{% if tile.custom %} custom{% endif %}" title="{{ tile.name }}{% if tile.detail %} ({{ tile.detail }}){% endif %}">
-            {% if tile.continued %}
-            <span class="vehicle-slot-name" aria-hidden="true">&hellip;</span>
-            {% else %}
-            {% if tile.icon %}<img class="vehicle-slot-icon" src="{{ icon_path(tile.icon) }}" alt="">{% endif %}
-            <span class="vehicle-slot-name">{{ tile.name }}</span>
-            {% if tile.detail %}<span class="vehicle-slot-detail">{{ tile.detail }}</span>{% endif %}
-            {% endif %}
-          </span>
+{% macro vehicle_slot_tiles(group, compact=false) -%}
+  <div class="vehicle-slots">
+    {% for tile in group.tiles %}
+      {% if tile.filled %}
+      <span class="vehicle-slot filled{% if tile.continued %} continued{% endif %}{% if tile.custom %} custom{% endif %}" title="{{ tile.name }}{% if tile.detail %} ({{ tile.detail }}){% endif %}">
+        {% if tile.continued %}
+        <span class="vehicle-slot-name" aria-hidden="true">&hellip;</span>
+        {% else %}
+        {% if tile.icon %}<img class="vehicle-slot-icon" src="{{ icon_path(tile.icon) }}" alt="">{% endif %}
+        <span class="vehicle-slot-name">{{ tile.name }}</span>
+        {% if tile.detail %}<span class="vehicle-slot-detail">{{ tile.detail }}</span>{% endif %}
+        {% endif %}
+      </span>
+      {% else %}
+      <span class="vehicle-slot empty" aria-label="empty {{ group.name }} slot"></span>
+      {% endif %}
+    {% endfor %}
+  </div>
+{%- endmacro %}
+
+{% macro vehicle_grid(panel, compact=false) -%}
+  <div class="vehicle-silhouette{% if compact %} compact{% endif %}" style="--vehicle-columns: {{ panel.columns }}" role="img" aria-label="{{ panel.name }} laid out from the front, {{ panel.columns }} tiles wide">
+    {% for row in panel.rows %}
+      {% for cell in row %}
+        {% if cell is none %}
+        <span class="vehicle-cell void" aria-hidden="true"></span>
+        {% elif cell.fixed %}
+        <span class="vehicle-cell part part-{{ cell.kind }}" title="{{ cell.label }}"><img class="vehicle-cell-icon" src="{{ icon_path(cell.icon) }}" alt="{{ cell.label }}"></span>
+        {% elif cell.filled %}
+        <span class="vehicle-cell fitted{% if cell.continued %} continued{% endif %}{% if cell.custom %} custom{% endif %}" title="{{ cell.label }}{% if cell.detail %} ({{ cell.detail }}){% endif %}">
+          {% if cell.continued %}
+          <span class="vehicle-cell-name" aria-hidden="true">&hellip;</span>
           {% else %}
-          <span class="vehicle-slot empty" aria-label="empty {{ group.name }} slot"></span>
+          {% if cell.icon %}<img class="vehicle-cell-icon" src="{{ icon_path(cell.icon) }}" alt="">{% endif %}
+          <span class="vehicle-cell-name">{{ cell.label }}</span>
+          {% if cell.detail and not compact %}<span class="vehicle-cell-detail">{{ cell.detail }}</span>{% endif %}
           {% endif %}
-        {% endfor %}
-      </div>
-      {% if group.description and not compact %}<p class="muted vehicle-slot-hint">{{ group.description }}</p>{% endif %}
-    </section>
+        </span>
+        {% else %}
+        <span class="vehicle-cell slot slot-{{ cell.kind }}" title="Empty {{ cell.label }} slot">
+          {% if cell.icon %}<img class="vehicle-cell-icon" src="{{ icon_path(cell.icon) }}" alt="">{% endif %}
+          <span class="vehicle-cell-name">{{ cell.label }}</span>
+        </span>
+        {% endif %}
+      {% endfor %}
     {% endfor %}
   </div>
 {%- endmacro %}
@@ -424,12 +441,43 @@
       </div>
     </header>
     <p class="vehicle-stats muted">Condition {{ panel.condition }}/{{ panel.condition_max }} · Fuel {{ panel.fuel }}/{{ panel.fuel_capacity }} · Seats {{ panel.seats }} · Cargo {{ panel.cargo }}</p>
-    {{ vehicle_slot_tiles(panel, compact) }}
-    {% if not compact %}
-      {% if panel.defense or panel.security or panel.comfort or panel.storage %}
+    <div class="vehicle-visual">
+      {% set roof = panel.strips | selectattr("id", "equalto", "roof") | list %}
+      {% for group in roof %}
+      <section class="vehicle-roof" aria-label="{{ group.name }}">
+        <p class="vehicle-slot-heading">{% if group.icon %}<img class="inline-icon" src="{{ icon_path(group.icon) }}" alt="">{% endif %}<strong>Roof</strong> <span class="muted">{{ group.used }} / {{ group.capacity }}</span></p>
+        {{ vehicle_slot_tiles(group, compact) }}
+      </section>
+      {% endfor %}
+      <p class="vehicle-front muted" aria-hidden="true">Front</p>
+      {{ vehicle_grid(panel, compact) }}
+      {% for group in panel.strips if group.id != "roof" %}
+      <section class="vehicle-slot-group" aria-label="{{ group.name }}">
+        <p class="vehicle-slot-heading">{% if group.icon %}<img class="inline-icon" src="{{ icon_path(group.icon) }}" alt="">{% endif %}<strong>{{ group.name }}</strong> <span class="muted">{{ group.used }} / {{ group.capacity }}</span></p>
+        {{ vehicle_slot_tiles(group, compact) }}
+      </section>
+      {% endfor %}
+      {% if not compact and (panel.defense or panel.security or panel.comfort or panel.storage) %}
       <p class="vehicle-bonus muted">{% if panel.defense %}Defense +{{ panel.defense }}{% endif %}{% if panel.security %}{% if panel.defense %} · {% endif %}Security +{{ panel.security }}{% endif %}{% if panel.comfort %}{% if panel.defense or panel.security %} · {% endif %}Comfort +{{ panel.comfort }}{% endif %}{% if panel.storage %}{% if panel.defense or panel.security or panel.comfort %} · {% endif %}Storage +{{ panel.storage }}{% endif %}</p>
       {% endif %}
-      {% if not panel.groups %}<p class="muted">This vehicle has no fittings yet.</p>{% endif %}
+    </div>
+    {% if not compact %}
+    <div class="vehicle-details">
+      {% if panel.fittings %}
+      <ul class="vehicle-fittings">
+        {% for fitting in panel.fittings %}
+        <li>
+          <strong>{{ fitting.name }}</strong>
+          <span class="muted">{% if fitting.slot %}{{ fitting.slot | capitalize }} {{ fitting.slots }} slot{% if fitting.slots > 1 %}s{% endif %}{% endif %}{% if fitting.completed %} · complete{% else %} · {{ fitting.progress }} / {{ fitting.target }}{% endif %}{% if fitting.adds_slots %}{% for kind, count in fitting.adds_slots.items() %} · adds {{ count }} {{ kind }}{% endfor %}{% endif %}{% if fitting.adds_fuel %} · adds {{ fitting.adds_fuel }} fuel capacity{% endif %}</span>
+          {% if fitting.description %}<p class="muted">{{ fitting.description }}</p>{% endif %}
+          {% if fitting.custom %}<p class="muted">Invented for this vehicle.</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted vehicle-empty">No fittings yet. Empty slots are where they go.</p>
+      {% endif %}
+    </div>
     {% endif %}
   </article>
 {%- endmacro %}

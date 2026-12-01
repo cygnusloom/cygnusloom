@@ -1873,21 +1873,61 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .character-edit-label { font-weight: 600; }
 .character-edit-hint { font-size: 0.9em; }
 
-/* The vehicle panel draws a vehicle's space as tiles: each slot holds a fitting, and an empty
-   slot is a dashed place for one. The map panel shows a compact version of the same card, and
-   the sidebar shows it full size. */
-.vehicle-views { display: grid; gap: 0.6rem; }
+/* The vehicle panel draws the vehicle itself: an outline of parts and slots, front row first,
+   with the fittings that fill it. The map panel shows a compact version, the sidebar a fuller
+   one, and the Vehicles page the full size. */
+.vehicle-views { display: grid; gap: 0.7rem; }
 .vehicle-select { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .vehicle-select .chip { margin: 0; }
 .vehicle-select .chip.chosen { border-color: var(--accent); color: var(--accent); }
-.vehicle-view { display: grid; gap: 0.5rem; }
+.vehicle-view { display: grid; gap: 0.6rem; }
 .vehicle-card { display: grid; gap: 0.5rem; }
 .vehicle-head { display: flex; align-items: center; gap: 0.55rem; }
 .vehicle-icon { width: 2.1rem; height: 2.1rem; flex: none; }
 .vehicle-title { min-width: 0; }
 .vehicle-name { display: block; }
 .vehicle-where, .vehicle-stats { margin: 0; font-size: 0.85rem; }
-.vehicle-layout { display: grid; gap: 0.55rem; }
+.vehicle-front { margin: 0; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.vehicle-silhouette {
+  display: grid;
+  grid-template-columns: repeat(var(--vehicle-columns, 3), minmax(0, 1fr));
+  gap: 2px;
+  width: min(100%, calc(var(--vehicle-columns, 3) * 4.6rem));
+  margin: 0 auto;
+  padding: 0.35rem;
+  border-radius: 0.7rem;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 6px, rgba(255, 255, 255, 0.03) 6px 7px),
+    var(--field);
+  border: 1px solid var(--border);
+}
+.vehicle-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.05rem;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0.15rem;
+  border-radius: 0.32rem;
+  overflow: hidden;
+  text-align: center;
+}
+.vehicle-cell.void { background: transparent; border: 0; }
+.vehicle-cell.part { background: #2a2d34; border: 1px solid #3a3f48; }
+.vehicle-cell.part .vehicle-cell-icon { opacity: 0.85; width: 70%; height: 70%; }
+.vehicle-cell.slot { border: 1px dashed #4b5058; background: rgba(255, 255, 255, 0.02); color: var(--muted); }
+.vehicle-cell.slot .vehicle-cell-icon { opacity: 0.4; }
+.vehicle-cell.slot .vehicle-cell-name { opacity: 0.7; }
+.vehicle-cell.fitted { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.vehicle-cell.fitted.custom { border-style: dashed; }
+.vehicle-cell.continued { opacity: 0.7; }
+.vehicle-cell-icon { width: 1.35rem; height: 1.35rem; object-fit: contain; }
+.vehicle-cell-name { font-size: 0.56rem; line-height: 1.05; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vehicle-cell-detail { font-size: 0.52rem; color: var(--muted); }
+.vehicle-cell.slot-chassis.part { background: #23262c; }
+.vehicle-roof { display: grid; gap: 0.25rem; }
 .vehicle-slot-group { display: grid; gap: 0.25rem; }
 .vehicle-slot-heading { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; }
 .vehicle-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: 0.35rem; }
@@ -1899,15 +1939,44 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .vehicle-slot-icon { width: 1.25rem; height: 1.25rem; }
 .vehicle-slot-name { font-size: 0.6rem; line-height: 1.1; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vehicle-slot-detail { font-size: 0.58rem; color: var(--muted); }
-.vehicle-slot-hint, .vehicle-bonus { margin: 0; font-size: 0.78rem; }
+.vehicle-bonus { margin: 0; font-size: 0.78rem; }
+.vehicle-visual, .vehicle-details { display: grid; gap: 0.5rem; align-content: start; }
+.vehicle-fittings { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.45rem; }
+.vehicle-fittings p { margin: 0.15rem 0 0; font-size: 0.78rem; }
+.vehicle-views.compact .vehicle-silhouette { width: min(100%, calc(var(--vehicle-columns, 3) * 2.9rem)); padding: 0.25rem; }
+.vehicle-views.compact .vehicle-cell-icon { width: 1rem; height: 1rem; }
+.vehicle-views.compact .vehicle-cell-name { font-size: 0.5rem; -webkit-line-clamp: 1; }
+.vehicle-views.compact .vehicle-cell-detail { display: none; }
 .vehicle-views.compact .vehicle-slot { min-height: 2.8rem; }
 .vehicle-views.compact .vehicle-slot-name { font-size: 0.55rem; -webkit-line-clamp: 1; }
 .vehicle-views.compact .vehicle-slot-detail { display: none; }
 .vehicle-views.compact .vehicle-stats, .vehicle-views.compact .vehicle-where { font-size: 0.75rem; }
 .vehicle-views.compact .vehicle-icon { width: 1.7rem; height: 1.7rem; }
 .vehicle-map-view { max-height: 22rem; overflow-y: auto; }
+/* The sidebar panel is wide, so its outline can be larger than the map tab's. */
+.vehicle-panel-detail .vehicle-silhouette { width: min(100%, calc(var(--vehicle-columns, 3) * 6rem)); }
+/* The Vehicles page gives the silhouette room and sets the fittings beside it. */
+.vehicle-page .vehicle-view { gap: 0.8rem; }
+.vehicle-page .vehicle-card { max-width: 72rem; }
+.vehicle-page .vehicle-silhouette { width: min(100%, calc(var(--vehicle-columns, 3) * 8rem)); }
+@media (min-width: 900px) {
+  .vehicle-page .vehicle-card {
+    grid-template-columns: minmax(18rem, 1.4fr) minmax(16rem, 1fr);
+    grid-template-areas:
+      "head head"
+      "stats stats"
+      "visual details";
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+  .vehicle-page .vehicle-card > .vehicle-head { grid-area: head; }
+  .vehicle-page .vehicle-card > .vehicle-stats { grid-area: stats; }
+  .vehicle-page .vehicle-card > .vehicle-visual { grid-area: visual; }
+  .vehicle-page .vehicle-card > .vehicle-details { grid-area: details; }
+}
 @media (max-width: 380px) {
   .vehicle-slots { grid-template-columns: repeat(auto-fill, minmax(2.9rem, 1fr)); }
   .vehicle-slot { min-height: 2.9rem; }
   .vehicle-slot-name { font-size: 0.55rem; }
+  .vehicle-cell-name { font-size: 0.48rem; }
 }
