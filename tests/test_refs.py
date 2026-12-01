@@ -321,24 +321,47 @@ def test_a_rename_refuses_an_unknown_ref(
         world.rename("nobody", "Someone Else")
 
 
-def test_a_refusal_points_at_the_handle_a_name_was_asking_for(
+def test_a_name_the_campaign_holds_once_names_that_thing(
     client_factory: Callable[[], TestClient], app: FastAPI
 ) -> None:
-    """Writing a display name where a handle belongs is still an error, but the error names the
-    handle, so the GM corrects itself in the same round instead of guessing again.
+    """A display name resolves when exactly one thing of the kind carries it.
 
-    Live sessions lost a round to this on roughly every third entity call, each time to a name
-    the campaign had just shown the GM beside its handle.
+    Live sessions lost a round on roughly every third entity call, each time writing the name
+    the campaign had shown the GM beside its handle — usually capitalised, which no amount of
+    prompting in the model stopped. A name the campaign holds for one character is not ambiguous,
+    so it settles the call.
     """
     _client, campaign_id = campaign_ready_fast(client_factory)
     world = tools_for(app, campaign_id)
     pc = open_campaign(app, campaign_id).pcs()[0]
 
-    with pytest.raises(InvalidInput) as refused:
-        world.resolve_ref(pc.name, "character")
+    assert world.resolve_ref(pc.name, "character") == pc.name
+    assert world.resolve_ref(pc.name.upper(), "character") == pc.name
+    # The handle itself is still what a result echoes, and still resolves.
+    assert world.resolve_ref(pc.ref, "character") == pc.name
 
-    assert pc.ref in str(refused.value)
-    assert "is " in str(refused.value)
+
+def test_a_name_two_things_share_is_refused_with_their_handles(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """Two carried items may share a name, so the name alone cannot settle which is meant."""
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, rule_set="hordes", world_template="unwritten-apocalypse"
+    )
+    create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
+    close_opening(client, campaign_id)
+    world = tools_for(client.app, campaign_id, rule_set="hordes")
+    first = world.give_item("Ada", "crowbar")
+    second = world.give_item("Ada", "crowbar")
+    assert first["ref"] != second["ref"]
+
+    with pytest.raises(InvalidInput) as refused:
+        world.resolve_ref("Crowbar", "carried_item")
+
+    assert "2 items" in str(refused.value)
+    assert first["ref"] in str(refused.value)
+    assert second["ref"] in str(refused.value)
 
 
 def test_a_refusal_never_invents_a_handle_for_something_that_is_not_there(

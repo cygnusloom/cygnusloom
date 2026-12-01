@@ -313,9 +313,11 @@ def _rebuild_table(entries: dict[str, Any], by_name: dict[str, str]) -> RefTable
 def resolve(state: Any, ref: str, kind: str, *, content: Mapping[str, Mapping[str, Any]] | None = None) -> Any:
     """The one entity, content entry, or custom feature that `ref` names.
 
-    The only rule is an exact handle. There is no name fallback, no fuzzy match, and no
-    first-of-several: a ref the campaign never showed the caller is simply not a reference, and the
-    error says what would have worked.
+    A handle is matched exactly. Failing that, the value is matched against the display name of
+    every live entity of the kind asked for, and settles the call only when exactly one of them
+    carries that name: a name the campaign holds for one thing is not ambiguous, and refusing it
+    costs the table a round for nothing. Several matches, or none, are refused with what would
+    have worked.
     """
     wanted = (ref or "").strip()
     if kind not in KINDS:
@@ -339,11 +341,34 @@ def resolve(state: Any, ref: str, kind: str, *, content: Mapping[str, Mapping[st
             located = _custom_feature(state, wanted)
             if located is not None:
                 return located
+    named = _by_name(registry, wanted, kind, state)
+    if len(named) == 1:
+        return named[0]
+    if len(named) > 1:
+        choices = ", ".join(sorted(getattr(entity, "ref", "") for entity in named))
+        raise RefError(
+            f"{wanted!r} names {len(named)} {kind_label(kind)}s; use one of their refs: {choices}"
+        )
     pointer = _near_miss(registry, wanted, kind, state)
     raise RefError(
         f"there is no {kind_label(kind)} with ref {wanted!r}; "
         f"{pointer}{_available(registry, kind, state, content)}"
     )
+
+
+def _by_name(registry: RefRegistry, wanted: str, kind: str, state: Any) -> list[Any]:
+    """Every live entity of this kind whose display name is the value asked for.
+
+    The comparison folds case and spacing, which is what a name written in prose looks like; a
+    handle is a slug, so a name only reaches this by being written as a name.
+    """
+    key = _name_key(wanted)
+    return [
+        entity
+        for entity in registry.by_ref.values()
+        if _matches(entity, kind, state)
+        and _name_key(getattr(entity, "name", "") or "") == key
+    ]
 
 
 def _near_miss(registry: RefRegistry, wanted: str, kind: str, state: Any) -> str:
