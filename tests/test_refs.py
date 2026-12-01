@@ -22,7 +22,7 @@ from cygnusloom.services.events import (
     invalidate_state_cache,
     name_key,
 )
-from cygnusloom.services.tools import ToolRun, run_tool
+from cygnusloom.services.tools import ToolRun, output_with_refs, run_tool
 
 from .conftest import content_library
 from .factories import (
@@ -184,6 +184,12 @@ def test_the_tool_layer_places_an_object_named_after_nothing_it_holds(
     assert "error" not in data, run.output
     assert data["name"] == "Sedge's tally stick"
     assert data["ref"]
+    # The message the model reads repeats the handle of the place the call named, so the next
+    # call can copy it rather than write the display name it just read.
+    assert run.refs == {"place": place.ref}
+    message = json.loads(output_with_refs(run.output, run.refs))
+    assert message["refs"] == {"place": place.ref}
+    assert message["name"] == "Sedge's tally stick"
 
 
 async def _never_awaited(*_args: object) -> None:

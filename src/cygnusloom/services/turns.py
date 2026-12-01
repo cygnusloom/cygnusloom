@@ -114,6 +114,7 @@ from cygnusloom.services.tools import (
     TextAnswer,
     ToolRun,
     checklist_tool_spec,
+    output_with_refs,
     run_tool,
     state_tool_groups,
     tool_group_names,
@@ -536,9 +537,12 @@ def _speaker_text(speaker: Any, ctx: ToolContext | None) -> str:
 
 
 def _tool_ran(round_no: int, request: ToolRequest, result: ToolRun) -> ToolRan:
+    # The model writes the next call from what it just read here, so the result repeats the
+    # handle behind every ref this call used.
+    seen = output_with_refs(result.output, result.refs)
     return ToolRan(
         request_id=request.id,
-        messages=[{"role": "tool", "tool_call_id": request.id, "content": result.output}],
+        messages=[{"role": "tool", "tool_call_id": request.id, "content": seen}],
         context=_dicts(
             [
                 ContextPart(
@@ -547,7 +551,7 @@ def _tool_ran(round_no: int, request: ToolRequest, result: ToolRun) -> ToolRan:
                     f"{request.name}({request.arguments})",
                 ),
                 ContextPart(
-                    "tool", f"Result of '{request.name}' (round {round_no})", result.output
+                    "tool", f"Result of '{request.name}' (round {round_no})", seen
                 ),
             ]
         ),
