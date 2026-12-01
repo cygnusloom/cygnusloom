@@ -48,7 +48,7 @@ Settled in review, and the rest of this document is written to them.
 | # | Decision |
 | --- | --- |
 | 1 | **Handles are bare slugs**, campaign-unique: `marn-crale`, `sword`, `sword-2`. Kind travels beside the handle as its own field, never as a prefix. |
-| 2 | **Tools take handles only.** Every entity argument is renamed to `ref` and requires a handle. No name fallback at the tool boundary. |
+| 2 | **Tools take handles only.** Every entity argument is renamed to `ref` and requires a handle. No name fallback at the tool boundary — with one amendment, below: a name that names exactly one thing of that kind resolves. |
 | 3 | **Fuzzy search is a tool, not a resolver rule.** The GM finds a handle with `find`, or creates the thing. |
 | 4 | **One `find` tool** covers campaign entities and catalogue content, and replaces the six `search_*` tools. `all_at_location` stays. |
 | 5 | **Display names stay unique** for characters and places, because the players refer to them by name in speech. |
@@ -748,3 +748,48 @@ seven calls being refused for rope and a lantern the trader plainly sold. The ca
 convenience — a character can name any item and its price — so those three take a name again, and
 `equip_armor`, whose argument names what the character carries, is a `carried_item`.
 
+
+## The refused-call budget
+
+Handle-only arguments cost a call every time the model writes a display name, and the live
+sessions showed it writing one about a third of the time however plainly the instruction asked
+for a ref. The prompt cannot fix that alone: the model reads "Brenna [brenna]" in the state and
+still writes `Brenna`, because a name is what the fiction calls her. So the engine changed on
+three counts, each measured against the same four-turn script — ask a villager where the shrine
+is and walk there; ask the shrine-keeper what troubles the vale; buy a lantern and fifty feet of
+rope; walk the causeway to see the shifted border stone — run on a fresh campaign per build.
+
+| Build | Tool calls | Refused | Rate |
+| --- | --- | --- | --- |
+| 6.0.0 as shipped | 91 | 24 | 26% |
+| result repeats the handles it used | 91 | 18 | 20% |
+| ...and a unique name resolves | 83 | 7 | 8% |
+| ...and the schema names what it wants | 72–78 | 7–8 | 9% |
+
+The three changes, in the order they paid:
+
+* **A tool's result repeats the handles it used.** `ToolRun` carries `refs`, and the message the
+  model reads ends with `"refs": {"name": "galen", "location": "the-inn"}`. The instruction then
+  says to copy them forward. This alone did not stop the slips, but it is what makes them cheap to
+  correct, and it is what the unique-name rule resolves against.
+* **A name that names one thing of that kind resolves; several are refused with their handles.**
+  This is the amendment to decision 2. `RefError` still guards every ambiguity — two characters
+  called Wren are refused and both handles are named — but the common case, a display name the
+  campaign holds once, no longer costs a round. Every ref refusal the fourth run produced was an
+  invented thing, not a slip: the GM named a character it never made.
+* **The schema names what the engine will accept.** A live turn lost two calls to `find` for
+  `kind: location` where the engine says `place`; the kind list is twenty-one values, one over the
+  line at which the wire schema drops an `enum`, so the model never saw the list. The line moved to
+  twenty-four, which is still far below a rule set's content ids. `create_region`'s terrain now
+  points at `map_options` for its ids after a model invented "marsh", and both setting-fact
+  descriptions state the four-hundred-character bound they are refused at.
+
+Two calls in that same run went to `create_road` in a rule set that defined no road kinds, so the
+call could never succeed. Only `hordes` defined any, though `create_road` is a core tool and the
+core map prompt tells the GM to lay one; the default road kinds — highway, street, track — now come
+from the defaults layer like the terrain, a rule set keeping its own words where it defines the
+same id, and a world opts out by disabling them.
+
+What is left is planning, not vocabulary: three `create_location` calls in one turn landed outside
+the region the GM had just drawn, and the prompt's copy of the rule is already exact. Those cost a
+call each, and the refusal says which region to draw, so the story still moves.
