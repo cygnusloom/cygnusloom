@@ -625,7 +625,7 @@ Shipped on `ref-6` as Cygnus Loom 6.0.0. Where the code lands against this plan:
 | Handle per entity | `services/refs.py` — `slug`, `RefRegistry`, `resolve`, `RefError`, `sync` |
 | Refs on state | `ref: str` and `kind_of` on every entity in `services/state.py` |
 | Replay allocation | `refs.sync` at the end of every fold, honouring `state.stored_refs` |
-| Handle in the log | `ref` on every creation payload; `campaign_migrations/v5.py` stamps it |
+| Handle in the log | `ref` on every creation payload, claimed by the create and kept by the fold; `CREATION_KINDS` in `services/refs.py` says which events may stamp one, and `campaign_migrations/v5.py` uses the same list |
 | `ref` arguments | `ref_kind` / `ref_as` in the ruleset JSON; `_resolve_refs` in `services/tools.py`, for a single argument, a plain array of handles, and an array of objects |
 | Nested references | `stage_encounter.roster[].name`, `cast_spell.targets[]`, `resolve_hazard.targets[]` |
 | `find` | `services/find.py`, `WorldTools.find`, declared `"lookup": true` |
@@ -716,7 +716,28 @@ no character with ref 'Corin Sedge'; the character 'Corin Sedge' is 'corin-sedge
 correction is one call rather than another guess. A fuzzy match is still not on the table: a
 handle is exact, and a near miss only points at a handle that already exists.
 
+Two more turns found the two faults that mattered most, both invisible to the tests as written:
+
+* **The handle was derived on every fold instead of written into the log.** A campaign named a
+  note after its village and then made the village; the note held `slatecombe` for the rest of
+  the turn, and the next fold handed it to the place. Every ref the GM had been given stopped
+  naming what it named, and a server restart could do it to a whole campaign. The creation events
+  already had a `ref` field and the fold already honoured one; nothing filled it. Every create
+  now claims its handle as it records the event, the fold keeps it, and `CREATION_KINDS` in
+  `services/refs.py` is the one list of which events may stamp one — shared with the 5→6
+  conversion, so both allocate in log order. `test_a_handle_does_not_move_when_the_log_is_folded_
+  again` and `test_every_kind_keeps_its_handle_across_a_cold_fold` pin it, and a live restart now
+  gives back the same 26 handles it had before.
+* **`rename` was handed the display name.** Every other ref argument reaches its handler as the
+  name it names, which is what keeps this change at the tool boundary; rename changes that name,
+  so a handler given one cannot find the thing to change. The GM asked to be renamed three times
+  and got `there is no character or place with ref 'Wren'` for the very character it was naming,
+  then went looking for a character field instead. A `ref` argument marked `pass_ref` is resolved
+  and then handed over as the handle, exactly as the plan's note on rename always said.
+
 Two smaller things the sessions turned up are recorded rather than fixed: `ISSUE_TRACKER.md`
 holds the road tools a world with no road kinds still offers, and a resource refusal that used to
-read "cannot spend a action" now says "an action".
+read "cannot spend a action" now says "an action". `place_object` was also fixed on the evidence:
+its object name was marked as a place ref, so no object could be placed unless it happened to be
+named after a place.
 
