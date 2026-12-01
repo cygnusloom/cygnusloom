@@ -148,6 +148,7 @@ from cygnusloom.services.views import (
     scene_view,
     story_view,
     time_view,
+    vehicle_panels,
 )
 from cygnusloom.web.character_form import (
     WRITE_IN_SUFFIX,
@@ -1309,6 +1310,13 @@ def map_fragment(request: Request, campaign_id: int) -> Response:
         encounter_rows=_encounter_rows(encounter) if encounter is not None else [],
         local_map=local_map,
         local_map_rows=_encounter_rows(local_map) if local_map is not None else [],
+        vehicle_panels=vehicle_panels(
+            world.state,
+            rule_set.vehicle_slots if rule_set else None,
+            rule_set.improvements if rule_set else None,
+            viewer_pc.location if viewer_pc else None,
+            rule_set.vehicles if rule_set else None,
+        ),
         map_fragment=True,
     )
 
@@ -2588,6 +2596,11 @@ def _campaign_page(
                 level_up=(
                     next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
                 ),
+                vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
+                improvement_definitions=(
+                    rule_set.improvements if rule_set is not None else None
+                ),
+                vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
             ),
             world_map=world_map,
             rule_set=rule_set,
@@ -2762,6 +2775,9 @@ def _campaign_page(
                 next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
             ),
             quick_actions=quick_actions,
+            vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
+            improvement_definitions=rule_set.improvements if rule_set is not None else None,
+            vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
         ),
         "world_map": world_map,
         "time": time_view(world.state, rule_set.clock if rule_set else None),

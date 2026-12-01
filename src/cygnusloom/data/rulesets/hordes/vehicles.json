@@ -12,6 +12,11 @@
     "seats": 1,
     "cargo": 1,
     "noise": 0,
+    "slots": {
+      "hold": 1,
+      "chassis": 1
+    },
+    "travel_mode": "bike",
     "icon": "bicycle"
   },
   {
@@ -27,6 +32,13 @@
     "seats": 1,
     "cargo": 1,
     "noise": 3,
+    "slots": {
+      "cabin": 1,
+      "hold": 1,
+      "chassis": 1
+    },
+    "km_per_fuel": 15,
+    "travel_mode": "car",
     "icon": "motorcycle"
   },
   {
@@ -42,6 +54,13 @@
     "seats": 4,
     "cargo": 2,
     "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 2,
+      "chassis": 1
+    },
+    "km_per_fuel": 25,
+    "travel_mode": "car",
     "icon": "car"
   },
   {
@@ -57,6 +76,13 @@
     "seats": 2,
     "cargo": 3,
     "noise": 2,
+    "slots": {
+      "cabin": 1,
+      "hold": 3,
+      "chassis": 1
+    },
+    "km_per_fuel": 20,
+    "travel_mode": "car",
     "icon": "truck"
   },
   {
@@ -72,6 +98,36 @@
     "seats": 6,
     "cargo": 4,
     "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 4,
+      "chassis": 1
+    },
+    "km_per_fuel": 20,
+    "travel_mode": "car",
+    "icon": "truck"
+  },
+  {
+    "type": "vehicle",
+    "id": "rv",
+    "name": "Camper",
+    "description": "A small RV with a bed, a stove, a water tank, and everything the party owns packed around them.",
+    "speed": "slow",
+    "handling": -1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 4,
+    "cargo": 4,
+    "noise": 2,
+    "slots": {
+      "cabin": 3,
+      "hold": 3,
+      "roof": 1,
+      "chassis": 1
+    },
+    "km_per_fuel": 20,
+    "travel_mode": "car",
     "icon": "truck"
   },
   {
@@ -87,6 +143,13 @@
     "seats": 2,
     "cargo": 6,
     "noise": 3,
+    "slots": {
+      "cabin": 1,
+      "hold": 5,
+      "chassis": 2
+    },
+    "km_per_fuel": 15,
+    "travel_mode": "car",
     "icon": "truck"
   },
   {
@@ -102,6 +165,13 @@
     "seats": 3,
     "cargo": 4,
     "noise": 3,
+    "slots": {
+      "cabin": 1,
+      "hold": 4,
+      "chassis": 3
+    },
+    "km_per_fuel": 15,
+    "travel_mode": "car",
     "icon": "truck"
   },
   {
@@ -117,6 +187,13 @@
     "seats": 4,
     "cargo": 3,
     "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 3,
+      "chassis": 1
+    },
+    "km_per_fuel": 20,
+    "travel_mode": "car",
     "icon": "truck"
   },
   {
@@ -132,6 +209,13 @@
     "seats": 4,
     "cargo": 3,
     "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 3,
+      "chassis": 1
+    },
+    "km_per_fuel": 15,
+    "travel_mode": "car",
     "icon": "boat"
   }
 ]

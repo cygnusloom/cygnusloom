@@ -305,5 +305,34 @@
       "*": -1
     },
     "on_end": []
+  },
+  {
+    "type": "condition",
+    "id": "cramped",
+    "label": "Cramped",
+    "description": "Too long in a seat, a footwell, or a cab with four other people. -1 to all rolls until you stretch, sleep properly, or leave the vehicle.",
+    "ends": [
+      "rest",
+      "scene",
+      "calm"
+    ],
+    "modifies": {
+      "*": -1
+    },
+    "on_end": []
+  },
+  {
+    "type": "condition",
+    "id": "chilled",
+    "label": "Chilled",
+    "description": "Cold got into you on the road and has not left. -1 Reflexes until you warm up by a fire, a heater, or a proper bed.",
+    "ends": [
+      "rest",
+      "safety"
+    ],
+    "modifies": {
+      "reflexes": -1
+    },
+    "on_end": []
   }
 ]

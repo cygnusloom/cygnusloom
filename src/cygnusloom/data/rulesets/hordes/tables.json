@@ -1195,5 +1195,110 @@
         "result": "A building comes down across the street, and the dust carries noise"
       }
     ]
+  },
+  {
+    "type": "dice_table",
+    "id": "vehicle-fault",
+    "name": "Vehicle Fault",
+    "genres": [
+      "apocalypse"
+    ],
+    "dice": "1d6",
+    "rows": [
+      {
+        "roll": "1",
+        "result": "A tyre goes flat on something the road hid"
+      },
+      {
+        "roll": "2",
+        "result": "The radiator boils and the gauge climbs"
+      },
+      {
+        "roll": "3",
+        "result": "The battery is dead and the lights go with it"
+      },
+      {
+        "roll": "4",
+        "result": "A belt snaps and the engine screams"
+      },
+      {
+        "roll": "5",
+        "result": "The fuel line clogs; the engine stutters and dies"
+      },
+      {
+        "roll": "6",
+        "result": "The axle or the frame gives, and the vehicle will not roll"
+      }
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadside-find",
+    "name": "Roadside Find",
+    "genres": [
+      "apocalypse"
+    ],
+    "dice": "1d6",
+    "rows": [
+      {
+        "roll": "1",
+        "result": "A cache under a bridge, marked with a crew's sign"
+      },
+      {
+        "roll": "2",
+        "result": "A caravan abandoned with its cupboards full"
+      },
+      {
+        "roll": "3",
+        "result": "A survivor with a working vehicle and no fuel"
+      },
+      {
+        "roll": "4",
+        "result": "A roadside shrine with offerings someone still maintains"
+      },
+      {
+        "roll": "5",
+        "result": "A map to a place not on any road the party knows"
+      },
+      {
+        "roll": "6",
+        "result": "A vehicle that is clean, fuelled, and recently left"
+      }
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "road-camp",
+    "name": "Road Camp",
+    "genres": [
+      "apocalypse"
+    ],
+    "dice": "1d6",
+    "rows": [
+      {
+        "roll": "1",
+        "result": "A lay-by with a fire ring and a watch rota scratched on a can"
+      },
+      {
+        "roll": "2",
+        "result": "A barn with the doors barred from the inside"
+      },
+      {
+        "roll": "3",
+        "result": "A garage with a pit, a door, and no one home"
+      },
+      {
+        "roll": "4",
+        "result": "A church hall with the chairs pushed to the walls"
+      },
+      {
+        "roll": "5",
+        "result": "A weigh station with a glass booth and a clear view"
+      },
+      {
+        "roll": "6",
+        "result": "A lay-by already occupied by people who were there first"
+      }
+    ]
   }
 ]

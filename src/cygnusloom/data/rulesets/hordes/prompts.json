@@ -126,7 +126,25 @@
     "type": "prompt",
     "id": "base_and_followers",
     "step": "state",
-    "text": "The base is a shared place with defense, security, comfort, stores, and people. Improvements are projects with materials, time, and a check. An assault is a hard move framed by the fiction, not an encounter: defenders Defend, Shoot, Fix, Command, and Treat. Damage applies to people, improvements, and stores. Followers eat, need shelter, and can leave; Order Follower settles whether they obey."
+    "text": "The base is a shared place with defense, security, comfort, stores, and people. Improvements are projects with materials, time, and a check. A vehicle is a base that moves: its fittings are improvements too, and it fills slots, so check the room before the work. A broken-down vehicle is a shelter that cannot leave. An assault is a hard move framed by the fiction, not an encounter: defenders Defend, Shoot, Fix, Command, and Treat. Damage applies to people, improvements, and stores. Followers eat, need shelter, and can leave; Order Follower settles whether they obey."
+  },
+  {
+    "type": "prompt",
+    "id": "road_and_vehicles",
+    "step": "state",
+    "text": "A vehicle is a place with a tank, a frame, and space that fills up. Use drive_vehicle for every road leg: it moves the party, spends fuel by the distance, wears the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Call for Drive first when the way is blocked, the road is bad, or something is chasing. A vehicle at 0 condition is broken down and will not move until repair_vehicle. Fittings are projects that fill a slot: use improve_vehicle with the check total, and if the party invents a fitting the rule set does not list, give it a slot and a description so it appears on the vehicle like any other. A finished fitting can add slots, making room for the next. Parts come from scrap, from other vehicles, and from the places a site type says hold them; a fitting never appears from nowhere."
+  },
+  {
+    "type": "prompt",
+    "id": "comfort_on_the_road",
+    "step": "state",
+    "text": "Living in a vehicle is not rest. A night in a camper is shelter from the weather but not comfort: cramped limbs, cold, wet clothes, and no privacy. Apply cramped or chilled when the party has slept in seats for days, when the heater fails, or when the winter gets in; a proper bed, a fire, a hot meal, or a day stopped somewhere safe clears them. Survival needs still apply, and a moving party spends food, water, and fuel faster than one that stays put."
+  },
+  {
+    "type": "prompt",
+    "id": "rival_crews",
+    "step": "state",
+    "text": "Rival travellers are people with a plan, a vehicle, and a stretch of road they think is theirs. Record a crew as a faction with assets and a name, and let the road_front clock say how far their territory reaches. Advance it when the party ignores them, when a crew takes a stop the party needed, or between trips. Show their presence before their guns: a mark on a sign, a stripped car, a toll, a scout on a bridge. A crew that catches the party alone offers a bargain before it offers a fight."
   },
   {
     "type": "prompt",
@@ -152,6 +170,12 @@
     "unwritten_only": true,
     "step": "state",
     "supersedes": ["setting_forge"],
-    "text": "Open in the first winter after the dead rose. Roll the setting tables with roll_creative(role=\"setting\") for the cause, region, season, shelter, settlement, faction, threat, and omen, then record them with record_settings. Build the starting shelter and one or two people who share it, give the shelter one fragile improvement and a few days of stores, and end the opening on a concrete pressure that cannot wait. Do not explain the cause or name a published setting; the origin stays unwritten."
+    "text": "Open in the first winter after the dead rose. Roll the setting tables with roll_creative(role=\"setting\") for the cause, region, season, settlement, faction, threat, and omen, then record them with record_settings. Build the starting situation the campaign scenario names in the next instruction, and end the opening on a concrete pressure that cannot wait. Do not explain the cause or name a published setting; the origin stays unwritten."
+  },
+  {
+    "type": "prompt",
+    "id": "scenario_start",
+    "step": "state",
+    "text": "The campaign scenario, shown in the world state, says only where play begins. Holed Up opens with the party in a small base they already hold: build it, give it one fragile improvement and a few days of stores, and open on something that cannot wait. On the Go opens with the party living out of a small camper: create it with create_vehicle using the rv, give it fuel and the party's stores packed into it, park it where they sleep, and open on a road pressure that cannot wait. The scenario is a starting point, not a rule: after the opening the story may leave the base or the road behind, and the GM never enforces it."
   }
 ]

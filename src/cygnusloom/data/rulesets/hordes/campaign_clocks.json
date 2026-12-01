@@ -194,5 +194,39 @@
         }
       ]
     }
+  },
+  {
+    "type": "campaign_clock",
+    "id": "road_front",
+    "label": "Road Front",
+    "description": "How far rival crews have closed the road. Fuel stops, checkpoints, and trade posts fall to them first. At 3 a crew holds a stop the party needs; at 5 the road is theirs; at 6 they come looking for the party.",
+    "segments": 6,
+    "visible": true,
+    "thresholds": {
+      "1": [
+        {
+          "op": "note",
+          "text": "A crew's mark is painted on a road sign the party passes."
+        }
+      ],
+      "3": [
+        {
+          "op": "note",
+          "text": "A fuel stop or cache ahead is held by a rival crew now; trade or turn back."
+        }
+      ],
+      "5": [
+        {
+          "op": "note",
+          "text": "The highway belongs to a crew: roadblocks, scouts, and tolls."
+        }
+      ],
+      "6": [
+        {
+          "op": "note",
+          "text": "The crew hunts the party's vehicle; a chase, an ambush, or a bargain."
+        }
+      ]
+    }
   }
 ]

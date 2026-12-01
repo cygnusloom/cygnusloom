@@ -1,4 +1,4 @@
-{% from "macros.html" import character_actions %}
+{% from "macros.html" import character_actions, vehicle_views %}
 {% macro turn_resource_icon(kind) -%}
 {%- if kind == "action" -%}
 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
@@ -283,6 +283,7 @@
               <button type="button" class="tab" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">Inventory</button>
               {% if scene.clocks %}<button type="button" class="tab" role="tab" id="tab-clocks" aria-controls="panel-clocks" aria-selected="false" tabindex="-1">Clocks</button>{% endif %}
               {% if scene.improvements or scene.vehicles %}<button type="button" class="tab" role="tab" id="tab-shelter" aria-controls="panel-shelter" aria-selected="false" tabindex="-1">Shelter</button>{% endif %}
+              {% if scene.vehicle_panels %}<button type="button" class="tab" role="tab" id="tab-vehicles" aria-controls="panel-vehicles" aria-selected="false" tabindex="-1">Vehicle</button>{% endif %}
               {% if not single_player %}<button type="button" class="tab" role="tab" id="tab-players" aria-controls="panel-players" aria-selected="false" tabindex="-1">Players</button>{% endif %}
               {% if debug_panel %}<button type="button" class="tab" role="tab" id="tab-debug" aria-controls="panel-debug" aria-selected="false" tabindex="-1">Debug</button>{% endif %}
             </div>
@@ -462,10 +463,11 @@
             {% endif %}
             {% if scene.improvements or scene.vehicles %}
             <div class="tab-panel" role="tabpanel" id="panel-shelter" aria-labelledby="tab-shelter" hidden>
-              {% if scene.improvements %}
+              {% set shelter_improvements = scene.improvements | rejectattr("owner_kind", "equalto", "vehicle") | list %}
+              {% if shelter_improvements %}
               <h3>Shelter improvements</h3>
               <ul class="track-list">
-                {% for improvement in scene.improvements %}
+                {% for improvement in shelter_improvements %}
                 <li>
                   <strong>{{ improvement.name }}</strong> <span class="muted">{{ improvement.site }}{% if improvement.completed %} · complete{% endif %}</span>
                   <span class="track" role="img" aria-label="{{ improvement.name }} {{ improvement.progress }} of {{ improvement.target }}">
@@ -487,6 +489,11 @@
                 {% endfor %}
               </ul>
               {% endif %}
+            </div>
+            {% endif %}
+            {% if scene.vehicle_panels %}
+            <div class="tab-panel vehicle-panel-detail" role="tabpanel" id="panel-vehicles" aria-labelledby="tab-vehicles" hidden>
+              {{ vehicle_views(scene.vehicle_panels, "side-vehicle") }}
             </div>
             {% endif %}
             {% if not single_player %}

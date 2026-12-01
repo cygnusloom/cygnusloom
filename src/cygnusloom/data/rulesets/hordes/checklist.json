@@ -44,6 +44,10 @@
         "text": "food, water, shelter, weather, fuel, and ammo spent or found"
       },
       {
+        "id": "vehicle",
+        "text": "the vehicle: fuel, condition, fittings, and the noise the engine made"
+      },
+      {
         "id": "notes",
         "text": "settled facts, clues, promises, debts, secrets, and changes to people or places"
       },

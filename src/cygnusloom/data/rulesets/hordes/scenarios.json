@@ -1,0 +1,25 @@
+[
+  {
+    "type": "campaign_field",
+    "id": "scenario",
+    "name": "Starting scenario",
+    "description": "Where the campaign begins. The scenario is a starting point only: it tells the GM where to put the party and what they already have, then the story goes wherever it goes.",
+    "table": "scenario",
+    "default": "Holed Up"
+  },
+  {
+    "type": "table",
+    "id": "scenario",
+    "name": "Starting scenario",
+    "options": [
+      {
+        "name": "Holed Up",
+        "description": "The party starts in a small base they already hold: one building, thin walls, a few days of stores, and people who depend on them. Play opens with a shelter to keep and a reason not to leave it."
+      },
+      {
+        "name": "On the Go",
+        "description": "The party starts living out of a small RV: a running engine, part of a tank of fuel, and everything they own packed behind the seats. Play opens on the road, with the next stop and the next tank always in question."
+      }
+    ]
+  }
+]

@@ -6545,6 +6545,12 @@ class VehicleAdded(GameEvent):
     seats: int = 2
     cargo: int = 0
     noise: int = 2
+    # How far one point of fuel carries it, in kilometres; 0 for a vehicle that needs none.
+    km_per_fuel: int = 0
+    # The rule set's travel mode it moves at, such as "car"; empty uses the default.
+    travel_mode: str = ""
+    # How many slots of each kind the vehicle started with.
+    slots: dict[str, int] = field(default_factory=dict)
     location: str = ""
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
@@ -6567,6 +6573,9 @@ class VehicleAdded(GameEvent):
             seats=self.seats,
             cargo=self.cargo,
             noise=self.noise,
+            km_per_fuel=self.km_per_fuel,
+            travel_mode=self.travel_mode,
+            slots=dict(self.slots),
             location=self.location,
             ref=self.ref,
         )
@@ -6642,6 +6651,17 @@ class ImprovementAdded(GameEvent):
     name: str
     target: int = 1
     note: str = ""
+    # "site" for a shelter, "vehicle" for fittings on a party vehicle. Older events are a
+    # shelter's work.
+    owner_kind: str = "site"
+    # A vehicle fitting's layout, kept on the project so a fitting the GM invented and one from
+    # the rule set's content render the same way.
+    description: str = ""
+    slot: str = ""
+    slots: int = 1
+    adds_slots: dict[str, int] = field(default_factory=dict)
+    adds_fuel: int = 0
+    custom: bool = False
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
@@ -6654,10 +6674,18 @@ class ImprovementAdded(GameEvent):
             improvement=self.improvement,
             name=self.name,
             target=self.target,
+            owner_kind=self.owner_kind,
+            description=self.description,
+            slot=self.slot,
+            slots=self.slots,
+            adds_slots=dict(self.adds_slots),
+            adds_fuel=self.adds_fuel,
+            custom=self.custom,
         )
 
     def render(self) -> str:
-        return f"Work begins on {self.name} at {self.site}."
+        place = f"on the {self.site}" if self.owner_kind == "vehicle" else f"at {self.site}"
+        return f"Work begins on {self.name} {place}."
 
 
 @dataclass(frozen=True)

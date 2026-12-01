@@ -634,6 +634,12 @@ class Vehicle:
     seats: int = 2
     cargo: int = 0
     noise: int = 2
+    # How far one point of fuel carries it, in kilometres; 0 for a vehicle that needs none.
+    km_per_fuel: int = 0
+    # The rule set's travel mode it moves at, such as "car"; empty uses the default.
+    travel_mode: str = ""
+    # How many slots of each kind the vehicle started with, such as two cabin and three hold.
+    slots: dict[str, int] = field(default_factory=dict)
     location: str = ""
     notes: list[str] = field(default_factory=list)
 
@@ -645,7 +651,9 @@ class Vehicle:
 
 @dataclass
 class SiteImprovement:
-    """One shelter improvement, tracked as a project against a site."""
+    """One shelter improvement, tracked as a project against a site or a vehicle. `site` is the
+    owner's name for either kind, and `owner_kind` says which it is: a static base or the party's
+    moving one."""
 
     id: str
     site: str
@@ -656,6 +664,16 @@ class SiteImprovement:
     completed: bool = False
     condition: int = 6
     notes: list[str] = field(default_factory=list)
+    # "site" for a shelter, "vehicle" for fittings on a party vehicle.
+    owner_kind: str = "site"
+    # The layout a vehicle fitting takes up, kept on the project so a fitting the GM invented
+    # and one from the rule set's content render the same way.
+    description: str = ""
+    slot: str = ""
+    slots: int = 1
+    adds_slots: dict[str, int] = field(default_factory=dict)
+    adds_fuel: int = 0
+    custom: bool = False
 
     # The stable handle tools name this entity by. It survives a rename.
     ref: str = ""

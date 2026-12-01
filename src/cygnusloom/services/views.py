@@ -49,6 +49,7 @@ from cygnusloom.services import experience as experience_service
 from cygnusloom.services import housekeeping as housekeeping_service
 from cygnusloom.services import inventory as inventory_service
 from cygnusloom.services import quick_actions as quick_actions_service
+from cygnusloom.services import vehicles as vehicles_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import active_conditions
 from cygnusloom.services.events import (
@@ -69,6 +70,7 @@ from cygnusloom.services.events import (
 )
 from cygnusloom.services.geometry import contains, representative_point, signed_area
 from cygnusloom.services.hooks import HookContext, call_hook
+from cygnusloom.services.improvements import improvement_view
 from cygnusloom.services.objects import visible_objects
 from cygnusloom.services.peoples import MIXED_PEOPLES
 from cygnusloom.services.quick_icons import feature_icon
@@ -78,6 +80,7 @@ from cygnusloom.services.state import (
     SiteImprovement,
     Threat,
     Vehicle,
+    alias_key,
 )
 from cygnusloom.web.icons import item_icon_id
 
@@ -337,6 +340,8 @@ class SceneView:
     threats_here: tuple[Threat, ...] = ()
     vehicles: tuple[Vehicle, ...] = ()
     improvements: tuple[SiteImprovement, ...] = ()
+    # The vehicles laid out as slot tiles, the one the player is with first.
+    vehicle_panels: tuple[VehiclePanel, ...] = ()
 
     @property
     def pack(self) -> PackView | None:
@@ -367,6 +372,219 @@ class SceneView:
                 return pc
             return None
         return self.pc_sheet
+
+
+@dataclass(frozen=True)
+class VehicleSlotTile:
+    """One cell of a vehicle's space: either a fitting or an empty slot. A fitting that takes
+    several slots shows its name on the first cell and a continuation on the rest."""
+
+    kind: str
+    filled: bool = False
+    name: str = ""
+    icon: str = ""
+    detail: str = ""
+    continued: bool = False
+    custom: bool = False
+
+
+@dataclass(frozen=True)
+class VehicleSlotGroup:
+    """One kind of space on a vehicle, drawn as a row of tiles."""
+
+    id: str
+    name: str
+    icon: str
+    description: str
+    capacity: int
+    used: int
+    tiles: tuple[VehicleSlotTile, ...]
+
+    @property
+    def free(self) -> int:
+        return max(0, self.capacity - self.used)
+
+
+@dataclass(frozen=True)
+class VehiclePanel:
+    """A vehicle as the player sees it: its state and its slots laid out as tiles, so the
+    improvements and the space they take up are visible at a glance."""
+
+    ref: str
+    name: str
+    definition: str
+    icon: str
+    description: str
+    speed: str
+    handling: int
+    armor: int
+    condition: int
+    condition_max: int
+    fuel: int
+    fuel_capacity: int
+    seats: int
+    cargo: int
+    noise: int
+    location: str
+    here: bool
+    notes: tuple[str, ...]
+    groups: tuple[VehicleSlotGroup, ...]
+    fittings: tuple[dict[str, Any], ...]
+    defense: int = 0
+    security: int = 0
+    comfort: int = 0
+    storage: int = 0
+
+
+def vehicle_panels(
+    state: CampaignState,
+    slots: Mapping[str, Any] | None = None,
+    improvements: Mapping[str, Any] | None = None,
+    pc_location: str | None = None,
+    vehicles: Mapping[str, Any] | None = None,
+) -> tuple[VehiclePanel, ...]:
+    """Every party vehicle, the one the player is with first, with its space laid out as tiles.
+    `slots` are the rule set's vehicle slot kinds; `improvements` its definitions, used only for
+    a fitting's icon when it has one."""
+    if not state.vehicles:
+        return []
+    definitions = improvements or {}
+    vehicle_definitions = vehicles or {}
+    here = name_key(pc_location) if pc_location else ""
+    ordered = sorted(
+        state.vehicles.values(),
+        key=lambda v: (name_key(v.location) != here if here else False, v.name.casefold()),
+    )
+    panels: list[VehiclePanel] = []
+    for vehicle in ordered:
+        key = alias_key(vehicle.name)
+        fittings = sorted(
+            (
+                improvement
+                for improvement in state.improvements.values()
+                if improvement.owner_kind == "vehicle" and alias_key(improvement.site) == key
+            ),
+            key=lambda improvement: improvement.name.casefold(),
+        )
+        capacity = dict(vehicle.slots)
+        used: dict[str, int] = {}
+        for improvement in fittings:
+            if improvement.completed:
+                for kind, count in improvement.adds_slots.items():
+                    capacity[kind] = capacity.get(kind, 0) + count
+            if improvement.slot:
+                used[improvement.slot] = used.get(improvement.slot, 0) + max(
+                    1, improvement.slots
+                )
+        kinds = list(vehicle.slots)
+        for improvement in fittings:
+            for kind in (improvement.slot, *improvement.adds_slots):
+                if kind and kind not in kinds:
+                    kinds.append(kind)
+        groups: list[VehicleSlotGroup] = []
+        for kind in kinds:
+            definition = (slots or {}).get(kind)
+            total = capacity.get(kind, 0)
+            filled = used.get(kind, 0)
+            tiles: list[VehicleSlotTile] = []
+            for improvement in fittings:
+                if improvement.slot != kind:
+                    continue
+                icon = ""
+                found = definitions.get(improvement.improvement)
+                if found is not None and found.icon:
+                    icon = found.icon
+                elif improvement.custom:
+                    icon = "workshop"
+                detail = (
+                    "complete"
+                    if improvement.completed
+                    else f"{improvement.progress}/{improvement.target}"
+                )
+                tiles.append(
+                    VehicleSlotTile(
+                        kind=kind,
+                        filled=True,
+                        name=improvement.name,
+                        icon=icon,
+                        detail=detail,
+                        custom=improvement.custom,
+                    )
+                )
+                for _ in range(max(1, improvement.slots) - 1):
+                    tiles.append(
+                        VehicleSlotTile(
+                            kind=kind,
+                            filled=True,
+                            name=improvement.name,
+                            icon=icon,
+                            detail=detail,
+                            continued=True,
+                        )
+                    )
+            for _ in range(max(0, total - len(tiles))):
+                tiles.append(VehicleSlotTile(kind=kind))
+            groups.append(
+                VehicleSlotGroup(
+                    id=kind,
+                    name=definition.name if definition is not None else kind.replace("-", " ").title(),
+                    icon=definition.icon or "" if definition is not None else "",
+                    description=definition.description if definition is not None else "",
+                    capacity=total,
+                    used=filled,
+                    tiles=tuple(tiles),
+                )
+            )
+        panels.append(
+            VehiclePanel(
+                ref=vehicle.ref,
+                name=vehicle.name,
+                definition=vehicle.definition,
+                icon=(
+                    vehicle_definitions[vehicle.definition].icon
+                    if vehicle.definition in vehicle_definitions
+                    and vehicle_definitions[vehicle.definition].icon
+                    else ""
+                ),
+                description=vehicle.description,
+                speed=vehicle.speed,
+                handling=vehicle.handling,
+                armor=vehicle.armor,
+                condition=vehicle.condition,
+                condition_max=vehicle.condition_max,
+                fuel=vehicle.fuel,
+                fuel_capacity=vehicles_service.fuel_capacity(state, vehicle),
+                seats=vehicle.seats,
+                cargo=vehicle.cargo,
+                noise=vehicle.noise,
+                location=vehicle.location,
+                here=bool(here and name_key(vehicle.location) == here),
+                notes=tuple(vehicle.notes),
+                groups=tuple(groups),
+                fittings=tuple(improvement_view(i) for i in fittings),
+                defense=sum(
+                    int(getattr(definitions.get(i.improvement), "defense", 0) or 0)
+                    for i in fittings
+                    if i.completed
+                ),
+                security=sum(
+                    int(getattr(definitions.get(i.improvement), "security", 0) or 0)
+                    for i in fittings
+                    if i.completed
+                ),
+                comfort=sum(
+                    int(getattr(definitions.get(i.improvement), "comfort", 0) or 0)
+                    for i in fittings
+                    if i.completed
+                ),
+                storage=sum(
+                    int(getattr(definitions.get(i.improvement), "storage", 0) or 0)
+                    for i in fittings
+                    if i.completed
+                ),
+            )
+        )
+    return tuple(panels)
 
 
 @dataclass(frozen=True)
@@ -1321,6 +1539,9 @@ def scene_view(
     hooks: Hooks | None = None,
     level_up: LevelUpRules | None = None,
     quick_actions: QuickActionContext | None = None,
+    vehicle_slots: Mapping[str, Any] | None = None,
+    improvement_definitions: Mapping[str, Any] | None = None,
+    vehicle_definitions: Mapping[str, Any] | None = None,
 ) -> SceneView:
     """The player's view. It shows only what is at the player character's location, including any
     hirelings there, and everyone the player has met. The pack shows the player character's items
@@ -1470,6 +1691,9 @@ def scene_view(
                 ),
             )
         ),
+        vehicle_panels=vehicle_panels(
+            state, vehicle_slots, improvement_definitions, location, vehicle_definitions
+        ),
     )
 
 
@@ -1618,6 +1842,7 @@ def world_state_text(
         lines.append(f"It is {when}.")
     lines.extend(_clock_lines(state))
     lines.extend(_threat_lines(state))
+    lines.extend(_vehicle_lines(state))
     lines.extend(_storyline_lines(state))
     if housekeeping is not None:
         seen_locations: set[str] = set()
@@ -1755,6 +1980,37 @@ def _threat_lines(state: CampaignState) -> list[str]:
         if threat.magnitude is not None:
             shape += f", magnitude {threat.magnitude}"
         lines.append(f"- {threat.name} [{threat.ref}] ({shape}, at {where})")
+    return lines
+
+
+def _vehicle_lines(state: CampaignState) -> list[str]:
+    """The party's vehicles and the fittings on each, with the handles the vehicle tools take.
+    A moving party's base is one of these, so the GM should see its fuel and condition every
+    turn rather than look them up."""
+    if not state.vehicles:
+        return []
+    fittings: dict[str, list[str]] = {}
+    for improvement in sorted(state.improvements.values(), key=lambda i: i.name.casefold()):
+        if improvement.owner_kind != "vehicle":
+            continue
+        label = improvement.name
+        if not improvement.completed:
+            label += f" ({improvement.progress}/{improvement.target})"
+        elif improvement.condition < 6:
+            label += f" (condition {improvement.condition})"
+        fittings.setdefault(alias_key(improvement.site), []).append(label)
+    lines = ["Party vehicles:"]
+    for vehicle in sorted(state.vehicles.values(), key=lambda v: v.name.casefold()):
+        shape = f"condition {vehicle.condition}/{vehicle.condition_max}"
+        if vehicle.fuel_max:
+            shape += f", fuel {vehicle.fuel}/{vehicle.fuel_max}"
+        shape += f", seats {vehicle.seats}, cargo {vehicle.cargo}"
+        if vehicle.location:
+            shape += f", at {vehicle.location}"
+        fitted = fittings.get(alias_key(vehicle.name))
+        if fitted:
+            shape += f", fittings: {', '.join(fitted)}"
+        lines.append(f"- {vehicle.name} [{vehicle.ref}] ({shape})")
     return lines
 
 

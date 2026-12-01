@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
 from sqlmodel import Session
 
 from cygnusloom.content.library import VehicleDefinition
+from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     VehicleAdded,
     VehicleRemoved,
@@ -16,6 +18,11 @@ from cygnusloom.services.events import (
     record,
 )
 from cygnusloom.services.state import Vehicle, alias_key
+
+# What a leg over each kind of ground costs the vehicle itself.
+ROAD_WEAR = {"clear": 0, "rough": 1, "blocked": 2}
+# What a poor Drive move adds to that cost.
+DRIVE_WEAR = {10: 0, 7: 1, 6: 2}
 
 
 def _definition(name: str, definitions: Mapping[str, VehicleDefinition]) -> VehicleDefinition:
@@ -37,6 +44,95 @@ def _find(state: Any, name: str) -> Vehicle | None:
     return next((v for v in state.vehicles.values() if alias_key(v.name) == key), None)
 
 
+def find_vehicle(state: Any, name: str) -> Vehicle:
+    """The party's vehicle under this name or ref, or a refusal the GM can act on."""
+    vehicle = _find(state, name)
+    if vehicle is None:
+        raise InvalidInput(f"there is no vehicle named {name!r}")
+    return vehicle
+
+
+def leg_distance_km(state: Any, origin: str | None, destination: str) -> float | None:
+    """How far a leg is on the world map, or None when either end has no position. A place
+    inside another sits at its parent's position, as a vehicle parked in a garage does."""
+    start = _place_position(state, origin)
+    end = _place_position(state, destination)
+    if start is None or end is None:
+        return None
+    return math.hypot(end[0] - start[0], end[1] - start[1])
+
+
+def _place_position(state: Any, name: str | None) -> tuple[float, float] | None:
+    place = state.places.get(alias_key(name)) if name else None
+    while place is not None and place.position is None and place.parent is not None:
+        place = state.places.get(alias_key(place.parent))
+    if place is None or place.position is None:
+        return None
+    return (place.position.x, place.position.y)
+
+
+def plan_leg(
+    vehicle: Vehicle,
+    distance_km: float | None,
+    *,
+    road: str = "clear",
+    drive_total: int | None = None,
+    default_km: float = 0.0,
+) -> dict[str, Any]:
+    """What one drive spends: the fuel for the distance, and the wear the ground and the Drive
+    roll put on the vehicle. The cost is worked out before anything moves, so a leg the tank
+    cannot pay for is refused rather than stranded."""
+    if road not in ROAD_WEAR:
+        raise InvalidInput(
+            f"there is no road named {road!r}; choose one of {', '.join(ROAD_WEAR)}"
+        )
+    km = round(distance_km if distance_km is not None else default_km, 1)
+    fuel = 0
+    if vehicle.km_per_fuel > 0 and km > 0:
+        fuel = max(1, math.ceil(km / vehicle.km_per_fuel))
+    wear = ROAD_WEAR[road]
+    if drive_total is not None:
+        for floor in sorted(DRIVE_WEAR, reverse=True):
+            if drive_total >= floor:
+                wear += DRIVE_WEAR[floor]
+                break
+    condition_after = max(0, vehicle.condition - wear)
+    return {
+        "km": km,
+        "fuel": fuel,
+        "wear": wear,
+        "condition_after": condition_after,
+        "road": road,
+        "breakdown": condition_after <= 0,
+    }
+
+
+def apply_leg(
+    db: Session,
+    campaign_id: int,
+    name: str,
+    *,
+    fuel: int = 0,
+    wear: int = 0,
+    location: str | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Spend a leg's fuel and wear, and park the vehicle where the party stopped."""
+    state = load_state(db, campaign_id)
+    vehicle = find_vehicle(state, name)
+    changes: dict[str, Any] = {}
+    if fuel:
+        changes["fuel"] = max(0, vehicle.fuel - max(0, fuel))
+    if wear:
+        changes["condition"] = max(0, vehicle.condition - max(0, wear))
+    if location:
+        changes["location"] = location
+    if changes or note:
+        record(db, campaign_id, VehicleUpdated(id=vehicle.id, name=vehicle.name, **changes, note=note))
+        db.commit()
+    return vehicle_view(find_vehicle(load_state(db, campaign_id), vehicle.name))
+
+
 def vehicle_view(vehicle: Vehicle) -> dict[str, Any]:
     return {
         "ref": vehicle.ref,
@@ -54,6 +150,9 @@ def vehicle_view(vehicle: Vehicle) -> dict[str, Any]:
         "seats": vehicle.seats,
         "cargo": vehicle.cargo,
         "noise": vehicle.noise,
+        "km_per_fuel": vehicle.km_per_fuel,
+        "travel_mode": vehicle.travel_mode,
+        "slots": dict(vehicle.slots),
         "location": vehicle.location,
         "notes": list(vehicle.notes),
     }
@@ -64,6 +163,44 @@ def vehicle_views(state: Any) -> list[dict[str, Any]]:
         vehicle_view(vehicle)
         for vehicle in sorted(state.vehicles.values(), key=lambda v: (v.name, v.id))
     ]
+
+
+def _fittings(state: Any, vehicle: Vehicle) -> list[Any]:
+    """The improvements fitted to this vehicle, finished or in progress."""
+    key = alias_key(vehicle.name)
+    return [
+        improvement
+        for improvement in state.improvements.values()
+        if improvement.owner_kind == "vehicle" and alias_key(improvement.site) == key
+    ]
+
+
+def fuel_capacity(state: Any, vehicle: Vehicle) -> int:
+    """How much fuel the vehicle holds, counting extra tanks its finished fittings add."""
+    extra = sum(i.adds_fuel for i in _fittings(state, vehicle) if i.completed)
+    return vehicle.fuel_max + extra
+
+
+def slot_layout(state: Any, vehicle: Vehicle) -> dict[str, dict[str, int]]:
+    """Each slot kind's total space, how much is taken, and what is left. A finished fitting can
+    add space of its own, such as a roof rack adding hold slots."""
+    layout = {
+        kind: {"capacity": count, "used": 0, "free": count}
+        for kind, count in vehicle.slots.items()
+    }
+    for improvement in _fittings(state, vehicle):
+        if improvement.completed:
+            for kind, count in improvement.adds_slots.items():
+                entry = layout.setdefault(kind, {"capacity": 0, "used": 0, "free": 0})
+                entry["capacity"] += count
+        if improvement.slot:
+            entry = layout.setdefault(
+                improvement.slot, {"capacity": 0, "used": 0, "free": 0}
+            )
+            entry["used"] += max(0, improvement.slots)
+    for entry in layout.values():
+        entry["free"] = entry["capacity"] - entry["used"]
+    return layout
 
 
 def create_vehicle(
@@ -98,6 +235,9 @@ def create_vehicle(
             seats=definition.seats,
             cargo=definition.cargo,
             noise=definition.noise,
+            km_per_fuel=definition.km_per_fuel,
+            travel_mode=definition.travel_mode,
+            slots=dict(definition.slots),
             location=location,
         ),
     )
@@ -122,7 +262,7 @@ def damage_vehicle(
     state = load_state(db, campaign_id)
     vehicle = _find(state, name)
     if vehicle is None:
-        raise ValueError(f"there is no vehicle named {name!r}")
+        raise InvalidInput(f"there is no vehicle named {name!r}")
     after = max(0, vehicle.condition - max(0, amount))
     record(
         db,
@@ -149,8 +289,8 @@ def refuel_vehicle(
     state = load_state(db, campaign_id)
     vehicle = _find(state, name)
     if vehicle is None:
-        raise ValueError(f"there is no vehicle named {name!r}")
-    after = max(0, min(vehicle.fuel_max, vehicle.fuel + amount))
+        raise InvalidInput(f"there is no vehicle named {name!r}")
+    after = max(0, min(fuel_capacity(state, vehicle), vehicle.fuel + amount))
     record(
         db,
         campaign_id,
@@ -176,7 +316,7 @@ def repair_vehicle(
     state = load_state(db, campaign_id)
     vehicle = _find(state, name)
     if vehicle is None:
-        raise ValueError(f"there is no vehicle named {name!r}")
+        raise InvalidInput(f"there is no vehicle named {name!r}")
     after = max(0, min(vehicle.condition_max, vehicle.condition + amount))
     record(
         db,

@@ -7,7 +7,7 @@ ruleset supplies the procedures, the tables, and the engine-backed crunch.
 
 - **Ruleset id:** `hordes`
 - **World id:** `unwritten-apocalypse`
-- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25.
+- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25; starting scenarios, road travel, vehicle fittings and the vehicle panel, roadside sites, and rival crews added 2026-12-01.
 - **Design rule:** anything reusable belongs in the generic engine and is
   parameterized here. Only zombie-survival policy lives in the Hordes module.
 
@@ -86,6 +86,25 @@ Opening procedure:
    watch post) and stores for a few days.
 5. The opening ends with a concrete pressure: a noise in the night, a
    neighbour's absence, a horde on the road, or a shortage that cannot wait.
+
+## Starting scenarios
+
+A campaign begins from one of two **starting scenarios**, chosen as a campaign
+option when the first character is made. A scenario is a starting point only:
+it tells the GM where to put the party and what they already own, and has no
+mechanical effect. The GM never enforces it, and after the opening the story may
+leave either life behind.
+
+| Scenario | Opening | Leads naturally into |
+|----------|---------|----------------------|
+| **Holed Up** | A small base the party already holds: one building, thin walls, a few days of stores, and people who depend on them. | The static game: shelter, improvements, defense, stores, settlement life. |
+| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. | The road game: fuel, distance, camps, fittings, rival crews. |
+
+Both use the same rules and the same characters. A holed-up party that loses
+its base and takes to the road, or a road party that finds a place worth
+keeping, keeps its gear, clocks, and situations. The engine seeds neither
+state; the GM builds the base or the camper from the scenario brief, so a
+scenario never overrides what the fiction already says.
 
 ## Characters
 
@@ -644,39 +663,92 @@ hovering or tapping it gives its kind, magnitude, and distance.
 
 ## Vehicles
 
-A vehicle is a party asset with its own sheet, not a character.
+A vehicle is a party asset with its own sheet, not a character. It can also be
+the party's moving base.
 
 | Field | Meaning |
 |-------|---------|
 | Speed | travel pace and chase edge |
 | Handling | modifier to `Drive` under pressure |
 | Armor | harm reduction for the vehicle |
-| Condition | 0–6; at 4 rattling (−1 handling), at 6 broken |
-| Fuel | 0–6; one point per travel leg or chase scene |
+| Condition | 0–6; at 0 the vehicle is broken down and will not move until repaired |
+| Fuel | 0–6 plus extra tanks; fuel is spent by distance, at the vehicle's kilometres per point |
 | Seats | how many people fit |
 | Cargo | inventory slots for gear and loot |
-| Noise | how loud it is (engine, horn, stereo) |
+| Noise | how loud it is; a drive raises the noise clock by this much |
+| Slots | the fitting space it has, by kind |
 
-Vehicle types: bicycle (no fuel, quiet, slow), motorcycle (fast, loud, 1 seat),
-sedan (4 seats), pickup (2 seats + cargo), van (6 seats + cargo), box truck
-(cargo, slow), bus (12 seats, slow), armored truck (armor 2, cargo), ambulance
-(4 seats, medkit), fire engine (water tank, loud), boat (water travel).
+Vehicle types: bicycle (no fuel, quiet, slow), motorcycle (fast, loud, one
+seat), sedan (four seats), pickup (bed for cargo), van (six seats, gear), camper
+(four seats, bunks, a slow engine), box truck (cargo, slow), armored truck
+(armor 2, cargo), ambulance (medical stores), boat (water travel).
 
-- **Travel:** a vehicle reduces travel time and carries cargo, but it spends
-  fuel and makes noise. Roads, weather, and wrecks matter. A vehicle can be a
-  shelter if it is enclosed and the engine is off.
-- **Damage:** crashes, gunfire, hordes, and hazards damage condition. At 6 the
-  vehicle is stranded until repaired. Repair uses `Mechanics`, parts, and time;
-  `Vehicle Repair` handles the hard cases.
+### The road
+
+`drive_vehicle` is one road leg. The engine moves the party and their hirelings,
+spends fuel for the distance, wears the vehicle for the road and for a poor
+`Drive` roll, parks it where they stop, and raises the noise clock. The leg is
+priced before anything moves, so a tank that cannot pay for the trip is refused
+rather than stranded halfway.
+
+| Road | Wear |
+|------|------|
+| Clear | none |
+| Rough | 1 |
+| Blocked | 2 |
+
+A `Drive` total adds its band's wear: 10+ none, 7–9 one, 6– two. Two or more
+points of wear in one leg, or any wear on a vehicle below half condition, is a
+fault: roll `vehicle-fault` and make the failure real. At 0 condition the
+vehicle is broken down; `repair_vehicle` and the `Vehicle Repair` move bring it
+back. `damage_vehicle` covers crashes, gunfire, hordes, and hazards.
+
+- **Noise:** an engine adds its noise to the scene's clock; a drive is a beacon
+  in a quiet world. `quiet` coasts with the engine off and raises nothing.
 - **Chases:** an escape clock and a pursuit clock, both 0–6. The driver rolls
   `Drive`; passengers shoot, repair, spot, or navigate. At 6 on the escape
   clock the party gets away; at 6 on the pursuit clock they are caught, boxed
   in, or crash. Ramming harms both vehicles and everyone inside.
-- **Noise:** an engine adds 2 to the scene's noise clock; a horn or stereo adds
-  more. A vehicle is a beacon in a quiet world.
 - **Ownership:** vehicles belong to the party, not a character. They can be
   stolen, abandoned, hidden, or traded. A vehicle's cargo is a separate
   inventory.
+
+### Fittings
+
+A vehicle's improvements are **fittings**. The rule set defines four kinds of
+space — **cabin** (beds and seats), **hold** (floor, lockers, cargo), **roof**
+(racks and mounts), and **chassis** (frame, axles, engine bay) — and each
+vehicle starts with a number of each.
+
+- A fitting takes one or more slots of a kind. `improve_vehicle` checks the room
+  before the work starts and refuses with the slot and free space named.
+- A finished fitting can add space: a roof rack adds two hold slots, a trailer
+  adds three. Extra fuel tanks add fuel capacity instead.
+- Fittings grant defense, security, comfort, storage, or a capability such as a
+  long-range radio or a workbench for repairs.
+- Parts come from scrap (`parts`, `duct-tape`, `wire-spool`), from other
+  vehicles (`car-battery`, `coolant-canister`, doors and hoods), or from the
+  places a site type holds them. Each fitting's `origin` says where such a part
+  is found; a fitting never appears from nowhere.
+- The GM can invent a fitting the rule set does not list: give it a slot and a
+  description, and it is recorded as a custom project and drawn on the vehicle
+  like any other. The GM settles what it costs in the fiction.
+- Shelter improvements and vehicle fittings use the same project machinery.
+  Only vehicle fittings take slots.
+
+### The vehicle panel
+
+The party's vehicles are drawn as a panel of slot tiles: one group per slot
+kind, one tile per slot, and a fitting's name and progress on its tiles. Empty
+slots are dashed outlines, a fitting that takes several slots spans its tiles,
+and a custom fitting is marked as invented. A vehicle with several options is
+chosen with a chip row, so the map panel keeps its own choice.
+
+The panel appears twice: as a **Vehicle** tab in the always-shown map panel,
+which shows a compact version, and as a **Vehicle** tab in the sidebar, which
+shows the full card with slot descriptions, bonuses, and fuel capacity. Both
+work at phone widths: the slot groups wrap, tiles shrink to a minimum size, and
+nothing scrolls sideways.
 
 ## Exploration and rare loot
 
@@ -721,6 +793,34 @@ and raises the visible **City Alert** clock by the route's cost.
 At City Alert 3 a patrol or runner pack is out; at 4 roads close; at 5 a horde
 is drawn; at 6 the district sweeps. Every crossing is time, noise, and exposure,
 and the trip home with loot is a scene.
+
+### Roadside sites and camps
+
+The road has its own site types: **rest stop** (vending machines, restrooms, a
+picnic ground, a utility shed), **roadside motel** (office, guest rooms, linen
+store, pool house), **roadside diner** (dining room, kitchen, pantry, walk-in
+freezer), **car graveyard** (the stacks, tool shop, fuel tanks, office trailer),
+**truck depot** (loading bays, reefer trailer, repair shop, dispatch office), and
+**campground** (pitches, shower block, abandoned camper, pump house).
+
+When the party stops for the night, roll `road-camp` for what the stop is, and
+`roadside-find` for what is waiting there. A stop is a decision, not a pause:
+who keeps watch, whether the engine stays warm, what the noise costs, and
+whether the place is already someone else's.
+
+### Rival crews
+
+Rival travellers are people with a plan, a vehicle, and a stretch of road they
+think is theirs. Record a crew as a faction with a name and assets, and let the
+visible **Road Front** clock say how far their territory reaches. Advance it
+when the party ignores them, when a crew takes a stop the party needed, or
+between trips. At 3 a crew holds a stop the party needs; at 5 the highway
+belongs to a crew; at 6 they hunt the party's vehicle.
+
+Show a crew before its guns: a mark on a sign, a stripped car, a toll, a scout
+on a bridge, a roadblock that could be a conversation. A crew that catches the
+party alone offers a bargain before it offers a fight, and a bargain with a crew
+is a real trade, not a delay.
 
 ### Maps
 
@@ -954,6 +1054,7 @@ would otherwise forget or cheat.
 
 | Option | Values | Default |
 |--------|--------|---------|
+| Starting scenario | Holed Up / On the Go | Holed Up |
 | Cause of the fall | table / unwritten | unwritten |
 | Region | rural county, small city, coast, mountains, suburbs, industrial belt | rural county |
 | Season | first winter, late autumn, thaw, summer | first winter |
@@ -978,8 +1079,9 @@ Tables:
 - Threats: `horde-behavior`, `horror-sign`, `zombie-variant`, `survivor-crew`,
   `animal`.
 - People: `npc-drive`, `npc-burden`, `npc-quirk`, `name`.
-- World: `weather`, `road-event`, `trade-good`, `base-trouble`, `rumour`,
-  `job`, `faction-front`.
+- World: `weather`, `road-event`, `vehicle-fault`, `roadside-find`,
+  `road-camp`, `trade-good`, `base-trouble`, `rumour`, `job`,
+  `faction-front`.
 - Creative oracle: plot twist, clue, complication, opportunity.
 
 Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
@@ -1001,13 +1103,15 @@ Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
 | `conditions.json` | ~20 conditions |
 | `counters.json` | harm, infection, Rejection, Dread, practice ticks, follower morale |
 | `items/` | weapons, ammo, armor, gear, medical, food, water, fuel, parts, granular loot |
-| `site_types.json` | twenty generated place kinds with zones, loot, threats, and find levels |
+| `site_types.json` | twenty-six generated place kinds with zones, loot, threats, and find levels, including the roadside rest stop, motel, diner, car graveyard, truck depot, and campground |
 | `roads.json` | highway, street, track, and rail line kinds for the world atlas |
 | `encounter_content.json` | modern street and interior terrain, objects, and the city-block, tunnel, and other local map templates |
-| `threats.json` | horde, zombie variants (including zombie cyborgs), horrors, survivors, animals |
-| `vehicles.json` | vehicle templates |
+| `threats.json` | horde, the road tide, road gangs, wreck swarms, zombie variants (including zombie cyborgs), horrors, survivors, animals |
+| `vehicles.json` | vehicle templates with slots, fuel range, and travel mode, including the camper |
+| `vehicle_slots.json` | cabin, hold, roof, and chassis slot kinds |
 | `recipes.json` | crafting, reloading, medicine, fuel, repairs |
-| `improvements.json` | base improvements |
+| `improvements.json` | base improvements and vehicle fittings |
+| `scenarios.json` | the Holed Up and On the Go campaign options |
 | `tables.json` / `creative.json` | setting, site, loot, threat, people, oracle tables |
 | `worldgen_tables.json` | opening setting rolls |
 | `travel.json` | walking, biking, and driving speeds for city legs, plus overland travel and weather |
@@ -1029,7 +1133,7 @@ consumer, not a special case.
 
 | System | Generic behavior | Hordes use | Closest existing system |
 |--------|------------------|------------|-------------------------|
-| Campaign clocks | named 0–N segment tracks with scope, visibility, thresholds, and completion effects; `start_clock`, `advance_clock`, `end_clock`, `list_clocks` | noise, horde pressure, faction fronts, chases, base defense, site danger | projects/faction turns/counters; no campaign clock |
+| Campaign clocks | named 0–N segment tracks with scope, visibility, thresholds, and completion effects; `start_clock`, `advance_clock`, `end_clock`, `list_clocks` | noise, horde pressure, faction fronts, chases, base defense, site danger, road front | projects/faction turns/counters; no campaign clock |
 | Counter thresholds | `thresholds` on counters, firing effects at chosen values | harm 4/6, infection 3/4, Rejection 3/5/6, Dread 3/5/6, follower morale | only `full` at max |
 | Harm track | a reusable 0–max harm model with armor, piercing, thresholds, dying, recovery; `apply_harm` to characters, NPCs, and threats | player harm, threat capacity, hordes, vehicles | `harm_character`, `DyingRules`, conditions |
 | PbtA combat mode | `combat.mode: "moves"` hides encounters, initiative, turns, attack budgets, and grid gates; keeps moves, conditions, counters, harm | the whole combat system | `combat` bool + encounter tools |

@@ -2477,6 +2477,12 @@ class VehicleDefinition:
     seats: int
     cargo: int
     noise: int
+    # How many slots of each kind the vehicle starts with, such as two cabin and three hold.
+    slots: Mapping[str, int] = field(default_factory=dict)
+    # How far one point of fuel carries the vehicle, in kilometres. Zero means it needs no fuel.
+    km_per_fuel: int = 0
+    # The rule set's travel mode this vehicle moves at, such as "car"; empty uses the default.
+    travel_mode: str = ""
     icon: str | None = None
 
 
@@ -2499,7 +2505,8 @@ class RecipeDefinition:
 
 @dataclass(frozen=True)
 class ImprovementDefinition:
-    """A source-defined shelter improvement, such as a well or a watchtower."""
+    """A source-defined shelter improvement, such as a well or a watchtower. On a vehicle it is a
+    fitting that fills one of the vehicle's slots and may add more slots of its own."""
 
     id: str
     name: str
@@ -2513,6 +2520,27 @@ class ImprovementDefinition:
     comfort: int = 0
     storage: int = 0
     requires: tuple[str, ...] = ()
+    # The vehicle slot kind the fitting occupies, and how many slots it fills. Blank means the
+    # improvement is only for a shelter.
+    slot: str = ""
+    slots: int = 1
+    # Slots the finished fitting adds, such as a roof rack adding roof space.
+    adds_slots: Mapping[str, int] = field(default_factory=dict)
+    # Fuel capacity the finished fitting adds, for extra tanks and cans.
+    adds_fuel: int = 0
+    # Where such a part is found, as a hint for the GM: scrap, another vehicle, a clinic.
+    origin: str = ""
+    icon: str | None = None
+
+
+@dataclass(frozen=True)
+class VehicleSlot:
+    """One kind of space on a vehicle, such as its cabin, hold, roof, or chassis. Vehicles and
+    fittings count slots of these kinds, and the vehicle panel draws them as tiles."""
+
+    id: str
+    name: str
+    description: str = ""
     icon: str | None = None
 
 
@@ -2735,6 +2763,8 @@ class RuleSet:
     site_types: Mapping[str, SiteTypeDefinition] = field(default_factory=dict)
     # Party vehicles, by id.
     vehicles: Mapping[str, VehicleDefinition] = field(default_factory=dict)
+    # Kinds of vehicle space, by id, such as cabin, hold, roof, and chassis.
+    vehicle_slots: Mapping[str, VehicleSlot] = field(default_factory=dict)
     # Crafting, repair, and salvage recipes, by id.
     recipes: Mapping[str, RecipeDefinition] = field(default_factory=dict)
     # Shelter improvements, by id.
@@ -3308,6 +3338,7 @@ RULE_SET_DEFINITION_TYPES = frozenset(
         "threat",
         "site_type",
         "vehicle",
+        "vehicle_slot",
         "recipe",
         "improvement",
         "rule_data",
@@ -5512,9 +5543,10 @@ def _build_rule_set(
     )
     threats = _load_threats(definitions, character, template)
     site_types = _load_site_types(definitions, character, threats, template)
-    vehicles = _load_vehicles(definitions, character, template)
+    vehicle_slots = _load_vehicle_slots(definitions, template)
+    vehicles = _load_vehicles(definitions, character, vehicle_slots, template)
     recipes = _load_recipes(definitions, character, template)
-    improvements = _load_improvements(definitions, character, template)
+    improvements = _load_improvements(definitions, character, vehicle_slots, template)
     roads = _load_roads(definitions, template)
     enum_sources = {
         "moves": sorted(moves),
@@ -5532,6 +5564,7 @@ def _build_rule_set(
         "map_styles": list(MAP_STYLES),
         "world_charts": list(WORLD_MAP_CHARTS),
         "vehicles": sorted(vehicles),
+        "vehicle_slots": sorted(vehicle_slots),
         "recipes": sorted(recipes),
         "improvements": sorted(improvements),
         # Item sizes and rest lengths keep the order their data file declares, so a tool's
@@ -5622,6 +5655,7 @@ def _build_rule_set(
         threats=threats,
         site_types=site_types,
         vehicles=vehicles,
+        vehicle_slots=vehicle_slots,
         recipes=recipes,
         improvements=improvements,
         progression=ProgressionRules(
@@ -8757,8 +8791,60 @@ def _load_site_types(
     return site_types
 
 
+def _load_vehicle_slots(
+    definitions: list[Definition], template: str
+) -> dict[str, VehicleSlot]:
+    """The kinds of space a vehicle has, by id, which the vehicle panel draws as tiles."""
+    slots: dict[str, VehicleSlot] = {}
+    for d in definitions:
+        if d.type != "vehicle_slot":
+            continue
+        label = f"{template}: vehicle slot {d.id}"
+        if d.id in slots:
+            raise ContentError(f"{template}: duplicate vehicle slot {d.id!r}")
+        check_keys(
+            d.data,
+            {"type", "id", "name", "description", "icon", "looks_like"},
+            label,
+        )
+        slots[d.id] = VehicleSlot(
+            id=d.id,
+            name=required_text(d.data, "name", label),
+            description=_optional_text(d.data, "description", label) or "",
+            icon=_definition_icon(d.data, label, "backpack"),
+        )
+    return slots
+
+
+def _slot_counts(
+    value: object, label: str, slots: Mapping[str, VehicleSlot], *, key: str = "slots"
+) -> dict[str, int]:
+    """A mapping of slot kind to how many, rejecting a kind the rule set does not define."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: {key!r} must be an object")
+    counts: dict[str, int] = {}
+    for slot, count in value.items():
+        if not isinstance(slot, str) or not slot.strip():
+            raise ContentError(f"{label}: {key!r} names an empty slot kind")
+        if slots and slot not in slots:
+            raise ContentError(f"{label}: {key!r} names unknown vehicle slot {slot!r}")
+        if not slots:
+            raise ContentError(
+                f"{label}: {key!r} uses vehicle slots but the rule set defines no vehicle_slot"
+            )
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise ContentError(f"{label}: {key!r} count for {slot!r} must be zero or more")
+        counts[slot] = count
+    return counts
+
+
 def _load_vehicles(
-    definitions: list[Definition], character: CharacterSpec, template: str
+    definitions: list[Definition],
+    character: CharacterSpec,
+    vehicle_slots: Mapping[str, VehicleSlot],
+    template: str,
 ) -> dict[str, VehicleDefinition]:
     """Party vehicles and their starting stats, by id."""
     vehicles: dict[str, VehicleDefinition] = {}
@@ -8783,6 +8869,9 @@ def _load_vehicles(
                 "seats",
                 "cargo",
                 "noise",
+                "slots",
+                "km_per_fuel",
+                "travel_mode",
                 "icon",
                 "looks_like",
             },
@@ -8808,6 +8897,11 @@ def _load_vehicles(
             seats=_whole(d.data, "seats", label, 1) if "seats" in d.data else 2,
             cargo=_whole(d.data, "cargo", label, 0) if "cargo" in d.data else 0,
             noise=_whole(d.data, "noise", label, 0) if "noise" in d.data else 2,
+            slots=_slot_counts(d.data.get("slots"), label, vehicle_slots),
+            km_per_fuel=(
+                _whole(d.data, "km_per_fuel", label, 0) if "km_per_fuel" in d.data else 0
+            ),
+            travel_mode=_optional_text(d.data, "travel_mode", label) or "",
             icon=_definition_icon(d.data, label, "backpack"),
         )
     return vehicles
@@ -8907,6 +9001,7 @@ def _load_recipes(
 def _load_improvements(
     definitions: list[Definition],
     character: CharacterSpec,
+    vehicle_slots: Mapping[str, VehicleSlot],
     template: str,
 ) -> dict[str, ImprovementDefinition]:
     """Shelter improvements, by id, with their project costs and effects."""
@@ -8933,11 +9028,23 @@ def _load_improvements(
                 "comfort",
                 "storage",
                 "requires",
+                "slot",
+                "slots",
+                "adds_slots",
+                "adds_fuel",
+                "origin",
                 "icon",
                 "looks_like",
             },
             label,
         )
+        slot = _optional_text(d.data, "slot", label) or ""
+        if slot and slot not in vehicle_slots:
+            raise ContentError(f"{label}: 'slot' names unknown vehicle slot {slot!r}")
+        fits_a_vehicle = "slot" in d.data or "slots" in d.data or "adds_slots" in d.data
+        if fits_a_vehicle and not slot:
+            raise ContentError(f"{label}: a vehicle fitting needs a 'slot' kind")
+        count = _whole(d.data, "slots", label, 1) if "slots" in d.data else 1
         skill = required_text(d.data, "skill", label)
         if skill not in character.skills:
             raise ContentError(f"{label}: 'skill' names no skill ({skill!r})")
@@ -8956,6 +9063,15 @@ def _load_improvements(
             comfort=_whole(d.data, "comfort", label, 0) if "comfort" in d.data else 0,
             storage=_whole(d.data, "storage", label, 0) if "storage" in d.data else 0,
             requires=_names(d.data, "requires", label),
+            slot=slot,
+            slots=count,
+            adds_slots=_slot_counts(
+                d.data.get("adds_slots"), label, vehicle_slots, key="adds_slots"
+            ),
+            adds_fuel=_whole(d.data, "adds_fuel", label, 0)
+            if "adds_fuel" in d.data
+            else 0,
+            origin=_optional_text(d.data, "origin", label) or "",
             icon=_definition_icon(d.data, label, "campfire"),
         )
     for improvement in improvements.values():

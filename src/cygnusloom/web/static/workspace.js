@@ -823,6 +823,32 @@
     });
   };
 
+  // A party with several vehicles shows one at a time. The map panel and the sidebar each keep
+  // their own switch, so opening the big panel does not change what the map tab shows.
+  const bindVehicleViews = (root) => {
+    root.querySelectorAll("[data-vehicle-set]").forEach((set) => {
+      const cards = Array.from(set.querySelectorAll("[data-vehicle-view]"));
+      const buttons = Array.from(set.querySelectorAll("[data-vehicle-show]"));
+      const show = (ref) => {
+        cards.forEach((card) => {
+          card.hidden = card.dataset.vehicleView !== ref;
+        });
+        buttons.forEach((button) => {
+          const chosen = button.dataset.vehicleShow === ref;
+          button.setAttribute("aria-selected", chosen ? "true" : "false");
+          button.classList.toggle("chosen", chosen);
+        });
+      };
+      buttons.forEach((button) => {
+        on(button, "vehicle-show", "click", () => show(button.dataset.vehicleShow));
+      });
+      if (cards.length) {
+        const chosen = buttons.find((button) => button.classList.contains("chosen"));
+        show(chosen ? chosen.dataset.vehicleShow : cards[0].dataset.vehicleView);
+      }
+    });
+  };
+
   const initWorkspace = (root = document) => {
     initTabs(root);
     bindViewLinks(root);
@@ -833,6 +859,7 @@
     bindTurnContextButtons(root);
     bindStatblockNames(root);
     bindTurnResourceButtons(root);
+    bindVehicleViews(root);
     bindCharacterEditLinks(root);
     bindStartingLevel(root);
     bindComposer(root);

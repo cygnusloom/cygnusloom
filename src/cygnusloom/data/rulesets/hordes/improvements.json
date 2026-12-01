@@ -392,5 +392,267 @@
     "storage": 3,
     "requires": [],
     "icon": "cellar"
+  },
+  {
+    "type": "improvement",
+    "id": "bunks",
+    "name": "Bunks",
+    "description": "Sleeping shelves along the walls, made from scrap and blankets.",
+    "cost": [
+      {
+        "item": "parts",
+        "uses": 2
+      },
+      {
+        "item": "sleeping-bag",
+        "uses": 1
+      }
+    ],
+    "hours": 4,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 2,
+    "storage": 0,
+    "requires": [],
+    "slot": "cabin",
+    "origin": "Scrap framing and whatever bedding the party can find.",
+    "icon": "bed"
+  },
+  {
+    "type": "improvement",
+    "id": "galley",
+    "name": "Galley",
+    "description": "A stove and a pot bolted down where they cannot tip, so a hot meal is possible on the move.",
+    "cost": [
+      {
+        "item": "camp-stove",
+        "uses": 1
+      },
+      {
+        "item": "propane-tank",
+        "uses": 1
+      },
+      {
+        "item": "cook-pot",
+        "uses": 1
+      }
+    ],
+    "hours": 3,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 1,
+    "storage": 0,
+    "requires": [],
+    "slot": "cabin",
+    "origin": "A camp stove and a tank from any abandoned house.",
+    "icon": "oven"
+  },
+  {
+    "type": "improvement",
+    "id": "water_tank",
+    "name": "Water Tank",
+    "description": "A strapped tank and a filter, so the party carries its own water instead of bottles.",
+    "cost": [
+      {
+        "item": "parts",
+        "uses": 2
+      },
+      {
+        "item": "water-filter",
+        "uses": 1
+      }
+    ],
+    "hours": 4,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 0,
+    "storage": 2,
+    "requires": [],
+    "slot": "hold",
+    "origin": "Plumbing parts and a filter, usually from a hardware store.",
+    "icon": "water"
+  },
+  {
+    "type": "improvement",
+    "id": "armor_plating",
+    "name": "Armor Plating",
+    "description": "Doors and hoods cut and bolted over the panels, so the dead claw steel instead of the cabin.",
+    "cost": [
+      {
+        "item": "parts",
+        "uses": 4
+      },
+      {
+        "item": "hand-saw",
+        "uses": 1
+      }
+    ],
+    "hours": 6,
+    "skill": "mechanics",
+    "difficulty": 9,
+    "defense": 2,
+    "security": 0,
+    "comfort": 0,
+    "storage": 0,
+    "requires": [],
+    "slot": "chassis",
+    "origin": "Doors and hoods cut from other vehicles in a car graveyard.",
+    "icon": "barricade"
+  },
+  {
+    "type": "improvement",
+    "id": "roof_rack",
+    "name": "Roof Rack",
+    "description": "A welded frame on the roof that holds two more loads.",
+    "cost": [
+      {
+        "item": "parts",
+        "uses": 2
+      },
+      {
+        "item": "rope",
+        "uses": 1
+      },
+      {
+        "item": "chain",
+        "uses": 1
+      }
+    ],
+    "hours": 3,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 0,
+    "storage": 1,
+    "requires": [],
+    "slot": "roof",
+    "adds_slots": {
+      "hold": 2
+    },
+    "origin": "Scrap steel, a rail, and a length of chain.",
+    "icon": "ladder"
+  },
+  {
+    "type": "improvement",
+    "id": "trailer",
+    "name": "Trailer",
+    "description": "A towed box with three loads of room, and the handling that comes with it.",
+    "cost": [
+      {
+        "item": "parts",
+        "uses": 4
+      },
+      {
+        "item": "car-battery",
+        "uses": 1
+      }
+    ],
+    "hours": 6,
+    "skill": "mechanics",
+    "difficulty": 9,
+    "defense": 0,
+    "security": 0,
+    "comfort": 0,
+    "storage": 3,
+    "requires": [],
+    "slot": "chassis",
+    "adds_slots": {
+      "hold": 3
+    },
+    "origin": "A trailer, or the bed cut from a dead truck.",
+    "icon": "cart"
+  },
+  {
+    "type": "improvement",
+    "id": "workbench",
+    "name": "Workbench",
+    "description": "A vise, a bench, and a place for tools, so repairs happen here instead of in the road.",
+    "cost": [
+      {
+        "item": "toolkit",
+        "uses": 1
+      },
+      {
+        "item": "parts",
+        "uses": 2
+      }
+    ],
+    "hours": 4,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 0,
+    "storage": 2,
+    "requires": [],
+    "slot": "hold",
+    "origin": "A bench and a toolkit from a garage or hardware store.",
+    "icon": "workshop"
+  },
+  {
+    "type": "improvement",
+    "id": "radio_set",
+    "name": "Long-Range Radio",
+    "description": "A radio wired into the vehicle's power, able to reach a station before the road does.",
+    "cost": [
+      {
+        "item": "radio",
+        "uses": 1
+      },
+      {
+        "item": "radio-parts",
+        "uses": 1
+      },
+      {
+        "item": "batteries",
+        "uses": 1
+      }
+    ],
+    "hours": 3,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 1,
+    "comfort": 0,
+    "storage": 0,
+    "requires": [],
+    "slot": "cabin",
+    "origin": "A working radio, or two broken ones from a radio station.",
+    "icon": "radio"
+  },
+  {
+    "type": "improvement",
+    "id": "fuel_tanks",
+    "name": "Extra Fuel Tanks",
+    "description": "Cans plumbed into the line, so the tank holds two more points before the next search.",
+    "cost": [
+      {
+        "item": "gas-can",
+        "uses": 2
+      },
+      {
+        "item": "parts",
+        "uses": 1
+      }
+    ],
+    "hours": 3,
+    "skill": "mechanics",
+    "difficulty": 8,
+    "defense": 0,
+    "security": 0,
+    "comfort": 0,
+    "storage": 0,
+    "requires": [],
+    "slot": "chassis",
+    "adds_fuel": 2,
+    "origin": "Fuel cans and a length of line from a gas station.",
+    "icon": "barrel"
   }
 ]

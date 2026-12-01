@@ -753,6 +753,7 @@ def _tool_context(
         threats=rule_set.threats,
         site_types=rule_set.site_types,
         vehicles=rule_set.vehicles,
+        vehicle_slots=rule_set.vehicle_slots,
         recipes=rule_set.recipes,
         improvements=rule_set.improvements,
         modules=modules or {},

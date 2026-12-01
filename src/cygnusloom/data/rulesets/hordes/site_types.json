@@ -2577,5 +2577,653 @@
       "The shutter begins to close.",
       "Something moves between the racks."
     ]
+  },
+  {
+    "type": "site_type",
+    "id": "rest-stop",
+    "name": "Rest Stop",
+    "category": "street",
+    "tier": 1,
+    "find": "common",
+    "icon": "tent",
+    "description": "A strip of picnic tables, vending machines, and toilets beside the highway, built for people who were only passing through.",
+    "find_hint": "Any long road has one within a day's drive. The vending machines are usually the first thing anyone breaks.",
+    "tags": [
+      "food",
+      "water",
+      "rest",
+      "travel"
+    ],
+    "details": [
+      "The sign still reads OPEN 24 HOURS",
+      "A car sits at the pump with its doors open",
+      "Every picnic table is pushed into a ring",
+      "The bathroom door is chained from outside",
+      "Handprints smear the vending machine glass",
+      "A dog bowl of frozen water sits by the bench",
+      "The payphone hangs off its cord",
+      "Snow has drifted over the trash cans"
+    ],
+    "secrets": [
+      "Someone has been sleeping in the men's room",
+      "The vending machine still holds a full row",
+      "A cache of fuel cans sits in the utility shed",
+      "The road behind the rest stop is marked with chalk arrows",
+      "A radio in the office is tuned to a repeating voice",
+      "The water pump still works"
+    ],
+    "zones": [
+      {
+        "id": "vending-area",
+        "name": "Vending area",
+        "description": "Machines with their glass broken and their spiral racks picked over.",
+        "loot": [
+          "candy-bar",
+          "soda-can",
+          "bag-of-chips",
+          "energy-drink",
+          "nails"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "restrooms",
+        "name": "Restrooms",
+        "description": "Tiled rooms with a smell that has not improved since the fall.",
+        "loot": [
+          "clean-cloth",
+          "hand-sanitizer",
+          "first-aid-kit",
+          "thermometer"
+        ],
+        "noise": 0
+      },
+      {
+        "id": "picnic-ground",
+        "name": "Picnic ground",
+        "description": "Tables, benches, and a burnt ring where someone made a fire.",
+        "loot": [
+          "camp-stove",
+          "propane-tank",
+          "rope",
+          "duct-tape",
+          "lighter"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "utility-shed",
+        "name": "Utility shed",
+        "description": "A padlocked shed with the tools and fuel the road crew left.",
+        "loot": [
+          "gas-can",
+          "fuel-can",
+          "parts",
+          "wire-spool",
+          "work-boots"
+        ],
+        "noise": 2
+      }
+    ],
+    "loot": [
+      "bottled-water",
+      "canned-food",
+      "parts",
+      "flare"
+    ],
+    "threats": [
+      "walker",
+      "runner",
+      "raider",
+      "infected-dog"
+    ],
+    "complications": [
+      "A car door creaks open across the lot.",
+      "The vending machine hums into life.",
+      "A horn sounds from the highway.",
+      "Something is moving in the restroom stalls.",
+      "A light flicks on in the office.",
+      "Tracks in the snow lead in, and not out."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "motel",
+    "name": "Roadside Motel",
+    "category": "home",
+    "tier": 2,
+    "find": "common",
+    "icon": "bed",
+    "description": "A single row of doors under a sagging sign. Each room is a small sealed world with its own bed, its own smell, and its own reason to be locked.",
+    "find_hint": "Every highway town has one. The rooms are easier to clear than a house and easier to defend than a camp.",
+    "tags": [
+      "shelter",
+      "food",
+      "clothes",
+      "rest"
+    ],
+    "details": [
+      "The vacancy sign flickers on a solar battery",
+      "One door is painted with a red cross",
+      "Every mattress is dragged into the parking lot",
+      "A generator sits chained to the ice machine",
+      "Keys hang on hooks behind the office desk",
+      "The ice machine has been emptied and refilled with cans",
+      "A station wagon is packed and waiting",
+      "The snow is marked with a path from door to door"
+    ],
+    "secrets": [
+      "The manager's room holds a full pantry",
+      "A guest has been living in room 12 for weeks",
+      "The water heater still runs on propane",
+      "One room is a shrine to a family that never left",
+      "A cache of cash and jewelry sits under a mattress",
+      "The motel is a trap marked by a crew that watches the road"
+    ],
+    "zones": [
+      {
+        "id": "office",
+        "name": "Office",
+        "description": "A counter, a key rack, and a register nobody has opened.",
+        "loot": [
+          "guest-ledger",
+          "pocket-watch",
+          "reading-glasses",
+          "flashlight",
+          "cigarette-pack"
+        ],
+        "noise": 0
+      },
+      {
+        "id": "guest-rooms",
+        "name": "Guest rooms",
+        "description": "Doors, beds, and suitcases left half unpacked.",
+        "loot": [
+          "sleeping-bag",
+          "winter-coat",
+          "clean-cloth",
+          "canned-soup",
+          "rope"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "linen-store",
+        "name": "Linen store",
+        "description": "Shelves of towels and blankets, folded and waiting.",
+        "loot": [
+          "clean-cloth",
+          "sleeping-bag",
+          "duct-tape",
+          "sewing-kit"
+        ],
+        "noise": 0
+      },
+      {
+        "id": "pool-house",
+        "name": "Pool house",
+        "description": "A drained pool, a pump room, and chemicals that are still useful.",
+        "loot": [
+          "batteries",
+          "hand-sanitizer",
+          "lab-chemicals",
+          "rope",
+          "gas-can"
+        ],
+        "noise": 2
+      }
+    ],
+    "loot": [
+      "canned-food",
+      "bottled-water",
+      "medkit",
+      "parts"
+    ],
+    "threats": [
+      "walker",
+      "crawler",
+      "swarm",
+      "raider"
+    ],
+    "complications": [
+      "A television clicks on in an empty room.",
+      "Knocking comes from the other side of a door.",
+      "The generator coughs and dies.",
+      "A key turns in the office lock.",
+      "The pool pump begins to run.",
+      "A voice calls a name through the wall."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "roadside-diner",
+    "name": "Roadside Diner",
+    "category": "food",
+    "tier": 1,
+    "find": "common",
+    "icon": "oven",
+    "description": "A chrome diner with a counter, booths, and a walk-in freezer. The kind of place that fed a highway and closed in a single night.",
+    "find_hint": "It sits at a junction, with a lot big enough to turn a truck around.",
+    "tags": [
+      "food",
+      "water",
+      "tools",
+      "rest"
+    ],
+    "details": [
+      "The neon sign is dark but the glass is intact",
+      "Every booth is set with a plate of frozen food",
+      "The walk-in door is chained from the inside",
+      "A truck idles in the lot, its driver still at the wheel",
+      "Coffee cups are stacked in a perfect tower",
+      "The jukebox is full of coins",
+      "Someone has written a menu on the wall in grease pencil"
+    ],
+    "secrets": [
+      "The freezer still holds a winter's worth of meat",
+      "The cook's lockbox is under the register",
+      "A family is sheltering in the cellar",
+      "The coffee brewer runs on a propane line",
+      "A map on the wall marks a cache in the hills",
+      "The diner is a meeting point for a crew that comes at night"
+    ],
+    "zones": [
+      {
+        "id": "dining-room",
+        "name": "Dining room",
+        "description": "Booths, a counter, and a thousand small things left on the tables.",
+        "loot": [
+          "cookbook",
+          "instant-coffee",
+          "candy-bar",
+          "board-game",
+          "hot-sauce"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "kitchen",
+        "name": "Kitchen",
+        "description": "A flat top, a fryer, and knives on a magnetic rail.",
+        "loot": [
+          "cook-pot",
+          "knife",
+          "cooking-oil",
+          "clean-cloth",
+          "hand-saw"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "pantry",
+        "name": "Pantry",
+        "description": "Shelves of dry goods and a ledger of what was ordered.",
+        "loot": [
+          "canned-food",
+          "dried-food",
+          "salt",
+          "coffee-beans",
+          "powdered-milk"
+        ],
+        "noise": 0
+      },
+      {
+        "id": "freezer",
+        "name": "Walk-in freezer",
+        "description": "Cold enough to keep a body, and dark enough to hide one.",
+        "loot": [
+          "meat",
+          "frozen-food",
+          "smoked-meat",
+          "blood-bag"
+        ],
+        "noise": 2
+      }
+    ],
+    "loot": [
+      "canned-food",
+      "bottled-water",
+      "cook-pot",
+      "parts"
+    ],
+    "threats": [
+      "walker",
+      "bloater",
+      "brute",
+      "raider"
+    ],
+    "complications": [
+      "The fryer clicks and begins to heat.",
+      "A bell rings over the door.",
+      "The jukebox skips to life.",
+      "The freezer door swings shut.",
+      "A truck outside starts its engine.",
+      "Someone in a booth turns their head."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "car-graveyard",
+    "name": "Car Graveyard",
+    "category": "industrial",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "car",
+    "description": "A scrapyard of stacked wrecks. Every car is a parts bin, and every aisle is a place something can stand very still.",
+    "find_hint": "Outside any town that had a mechanic, usually behind a fence with a trailer office.",
+    "tags": [
+      "parts",
+      "fuel",
+      "tools",
+      "vehicle"
+    ],
+    "details": [
+      "The crane still holds a car over a row",
+      "Every hood is open",
+      "A dog patrols between the stacks",
+      "The office window is painted over",
+      "A generator runs somewhere out of sight",
+      "One car is clean and unstripped",
+      "The fence has a gate someone welded shut"
+    ],
+    "secrets": [
+      "A working engine sits under a tarp",
+      "A fuel tanker trailer is still half full",
+      "The office hides a mechanic's tool chest",
+      "A crew uses the yard as a garage and watchpost",
+      "A car has been turned into a hidden room",
+      "The crane's key is in the office"
+    ],
+    "zones": [
+      {
+        "id": "stacks",
+        "name": "The stacks",
+        "description": "Rows of crushed cars, narrow lanes, and the smell of old oil.",
+        "loot": [
+          "parts",
+          "car-battery",
+          "wire-spool",
+          "screwdriver",
+          "coolant-canister"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "tool-shop",
+        "name": "Tool shop",
+        "description": "A bench, a compressor, and the tools somebody kept locked up.",
+        "loot": [
+          "toolkit",
+          "hand-saw",
+          "wrench",
+          "duct-tape",
+          "generator-parts"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "fuel-tanks",
+        "name": "Fuel tanks",
+        "description": "Bulk tanks behind a berm, with a hand pump that might still work.",
+        "loot": [
+          "gas-can",
+          "fuel-can",
+          "biodiesel",
+          "parts",
+          "fire-extinguisher"
+        ],
+        "noise": 2
+      },
+      {
+        "id": "office-trailer",
+        "name": "Office trailer",
+        "description": "A hotbox of a trailer with paper everywhere and a radio on the desk.",
+        "loot": [
+          "radio-parts",
+          "batteries",
+          "reading-glasses",
+          "map-of-the-city",
+          "keycard"
+        ],
+        "noise": 0
+      }
+    ],
+    "loot": [
+      "parts",
+      "car-battery",
+      "toolkit",
+      "gas-can"
+    ],
+    "threats": [
+      "walker",
+      "crawler",
+      "infected-dog",
+      "raider",
+      "brute"
+    ],
+    "complications": [
+      "The crane shifts and a car falls.",
+      "A dog barks from the far row.",
+      "A car horn goes off under a stack.",
+      "The gate rattles in the wind.",
+      "An engine turns over and catches.",
+      "Someone calls out from the office."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "truck-depot",
+    "name": "Truck Depot",
+    "category": "industrial",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "truck",
+    "description": "A freight yard of trailers, loading bays, and a shop built to keep a fleet running. The rigs are still parked nose-in where the drivers left them.",
+    "find_hint": "On the ring road outside a city, where the highway meets the warehouses.",
+    "tags": [
+      "food",
+      "parts",
+      "fuel",
+      "vehicle"
+    ],
+    "details": [
+      "Dock doors hang open on dark bays",
+      "A reefer trailer hums on its last diesel",
+      "Every truck cab is empty and unlocked",
+      "A clipboard of routes lies trampled on the tarmac",
+      "The fuel island pumps still show a price",
+      "A chain-link gate stands open",
+      "Snow settles on the loading ramps"
+    ],
+    "secrets": [
+      "A reefer trailer is full of frozen goods",
+      "The shop holds a full parts store",
+      "A sleeper cab was someone's last home",
+      "The fuel island tanks are half full",
+      "A driver's route book lists every cache on the highway",
+      "The depot is a rival crew's base"
+    ],
+    "zones": [
+      {
+        "id": "loading-bays",
+        "name": "Loading bays",
+        "description": "Concrete bays and dock plates with pallets still stacked on them.",
+        "loot": [
+          "canned-food",
+          "bottled-water",
+          "duct-tape",
+          "rope",
+          "parts"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "reefer-trailer",
+        "name": "Reefer trailer",
+        "description": "A refrigerated trailer with the compressor ticking over.",
+        "loot": [
+          "frozen-food",
+          "meat",
+          "powdered-milk",
+          "insulin",
+          "blood-bag"
+        ],
+        "noise": 2
+      },
+      {
+        "id": "repair-shop",
+        "name": "Repair shop",
+        "description": "A pit, a hoist, and a wall of tools that could put an engine back together.",
+        "loot": [
+          "toolkit",
+          "parts",
+          "generator-parts",
+          "wrench",
+          "coolant-canister"
+        ],
+        "noise": 2
+      },
+      {
+        "id": "office",
+        "name": "Dispatch office",
+        "description": "Dispatch boards, a radio, and the keys to everything with wheels.",
+        "loot": [
+          "radio",
+          "radio-parts",
+          "map-of-the-city",
+          "home-keys",
+          "cigarette-pack"
+        ],
+        "noise": 0
+      }
+    ],
+    "loot": [
+      "parts",
+      "gas-can",
+      "biodiesel",
+      "toolkit"
+    ],
+    "threats": [
+      "walker",
+      "runner",
+      "screamer",
+      "raider",
+      "militia"
+    ],
+    "complications": [
+      "The reefer unit cuts out.",
+      "A trailer settles on its brakes.",
+      "A radio in the office hisses.",
+      "The hoist begins to lower.",
+      "Dogs bark beyond the fence.",
+      "An engine starts on the far side of the yard."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "campground",
+    "name": "Campground",
+    "category": "street",
+    "tier": 1,
+    "find": "common",
+    "icon": "campfire",
+    "description": "A clearing with numbered pitches, a pump, and a shower block. The people who came here were on holiday, which is a thing that no longer exists.",
+    "find_hint": "Off the highway where the road turns to gravel, usually with a sign and a gate.",
+    "tags": [
+      "shelter",
+      "water",
+      "rest",
+      "travel"
+    ],
+    "details": [
+      "A camper sits on blocks",
+      "Every pitch has a cold fire ring",
+      "The shower block door swings open",
+      "A bike lies across the path",
+      "The pump still drips into the trough",
+      "A camp stool faces the treeline",
+      "Tents have collapsed under old snow"
+    ],
+    "secrets": [
+      "A camper is stocked like a pantry",
+      "The pump water is clean",
+      "A family is sheltering in the shower block",
+      "Someone has been living here since the first week",
+      "A trail behind the pitches leads to a hidden cache",
+      "The campground is a watchpost over the road"
+    ],
+    "zones": [
+      {
+        "id": "pitches",
+        "name": "Pitches",
+        "description": "Camp sites with fire rings and whatever the holiday left behind.",
+        "loot": [
+          "camp-stove",
+          "propane-tank",
+          "sleeping-bag",
+          "cook-pot",
+          "rope"
+        ],
+        "noise": 0
+      },
+      {
+        "id": "shower-block",
+        "name": "Shower block",
+        "description": "Tiles, mirrors, and a boiler that might hold water.",
+        "loot": [
+          "clean-cloth",
+          "hand-sanitizer",
+          "water-filter",
+          "sewing-kit"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "camper",
+        "name": "Abandoned camper",
+        "description": "A holiday camper with its curtains drawn, still on its blocks.",
+        "loot": [
+          "canned-food",
+          "bottled-water",
+          "batteries",
+          "flashlight",
+          "board-game"
+        ],
+        "noise": 1
+      },
+      {
+        "id": "pump-house",
+        "name": "Pump house",
+        "description": "A concrete hut with a well pump and a shelf of road crew supplies.",
+        "loot": [
+          "water-filter",
+          "parts",
+          "gas-can",
+          "wire-spool"
+        ],
+        "noise": 0
+      }
+    ],
+    "loot": [
+      "canned-food",
+      "bottled-water",
+      "camp-stove",
+      "sleeping-bag"
+    ],
+    "threats": [
+      "walker",
+      "runner",
+      "bear",
+      "infected-dog",
+      "swarm"
+    ],
+    "complications": [
+      "A tent flap moves in the wind.",
+      "The pump handles begin to work.",
+      "Someone coughs in the shower block.",
+      "The camp stove ignites.",
+      "A branch cracks in the treeline.",
+      "A bike bell rings."
+    ]
   }
 ]

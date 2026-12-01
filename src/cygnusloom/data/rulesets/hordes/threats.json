@@ -422,5 +422,77 @@
     ],
     "magnitude": 0,
     "icon": "undead"
+  },
+  {
+    "type": "threat",
+    "id": "road-horde",
+    "name": "The Tide on the Road",
+    "kind": "horde",
+    "description": "A horde that found a highway and kept walking it. It does not need to see the party; it follows the engine noise and the ruts of their tyres, and it arrives where the road narrows.",
+    "harm": 4,
+    "armor": 0,
+    "attack": 3,
+    "tags": [
+      "horde",
+      "relentless",
+      "loud",
+      "following"
+    ],
+    "moves": [
+      "spill across the road",
+      "climb onto the vehicle",
+      "drag someone through a window",
+      "press the party against a wreck",
+      "shut the road behind them"
+    ],
+    "magnitude": 2,
+    "icon": "horde"
+  },
+  {
+    "type": "threat",
+    "id": "road-gang",
+    "name": "Road Gang",
+    "kind": "survivor",
+    "description": "Travellers who gave up on a destination and made the road itself their territory. They take fuel first, then vehicles, then people who can work.",
+    "harm": 3,
+    "armor": 1,
+    "attack": 2,
+    "tags": [
+      "armed",
+      "mobile",
+      "ruthless"
+    ],
+    "moves": [
+      "block the road",
+      "shoot out a tyre",
+      "offer a trade that is not one",
+      "take the fuel cans",
+      "follow at a distance"
+    ],
+    "magnitude": 0,
+    "icon": "humanoid"
+  },
+  {
+    "type": "threat",
+    "id": "wreck-swarm",
+    "name": "Swarm in the Wrecks",
+    "kind": "zombie",
+    "description": "The dead that gathered in a pile-up and never dispersed, held by the heat of the engines and the smell of the road.",
+    "harm": 3,
+    "armor": 0,
+    "attack": 2,
+    "tags": [
+      "swarm",
+      "hidden",
+      "hungry"
+    ],
+    "moves": [
+      "surge out of a car",
+      "block the corridor between wrecks",
+      "pull someone from a window",
+      "spread across the lanes"
+    ],
+    "magnitude": 0,
+    "icon": "undead"
   }
 ]

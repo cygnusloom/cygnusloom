@@ -60,6 +60,7 @@ from cygnusloom.content.library import (
     ThreatDefinition,
     Travel,
     VehicleDefinition,
+    VehicleSlot,
     Wilderness,
     WorldTerrain,
 )
@@ -357,6 +358,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     threats: Mapping[str, ThreatDefinition] = field(default_factory=dict)
     site_types: Mapping[str, SiteTypeDefinition] = field(default_factory=dict)
     vehicles: Mapping[str, VehicleDefinition] = field(default_factory=dict)
+    # The kinds of space a vehicle has, by id, used to name slots in refusals.
+    vehicle_slots: Mapping[str, VehicleSlot] = field(default_factory=dict)
     recipes: Mapping[str, RecipeDefinition] = field(default_factory=dict)
     improvements: Mapping[str, ImprovementDefinition] = field(default_factory=dict)
     dice_tables: Mapping[str, DiceTable] = field(default_factory=dict)
@@ -1473,6 +1476,101 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 ),
             }
 
+    def drive_vehicle(
+        self,
+        vehicle: str,
+        character: str,
+        destination: str,
+        road: str = "clear",
+        drive_total: int = 0,
+        quiet: bool = False,
+        cause: str = "",
+    ) -> dict[str, Any]:
+        """Drive the party to another place. The leg spends fuel for the distance and puts wear
+        on the vehicle for the ground and for a poor Drive roll, then parks it where they stop.
+        The engine checks the tank and the wheels before anything moves, so a leg that cannot be
+        paid for is refused rather than stranded."""
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            found = vehicles_service.find_vehicle(state, vehicle)
+            actor = _character_named(state, character)
+            if found.condition <= 0:
+                raise InvalidInput(
+                    f"the {found.name} is broken down; call repair_vehicle before driving it"
+                )
+            mode = self._vehicle_travel_mode(found.travel_mode)
+            distance = vehicles_service.leg_distance_km(state, actor.location, destination)
+            plan = vehicles_service.plan_leg(
+                found,
+                distance,
+                road=road,
+                drive_total=drive_total or None,
+                default_km=self._default_leg_km(mode),
+            )
+            if plan["fuel"] > found.fuel:
+                raise InvalidInput(
+                    f"the {found.name} has {found.fuel} fuel and the leg needs {plan['fuel']}; "
+                    "refuel first or take a shorter leg"
+                )
+            name, noise = found.name, found.noise
+        moved = self.move_actor(actor.name, location=destination, travel=mode or None)
+        when = cause.strip() or f"driving the {name} to {destination}"
+        if str(moved.get("note", "")).startswith(actor.name):
+            return {
+                "vehicle": name,
+                "character": actor.name,
+                "destination": destination,
+                "moved": moved,
+                "spent": None,
+                "note": f"{actor.name} is already at {destination}, so nothing was spent.",
+            }
+        with session_scope(self.engine) as db:
+            spent = vehicles_service.apply_leg(
+                db,
+                self.campaign_id,
+                name,
+                fuel=plan["fuel"],
+                wear=plan["wear"],
+                location=destination,
+                note=when,
+            )
+        result: dict[str, Any] = {
+            "vehicle": name,
+            "character": actor.name,
+            "destination": destination,
+            "moved": moved,
+            "km": plan["km"],
+            "road": plan["road"],
+            "fuel_spent": plan["fuel"],
+            "wear": plan["wear"],
+            "spent": spent,
+            "breakdown": plan["breakdown"],
+        }
+        if plan["breakdown"]:
+            result["breakdown_note"] = (
+                f"The {name} will not move again until it is repaired; call repair_vehicle."
+            )
+        if noise and not quiet:
+            result["noise"] = self.advance_noise(noise, when)
+        return result
+
+    def _vehicle_travel_mode(self, mode: str) -> str:
+        """The travel mode a vehicle moves at, if the rule set's travel table has it."""
+        travel = self.travel_modes
+        if travel is None:
+            return ""
+        if mode and mode in travel.modes:
+            return mode
+        return travel.default_mode
+
+    def _default_leg_km(self, mode: str) -> float:
+        """The distance of a leg between places with no map position, from the travel table's
+        default leg time at the mode's speed."""
+        travel = self.travel_modes
+        if travel is None or not mode or mode not in travel.modes:
+            return 0.0
+        return travel.default_leg_minutes / 60 * travel.modes[mode].km_per_hour
+
     def craft(self, character: str, recipe: str, total: int) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return crafting_service.craft(
@@ -1551,7 +1649,51 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 total=total,
                 spec=self.character,
                 definitions=self.improvements,
+                owner_kind="site",
+                slot_names=self._vehicle_slot_names(),
             )
+
+    def improve_vehicle(
+        self,
+        vehicle: str,
+        improvement: str,
+        character: str,
+        total: int,
+        description: str = "",
+        slot: str = "",
+        slots: int = 1,
+    ) -> dict[str, Any]:
+        """Fit or build an improvement on a party vehicle, so a moving base can grow too. An
+        improvement the rule set does not define is a project the GM invents: it needs a slot
+        and a description, and the GM settles what it costs."""
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            found = vehicles_service.find_vehicle(state, vehicle)
+            design = (
+                {
+                    "slot": slot,
+                    "slots": slots,
+                    "description": description,
+                }
+                if slot
+                else None
+            )
+            return improvements_service.improve_site(
+                db,
+                self.campaign_id,
+                found.name,
+                improvement,
+                character,
+                total=total,
+                spec=self.character,
+                definitions=self.improvements,
+                owner_kind="vehicle",
+                design=design,
+                slot_names=self._vehicle_slot_names(),
+            )
+
+    def _vehicle_slot_names(self) -> dict[str, str]:
+        return {slot.id: slot.name for slot in self.vehicle_slots.values()}
 
     def damage_base(self, site: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -1560,6 +1702,20 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     def repair_base(self, site: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return improvements_service.repair_base(db, self.campaign_id, site, amount, cause=cause)
+
+    def damage_fittings(self, vehicle: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
+        with session_scope(self.engine) as db:
+            found = vehicles_service.find_vehicle(load_state(db, self.campaign_id), vehicle)
+            return improvements_service.damage_base(
+                db, self.campaign_id, found.name, amount, cause=cause
+            )
+
+    def repair_fittings(self, vehicle: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
+        with session_scope(self.engine) as db:
+            found = vehicles_service.find_vehicle(load_state(db, self.campaign_id), vehicle)
+            return improvements_service.repair_base(
+                db, self.campaign_id, found.name, amount, cause=cause
+            )
 
     def list_improvements(self, site: str = "") -> dict[str, Any]:
         with session_scope(self.engine) as db:

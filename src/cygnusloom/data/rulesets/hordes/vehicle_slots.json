@@ -1,0 +1,30 @@
+[
+  {
+    "type": "vehicle_slot",
+    "id": "cabin",
+    "name": "Cabin",
+    "icon": "bed",
+    "description": "Seats, bunks, and the space people live in while the engine runs."
+  },
+  {
+    "type": "vehicle_slot",
+    "id": "hold",
+    "name": "Hold",
+    "icon": "sack",
+    "description": "Floor space, lockers, and the cargo in the back."
+  },
+  {
+    "type": "vehicle_slot",
+    "id": "roof",
+    "name": "Roof",
+    "icon": "ladder",
+    "description": "Racks and mounts on top, where weight and noise matter."
+  },
+  {
+    "type": "vehicle_slot",
+    "id": "chassis",
+    "name": "Chassis",
+    "icon": "anvil",
+    "description": "The frame, the axles, and the engine bay: plating, tanks, and hitches."
+  }
+]

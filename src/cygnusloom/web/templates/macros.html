@@ -382,8 +382,79 @@
     </svg>
   </button>
 {%- endmacro %}
+{% macro vehicle_slot_tiles(panel, compact=false) -%}
+  <div class="vehicle-layout">
+    {% for group in panel.groups %}
+    <section class="vehicle-slot-group" aria-label="{{ group.name }}">
+      <p class="vehicle-slot-heading">
+        {% if group.icon %}<img class="inline-icon" src="{{ icon_path(group.icon) }}" alt="">{% endif %}
+        <strong>{{ group.name }}</strong>
+        <span class="muted">{{ group.used }} / {{ group.capacity }}</span>
+      </p>
+      <div class="vehicle-slots">
+        {% for tile in group.tiles %}
+          {% if tile.filled %}
+          <span class="vehicle-slot filled{% if tile.continued %} continued{% endif %}{% if tile.custom %} custom{% endif %}" title="{{ tile.name }}{% if tile.detail %} ({{ tile.detail }}){% endif %}">
+            {% if tile.continued %}
+            <span class="vehicle-slot-name" aria-hidden="true">&hellip;</span>
+            {% else %}
+            {% if tile.icon %}<img class="vehicle-slot-icon" src="{{ icon_path(tile.icon) }}" alt="">{% endif %}
+            <span class="vehicle-slot-name">{{ tile.name }}</span>
+            {% if tile.detail %}<span class="vehicle-slot-detail">{{ tile.detail }}</span>{% endif %}
+            {% endif %}
+          </span>
+          {% else %}
+          <span class="vehicle-slot empty" aria-label="empty {{ group.name }} slot"></span>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if group.description and not compact %}<p class="muted vehicle-slot-hint">{{ group.description }}</p>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+{%- endmacro %}
+
+{% macro vehicle_card(panel, compact=false) -%}
+  <article class="vehicle-card">
+    <header class="vehicle-head">
+      <img class="vehicle-icon" src="{{ icon_path(panel.icon or 'truck') }}" alt="">
+      <div class="vehicle-title">
+        <strong class="vehicle-name">{{ panel.name }}</strong>
+        <p class="vehicle-where muted">{{ panel.speed }}{% if panel.location %} · {{ panel.location }}{% endif %}{% if panel.here and not compact %} · with the party{% endif %}</p>
+      </div>
+    </header>
+    <p class="vehicle-stats muted">Condition {{ panel.condition }}/{{ panel.condition_max }} · Fuel {{ panel.fuel }}/{{ panel.fuel_capacity }} · Seats {{ panel.seats }} · Cargo {{ panel.cargo }}</p>
+    {{ vehicle_slot_tiles(panel, compact) }}
+    {% if not compact %}
+      {% if panel.defense or panel.security or panel.comfort or panel.storage %}
+      <p class="vehicle-bonus muted">{% if panel.defense %}Defense +{{ panel.defense }}{% endif %}{% if panel.security %}{% if panel.defense %} · {% endif %}Security +{{ panel.security }}{% endif %}{% if panel.comfort %}{% if panel.defense or panel.security %} · {% endif %}Comfort +{{ panel.comfort }}{% endif %}{% if panel.storage %}{% if panel.defense or panel.security or panel.comfort %} · {% endif %}Storage +{{ panel.storage }}{% endif %}</p>
+      {% endif %}
+      {% if not panel.groups %}<p class="muted">This vehicle has no fittings yet.</p>{% endif %}
+    {% endif %}
+  </article>
+{%- endmacro %}
+
+{% macro vehicle_views(panels, set_id, compact=false) -%}
+  {% if panels %}
+  <div class="vehicle-views{% if compact %} compact{% endif %}" data-vehicle-set="{{ set_id }}">
+    {% if panels|length > 1 %}
+    <div class="vehicle-select" role="tablist" aria-label="Vehicles">
+      {% for panel in panels %}
+      <button type="button" class="chip{% if loop.first %} chosen{% endif %}" role="tab" data-vehicle-show="{{ panel.ref }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ panel.name }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% for panel in panels %}
+    <div class="vehicle-view" data-vehicle-view="{{ panel.ref }}"{% if not loop.first %} hidden{% endif %}>
+      {{ vehicle_card(panel, compact) }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{%- endmacro %}
+
 {% macro time_strip(time) -%}
-  {% if time %}
+{% if time %}
   <p class="time-strip{% if time.night %} night{% endif %}" aria-label="Campaign time">
     {% if time.night %}
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>

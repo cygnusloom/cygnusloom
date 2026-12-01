@@ -692,7 +692,7 @@
   {
     "type": "tool_call",
     "id": "improve_site",
-    "description": "Build a shelter improvement after the player's check, spending its cost.",
+    "description": "Build a shelter improvement after the player's check, spending its cost. For a fitting on the party's vehicle, use improve_vehicle instead.",
     "parameters": {
       "properties": {
         "site": {
@@ -717,6 +717,52 @@
       },
       "required": [
         "site",
+        "improvement",
+        "character",
+        "total"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "improve_vehicle",
+    "description": "Fit or build an improvement on a party vehicle after the player's check, spending its cost and filling the slot it needs. An improvement the rule set does not define is a project the GM invents: give it a slot and a description, settle what it costs in the fiction, and it appears in the vehicle panel like any other fitting.",
+    "parameters": {
+      "properties": {
+        "vehicle": {
+          "type": "string",
+          "ref_kind": "vehicle",
+          "description": "The vehicle being fitted. Its ref, from find or the world state."
+        },
+        "improvement": {
+          "type": "string",
+          "description": "The improvement to fit, from the rule set or invented for this vehicle. An invented one needs description and slot."
+        },
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "The character doing the work. Its ref, from find or the world state."
+        },
+        "total": {
+          "type": "integer",
+          "description": "The building check total."
+        },
+        "description": {
+          "type": "string",
+          "description": "For an invented improvement: what it is and what it does."
+        },
+        "slot": {
+          "type": "string",
+          "description": "For an invented improvement: the kind of space it fills.",
+          "enum_from": "vehicle_slots"
+        },
+        "slots": {
+          "type": "integer",
+          "description": "How many slots it fills. Defaults to 1."
+        }
+      },
+      "required": [
+        "vehicle",
         "improvement",
         "character",
         "total"
@@ -770,6 +816,106 @@
       },
       "required": [
         "site"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "drive_vehicle",
+    "description": "Drive the party to another place. The engine moves them, spends fuel for the distance, puts wear on the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Checks the tank and the wheels before anything moves.",
+    "parameters": {
+      "properties": {
+        "vehicle": {
+          "type": "string",
+          "ref_kind": "vehicle",
+          "description": "The vehicle being driven. Its ref, from find or the world state."
+        },
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "The character driving. Its ref, from find or the world state."
+        },
+        "destination": {
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Where they are going. Its ref, from find or the world state."
+        },
+        "road": {
+          "type": "string",
+          "enum": [
+            "clear",
+            "rough",
+            "blocked"
+          ],
+          "description": "The road between here and there: clear, rough, or blocked. Rough and blocked wear the vehicle."
+        },
+        "drive_total": {
+          "type": "integer",
+          "description": "The Drive move total, when the way called for a roll. A poor band adds wear."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "True to coast with the engine off and raise no noise."
+        },
+        "cause": {
+          "type": "string",
+          "description": "What the drive is for."
+        }
+      },
+      "required": [
+        "vehicle",
+        "character",
+        "destination"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "damage_fittings",
+    "description": "Damage the fittings on a vehicle, as a crash or a fire does.",
+    "parameters": {
+      "properties": {
+        "vehicle": {
+          "type": "string",
+          "ref_kind": "vehicle",
+          "description": "The vehicle whose fittings are hit. Its ref, from find or the world state."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "How many points of condition to remove. Defaults to 1."
+        },
+        "cause": {
+          "type": "string",
+          "description": "What damaged them."
+        }
+      },
+      "required": [
+        "vehicle"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "repair_fittings",
+    "description": "Repair the fittings on a vehicle with parts and work.",
+    "parameters": {
+      "properties": {
+        "vehicle": {
+          "type": "string",
+          "ref_kind": "vehicle",
+          "description": "The vehicle whose fittings are repaired. Its ref, from find or the world state."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "How many points of condition to restore. Defaults to 1."
+        },
+        "cause": {
+          "type": "string",
+          "description": "What was repaired."
+        }
+      },
+      "required": [
+        "vehicle"
       ]
     }
   },

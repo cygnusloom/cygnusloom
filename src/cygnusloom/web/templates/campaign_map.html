@@ -1,15 +1,17 @@
-{% from "macros.html" import map_board, encounter_board, time_strip %}
+{% from "macros.html" import map_board, encounter_board, time_strip, vehicle_views %}
 {#
   The map panel, kept apart from the page so the turn stream can refresh it while the GM is
   building an encounter. The player watches the board and the clock change as the GM works,
   and the same response refreshes the map's caption and roster in the Location tab, instead
   of seeing the finished scene only after the reply lands.
 #}
+{% set shown_vehicles = scene.vehicle_panels if (scene is defined and scene) else (vehicle_panels if vehicle_panels is defined else []) %}
 <section class="map-panel" aria-label="Map">
   {% if encounter %}
   <div class="tab-list" role="tablist" aria-label="Map views">
     <button type="button" class="tab" role="tab" id="tab-encounter" aria-controls="panel-encounter" aria-selected="true">Encounter</button>
     <button type="button" class="tab" role="tab" id="tab-world" aria-controls="panel-world" aria-selected="false" tabindex="-1">World map</button>
+    {% if shown_vehicles %}<button type="button" class="tab" role="tab" id="tab-vehicle-map" aria-controls="panel-vehicle-map" aria-selected="false" tabindex="-1">Vehicle</button>{% endif %}
   </div>
   <div class="tab-panel map-view" role="tabpanel" id="panel-encounter" aria-labelledby="tab-encounter">
     <div class="map-frame">{{ encounter_board(encounter, encounter_rows) }}</div>
@@ -17,16 +19,38 @@
   <div class="tab-panel map-view" role="tabpanel" id="panel-world" aria-labelledby="tab-world" hidden>
     {{ map_board(world_map, framed=true, prefix="tab") }}
   </div>
+  {% if shown_vehicles %}
+  <div class="tab-panel map-view vehicle-map-view" role="tabpanel" id="panel-vehicle-map" aria-labelledby="tab-vehicle-map" hidden>
+    {{ vehicle_views(shown_vehicles, "map-vehicle", compact=true) }}
+  </div>
+  {% endif %}
   {% elif local_map %}
   <div class="tab-list" role="tablist" aria-label="Map views">
     <button type="button" class="tab" role="tab" id="tab-local" aria-controls="panel-local" aria-selected="true">Local map</button>
     <button type="button" class="tab" role="tab" id="tab-world" aria-controls="panel-world" aria-selected="false" tabindex="-1">World map</button>
+    {% if shown_vehicles %}<button type="button" class="tab" role="tab" id="tab-vehicle-map" aria-controls="panel-vehicle-map" aria-selected="false" tabindex="-1">Vehicle</button>{% endif %}
   </div>
   <div class="tab-panel map-view" role="tabpanel" id="panel-local" aria-labelledby="tab-local">
     <div class="map-frame">{{ encounter_board(local_map, local_map_rows) }}</div>
   </div>
   <div class="tab-panel map-view" role="tabpanel" id="panel-world" aria-labelledby="tab-world" hidden>
     {{ map_board(world_map, framed=true, prefix="tab") }}
+  </div>
+  {% if shown_vehicles %}
+  <div class="tab-panel map-view vehicle-map-view" role="tabpanel" id="panel-vehicle-map" aria-labelledby="tab-vehicle-map" hidden>
+    {{ vehicle_views(shown_vehicles, "map-vehicle", compact=true) }}
+  </div>
+  {% endif %}
+  {% elif shown_vehicles %}
+  <div class="tab-list" role="tablist" aria-label="Map views">
+    <button type="button" class="tab" role="tab" id="tab-world" aria-controls="panel-world" aria-selected="true">World map</button>
+    <button type="button" class="tab" role="tab" id="tab-vehicle-map" aria-controls="panel-vehicle-map" aria-selected="false" tabindex="-1">Vehicle</button>
+  </div>
+  <div class="tab-panel map-view" role="tabpanel" id="panel-world" aria-labelledby="tab-world">
+    {{ map_board(world_map, framed=true, prefix="tab") }}
+  </div>
+  <div class="tab-panel map-view vehicle-map-view" role="tabpanel" id="panel-vehicle-map" aria-labelledby="tab-vehicle-map" hidden>
+    {{ vehicle_views(shown_vehicles, "map-vehicle", compact=true) }}
   </div>
   {% else %}
     {{ map_board(world_map, framed=true, prefix="tab") }}

@@ -493,16 +493,24 @@ def sync(state: Any) -> None:
     # Storylines keep their own numeric id as the table key, because tools and the story tab
     # already address them by it, so they are indexed by handle without being re-keyed.
     # A shelter improvement's id is composed from its site and kind, which callers already build,
-    # so it keeps that key and is indexed by handle without being re-keyed.
+    # so it keeps that key and is indexed by handle without being re-keyed. Both tables key by
+    # that id rather than by the handle, so store the entry under it directly: the table normally
+    # re-keys on handle, which would leave the old entry behind and add one more on every fold.
     for key, improvement in list(state.improvements.items()):
         if not improvement.ref:
             improvement = replace(
                 improvement, ref=registry.claim("improvement", improvement.name)
             )
-            state.improvements[key] = improvement
+            dict.__setitem__(state.improvements, key, improvement)
+            if isinstance(state.improvements, RefTable):
+                state.improvements._index(improvement, key)
         registry.adopt(improvement)
     for key, storyline in list(state.storylines.items()):
         if not storyline.ref:
-            storyline = replace(storyline, ref=registry.claim("storyline", storyline.name))
-            state.storylines[key] = storyline
+            storyline = replace(
+                storyline, ref=registry.claim("storyline", storyline.name)
+            )
+            dict.__setitem__(state.storylines, key, storyline)
+            if isinstance(state.storylines, RefTable):
+                state.storylines._index(storyline, key)
         registry.adopt(storyline)

@@ -1,0 +1,222 @@
+"""Hordes vehicles: road legs, fitted space, and the vehicle panel."""
+
+from __future__ import annotations
+
+import pytest
+
+from cygnusloom.services.common import InvalidInput
+from cygnusloom.services.events import events_since, load_state
+from tests.factories import (
+    close_opening,
+    create_campaign_direct,
+    create_character_direct,
+    db,
+    open_campaign,
+    signed_in_client,
+    tools_for,
+)
+
+WORLD = "unwritten-apocalypse"
+RULE_SET = "hordes"
+FIELDS = {
+    "template-playbook": "mechanic",
+    "stat-grit": "1",
+    "stat-reflexes": "1",
+    "stat-wits": "0",
+    "stat-presence": "-1",
+    "stat-know_how": "2",
+    "field-drive-freeform": "Keep the engine running.",
+    "field-burden-freeform": "A brother left on the road.",
+    "field-scar-freeform": "Burned hands.",
+    "field-look-freeform": "Engine grease to the elbow.",
+    "field-background-freeform": "Long-haul mechanic.",
+    "field-shelter_duty-freeform": "Fix what breaks.",
+    "field-personal_item-freeform": "A socket wrench.",
+}
+
+
+def _campaign(client_factory):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, rule_set=RULE_SET, world_template=WORLD)
+    create_character_direct(client, campaign_id, name="Ada", fields=FIELDS)
+    close_opening(client, campaign_id)
+    tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
+    tools.create_region(
+        "The Basin", "farmland", [[-20.0, -20.0], [240.0, -20.0], [240.0, 20.0], [-20.0, 20.0]],
+        discovered=True,
+    )
+    tools.create_location("Mercy Bend", "A town at the river.", discovered=True, x=0, y=0)
+    tools.create_location("Coldwater", "A town up the highway.", discovered=True, x=10, y=0)
+    tools.move_actor("Ada", location="Mercy Bend")
+    return client, campaign_id, tools
+
+
+def _camper(tools, name: str = "the Camper"):
+    return tools.create_vehicle("rv", name=name, location="Mercy Bend")
+
+
+def test_a_road_leg_spends_fuel_moves_the_party_and_raises_noise(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    result = tools.drive_vehicle(
+        "the Camper", "Ada", "Coldwater", road="rough", drive_total=8
+    )
+
+    assert result["km"] == 10
+    assert result["fuel_spent"] == 1
+    assert result["wear"] == 2
+    assert result["spent"]["fuel"] == 5
+    assert result["spent"]["condition"] == 4
+    assert result["spent"]["location"] == "Coldwater"
+    assert result["noise"]["filled"] >= 2
+
+
+def test_a_leg_the_tank_cannot_pay_for_is_refused_before_anything_moves(client_factory):
+    _client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("Far Ridge", "A ridge a long way off.", discovered=True, x=200, y=0)
+
+    with pytest.raises(InvalidInput, match="leg needs"):
+        tools.drive_vehicle("the Camper", "Ada", "Far Ridge")
+
+    with db(_client.app) as session:
+        state = load_state(session, campaign_id)
+    assert state.pcs()
+    assert next(iter(state.vehicles.values())).fuel == 6
+    assert next(iter(state.characters.values())).location == "Mercy Bend"
+
+
+def test_a_broken_down_vehicle_cannot_be_driven(client_factory):
+    _client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    for place in ("Coldwater", "Mercy Bend", "Coldwater"):
+        tools.drive_vehicle("the Camper", "Ada", place, road="blocked")
+
+    with db(_client.app) as session:
+        vehicle = next(iter(load_state(session, campaign_id).vehicles.values()))
+    assert vehicle.condition == 0
+
+    with pytest.raises(InvalidInput, match="broken down"):
+        tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+
+def test_a_fitting_needs_a_slot_of_its_kind_and_a_roof_rack_makes_room(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    for item in ("parts", "sleeping-bag", "camp-stove", "propane-tank", "cook-pot"):
+        tools.give_item("Ada", item)
+    tools.give_item("Ada", "rope")
+    tools.give_item("Ada", "chain")
+
+    tools.improve_vehicle("the Camper", "bunks", "Ada", 10)
+    tools.improve_vehicle("the Camper", "galley", "Ada", 10)
+    tools.improve_vehicle(
+        "the Camper", "A hammock", "Ada", 10, description="Canvas slung across the cabin.", slot="cabin"
+    )
+    # The camper has three cabin slots, so a fourth cabin fitting has nowhere to go.
+    with pytest.raises(InvalidInput, match="free cabin slot"):
+        tools.improve_vehicle(
+            "the Camper",
+            "A second hammock",
+            "Ada",
+            10,
+            description="Another hammock.",
+            slot="cabin",
+        )
+
+    result = tools.improve_vehicle("the Camper", "roof_rack", "Ada", 10)
+    assert result["slot"] == "roof"
+    assert result["adds_slots"] == {"hold": 2}
+
+
+def test_the_gm_can_invent_a_fitting_and_it_takes_a_slot(client_factory):
+    _client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.give_item("Ada", "parts")
+    tools.give_item("Ada", "wire-spool")
+
+    result = tools.improve_vehicle(
+        "the Camper",
+        "A raised air intake",
+        "Ada",
+        9,
+        description="A snorkel of pipe and wire so the engine breathes through water.",
+        slot="chassis",
+    )
+
+    assert result["custom"] is True
+    assert result["slot"] == "chassis"
+    assert result["description"].startswith("A snorkel")
+
+    with db(_client.app) as session:
+        state = load_state(session, campaign_id)
+    fitted = next(iter(state.improvements.values()))
+    assert fitted.owner_kind == "vehicle"
+    assert fitted.name == "A raised air intake"
+
+
+def test_a_vehicle_fitting_cannot_be_built_at_a_shelter(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    with pytest.raises(InvalidInput, match="improve_vehicle"):
+        tools.improve_site("Mercy Bend", "bunks", "Ada", 10)
+
+
+def test_a_campaign_can_start_holed_up_or_on_the_go(client_factory):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, rule_set=RULE_SET, world_template=WORLD)
+
+    page = client.get(f"/campaigns/{campaign_id}")
+    assert page.status_code == 200
+    assert "Starting scenario" in page.text
+    assert "Holed Up" in page.text
+    assert "On the Go" in page.text
+
+    create_character_direct(
+        client,
+        campaign_id,
+        name="Ada",
+        fields={**FIELDS, "campaign-scenario": "On the Go"},
+    )
+    state = open_campaign(client.app, campaign_id)
+    assert state.options["scenario"] == "On the Go"
+
+
+def test_the_vehicle_panel_draws_slots_and_fittings(client_factory):
+    client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.give_item("Ada", "parts")
+    tools.give_item("Ada", "sleeping-bag")
+    tools.improve_vehicle("the Camper", "bunks", "Ada", 10)
+
+    page = client.get(f"/campaigns/{campaign_id}")
+    assert page.status_code == 200
+    assert 'id="panel-vehicles"' in page.text
+    assert 'data-vehicle-set="side-vehicle"' in page.text
+    assert 'data-vehicle-set="map-vehicle"' in page.text
+    assert "Bunks" in page.text
+    assert "vehicle-slot filled" in page.text
+    assert "vehicle-slot empty" in page.text
+    assert "Cabin" in page.text
+
+
+def test_the_vehicle_panel_fragment_renders_without_the_page(client_factory):
+    client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    fragment = client.get(f"/campaigns/{campaign_id}/map")
+    assert fragment.status_code == 200
+    assert 'id="tab-vehicle-map"' in fragment.text
+    assert 'data-vehicle-view=' in fragment.text
+
+
+def test_vehicle_fittings_are_recorded_apart_from_shelter_work(client_factory):
+    _client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.give_item("Ada", "parts")
+    tools.give_item("Ada", "sleeping-bag")
+    tools.improve_vehicle("the Camper", "bunks", "Ada", 10)
+
+    with db(_client.app) as session:
+        kinds = [event.kind for event in events_since(session, campaign_id)]
+    assert "improvement.added" in kinds
