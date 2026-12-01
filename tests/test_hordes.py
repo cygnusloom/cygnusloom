@@ -2,16 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+
 import pytest
 
+from cygnusloom.llm.base import ToolRequest
+from cygnusloom.rules.context import ToolContext
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import MoveMade, decode, events_since, name_key
+from cygnusloom.services.events import (
+    MoveMade,
+    decode,
+    events_since,
+    load_state,
+    name_key,
+)
+from cygnusloom.services.tools import Ask, ToolRun, run_tool
 from tests.factories import (
     character_named,
     close_opening,
     create_campaign_direct,
     create_character_direct,
     db,
+    rules_for,
     signed_in_client,
     tools_for,
 )
@@ -166,6 +179,107 @@ def test_a_safe_night_rest_clears_one_harm(client_factory):
     tools.rest("night", reason="a safe night behind the barricade")
 
     assert character_named(client.app, campaign_id, "Ada").counters["harm"] == 3
+
+
+def test_a_move_takes_a_threat_by_reference(client_factory):
+    """A single monster is a threat, so aiming a move at one used to be refused as
+    'a threat, not a character'. The tool layer resolves an actor ref now, and the move
+    itself is handed the name it looks the target up by."""
+    client, campaign_id, tools = _campaign(client_factory)
+    tools.create_threat("walker", name="the walker")
+    with db(client.app) as session:
+        state = load_state(session, campaign_id)
+    monster = next(iter(state.threats.values()))
+    pc = state.pcs()[0]
+    ctx = ToolContext(
+        world=tools,
+        speak=_never_awaited,
+        ooc=lambda no_narration: None,
+        rules={},
+        lookup_tools={},
+    )
+    request = ToolRequest(
+        id="call_1",
+        name="roll_move",
+        arguments=json.dumps(
+            {
+                "prompt": "Shoot the walker.",
+                "move": "shoot",
+                "character": pc.ref,
+                "target": monster.ref,
+                "weapon": "pistol",
+            }
+        ),
+    )
+
+    run = asyncio.run(run_tool(rules_for(RULE_SET).tool_calls, request, None, ctx))
+
+    assert isinstance(run, Ask), run
+    assert run.dice == "2d6"
+    # The threat's ref reached the move as its display name, which is what the move looks the
+    # target up by.
+    assert run.target == "the walker"
+
+
+async def _never_awaited(*_args: object) -> None:
+    return None
+
+
+def test_a_retried_move_reuses_the_roll_the_player_reported(client_factory):
+    """A live shot asked the player to roll; the GM's retry forgot the target, failed, and
+    then asked for the same roll again. A reported roll is kept on the turn, so a retried
+    call resolves with those dice instead of prompting twice for one action."""
+    client, campaign_id, tools = _campaign(client_factory)
+    tools.create_threat("walker", name="the walker")
+    with db(client.app) as session:
+        state = load_state(session, campaign_id)
+    monster = next(iter(state.threats.values()))
+    pc = state.pcs()[0]
+
+    class _WithReportedRoll:
+        """The tool layer only needs the lookup; everything else comes from the real tools."""
+
+        def reported_roll(self, tool: str, move: str, character: str) -> dict:
+            return {
+                "tool": tool,
+                "move": move,
+                "character": character,
+                "total": 9,
+                "dice": [4, 5],
+            }
+
+        def __getattr__(self, name: str):
+            return getattr(tools, name)
+
+    ctx = ToolContext(
+        world=_WithReportedRoll(),
+        speak=_never_awaited,
+        ooc=lambda no_narration: None,
+        rules={},
+        lookup_tools={},
+    )
+    request = ToolRequest(
+        id="call_1",
+        name="roll_move",
+        arguments=json.dumps(
+            {
+                "prompt": "Shoot the walker.",
+                "move": "shoot",
+                "character": pc.ref,
+                "target": monster.ref,
+                "weapon": "pistol",
+            }
+        ),
+    )
+
+    run = asyncio.run(run_tool(rules_for(RULE_SET).tool_calls, request, None, ctx))
+
+    assert isinstance(run, ToolRun), run
+    data = json.loads(run.output)
+    assert "error" not in data, run.output
+    # The reported dice are the roll; the engine adds the move's stat and skill to it.
+    assert data["roll"] == 9
+    assert data["band"] == "10+"
 
 
 def test_a_hordes_fight_creates_no_encounter_or_turn_events(client_factory):

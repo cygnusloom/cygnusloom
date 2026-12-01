@@ -90,8 +90,8 @@ def test_a_leg_the_tank_cannot_pay_for_is_refused_before_anything_moves(client_f
 def test_a_broken_down_vehicle_cannot_be_driven(client_factory):
     _client, campaign_id, tools = _campaign(client_factory)
     _camper(tools)
-    for place in ("Coldwater", "Mercy Bend", "Coldwater"):
-        tools.drive_vehicle("the Camper", "Ada", place, road="blocked")
+    tools.damage_vehicle("the Camper", 3, cause="a wall in the dark")
+    tools.damage_vehicle("the Camper", 3, cause="the same wall")
 
     with db(_client.app) as session:
         vehicle = next(iter(load_state(session, campaign_id).vehicles.values()))
@@ -99,6 +99,81 @@ def test_a_broken_down_vehicle_cannot_be_driven(client_factory):
 
     with pytest.raises(InvalidInput, match="broken down"):
         tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+
+def test_a_hard_leg_breaks_something_and_repair_fixes_it(client_factory):
+    _client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    result = tools.drive_vehicle(
+        "the Camper", "Ada", "Coldwater", road="blocked", fault="flat tyre"
+    )
+
+    assert result["fault"]["name"] == "Flat tyre"
+    faults = result["spent"]["faults"]
+    assert [fault["name"] for fault in faults] == ["Flat tyre"]
+    assert faults[0]["wear_per_leg"] == 1
+    # The next leg carries the tyre's cost on top of the road's.
+    second = tools.drive_vehicle("the Camper", "Ada", "Mercy Bend", road="clear")
+    assert second["wear"] == 1
+    assert second["spent"]["condition"] == result["spent"]["condition"] - 1
+
+    repaired = tools.repair_vehicle("the Camper", 1, cause="A patch and a pump", fault="flat tyre")
+    assert repaired["faults"] == []
+
+    with db(_client.app) as session:
+        vehicle = next(iter(load_state(session, campaign_id).vehicles.values()))
+    assert vehicle.faults == []
+
+
+def test_a_fault_that_stops_the_engine_refuses_the_drive(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    tools.create_vehicle("rv", name="the Camper", location="Mercy Bend", fault="failing starter")
+
+    with pytest.raises(InvalidInput, match="will not move: failing starter"):
+        tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+    tools.repair_vehicle("the Camper", 1, cause="A new solenoid", fault="failing starter")
+    result = tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+    assert result["spent"]["location"] == "Coldwater"
+
+
+def test_heavy_damage_breaks_a_part_and_records_it(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    view = tools.damage_vehicle("the Camper", 2, cause="A crash into a barrier")
+
+    assert view["condition"] == 4
+    assert len(view["faults"]) == 1
+    assert view["faults"][0]["detail"]
+    # A single point is only condition, as gunfire through the body would be.
+    light = tools.damage_vehicle("the Camper", 1, cause="A stray round")
+    assert len(light["faults"]) == 1
+
+
+def test_a_fault_the_story_already_established_can_be_recorded(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    view = tools.damage_vehicle("the Camper", 0, cause="The starter has been going all week", fault="failing starter")
+
+    assert view["condition"] == 6
+    assert [fault["name"] for fault in view["faults"]] == ["Failing starter"]
+    with pytest.raises(InvalidInput, match="will not move: failing starter"):
+        tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+
+def test_the_vehicle_panel_shows_a_recorded_fault(client_factory):
+    client, campaign_id, tools = _campaign(client_factory)
+    tools.create_vehicle("rv", name="the Camper", location="Mercy Bend", fault="failing starter")
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+
+    assert "vehicle-faults" in page
+    assert "Failing starter" in page
+    assert "will not move" in page
+    assert "blocking" in page
 
 
 def test_a_fitting_needs_a_slot_of_its_kind_and_a_roof_rack_makes_room(client_factory):
@@ -112,7 +187,12 @@ def test_a_fitting_needs_a_slot_of_its_kind_and_a_roof_rack_makes_room(client_fa
     tools.improve_vehicle("the Camper", "bunks", "Ada", 10)
     tools.improve_vehicle("the Camper", "galley", "Ada", 10)
     tools.improve_vehicle(
-        "the Camper", "A hammock", "Ada", 10, description="Canvas slung across the cabin.", slot="cabin"
+        "the Camper",
+        "A hammock",
+        "Ada",
+        10,
+        description="Canvas slung across the cabin.",
+        slot="cabin",
     )
     # The camper has three cabin slots, so a fourth cabin fitting has nowhere to go.
     with pytest.raises(InvalidInput, match="free cabin slot"):
@@ -208,7 +288,7 @@ def test_the_vehicle_panel_fragment_renders_without_the_page(client_factory):
     fragment = client.get(f"/campaigns/{campaign_id}/map")
     assert fragment.status_code == 200
     assert 'id="tab-vehicle-map"' in fragment.text
-    assert 'data-vehicle-view=' in fragment.text
+    assert "data-vehicle-view=" in fragment.text
 
 
 def test_vehicle_fittings_are_recorded_apart_from_shelter_work(client_factory):

@@ -448,6 +448,8 @@ class VehiclePanel:
     columns: int
     strips: tuple[VehicleSlotGroup, ...]
     fittings: tuple[dict[str, Any], ...]
+    # What is wrong with the vehicle, each fault with the cost it carries.
+    faults: tuple[dict[str, Any], ...] = ()
     defense: int = 0
     security: int = 0
     comfort: int = 0
@@ -693,6 +695,16 @@ def vehicle_panels(
                 fittings=tuple(
                     improvement_view(improvement)
                     for improvement in _vehicle_fittings(state, vehicle)
+                ),
+                faults=tuple(
+                    {
+                        "id": fault.id,
+                        "name": fault.name,
+                        "detail": fault.detail,
+                        "blocks_travel": fault.blocks_travel,
+                        "effect": _fault_effect(fault),
+                    }
+                    for fault in vehicle.faults
                 ),
                 defense=_fitted_total(state, vehicle, definitions, "defense"),
                 security=_fitted_total(state, vehicle, definitions, "security"),
@@ -2099,6 +2111,20 @@ def _threat_lines(state: CampaignState) -> list[str]:
     return lines
 
 
+def _fault_effect(fault: Any) -> str:
+    """What a recorded fault costs, in one line for the vehicle panel and the GM."""
+    parts: list[str] = []
+    if fault.blocks_travel:
+        parts.append("will not move")
+    if fault.wear_per_leg:
+        parts.append(f"+{fault.wear_per_leg} wear a leg")
+    if fault.fuel_per_leg:
+        parts.append(f"+{fault.fuel_per_leg} fuel a leg")
+    if fault.noise:
+        parts.append(f"+{fault.noise} noise")
+    return ", ".join(parts)
+
+
 def _vehicle_lines(state: CampaignState) -> list[str]:
     """The party's vehicles and the fittings on each, with the handles the vehicle tools take.
     A moving party's base is one of these, so the GM should see its fuel and condition every
@@ -2126,6 +2152,10 @@ def _vehicle_lines(state: CampaignState) -> list[str]:
         fitted = fittings.get(alias_key(vehicle.name))
         if fitted:
             shape += f", fittings: {', '.join(fitted)}"
+        if vehicle.faults:
+            shape += ", faults: " + "; ".join(
+                f"{fault.name} ({_fault_effect(fault) or 'no cost'})" for fault in vehicle.faults
+            )
         lines.append(f"- {vehicle.name} [{vehicle.ref}] ({shape})")
     return lines
 

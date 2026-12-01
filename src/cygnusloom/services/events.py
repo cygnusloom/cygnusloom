@@ -68,6 +68,7 @@ from cygnusloom.services.state import (  # noqa: F401
     Timer,
     Turn,
     Vehicle,
+    VehicleFault,
     WorldMapStyle,
     WorldObject,
     _count_attack_action,
@@ -635,7 +636,6 @@ class LocationAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.places[name_key(self.name)] = Place(
             self.name,
@@ -709,7 +709,6 @@ class RegionAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.regions[name_key(self.name)] = Region(
             self.name,
@@ -777,7 +776,6 @@ class RoadAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.roads[name_key(self.name)] = Road(
@@ -877,7 +875,6 @@ class PcAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)] = Character(
@@ -1024,7 +1021,6 @@ class NpcAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         npc = Character(
@@ -1211,7 +1207,6 @@ class HirelingAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)] = Character(
@@ -1471,7 +1466,6 @@ class NoteAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         subject = CAMPAIGN_WIDE if self.subject is None else self.subject
@@ -1901,7 +1895,6 @@ class StorylineCreated(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         first_active = not state.active_storylines()
@@ -2417,6 +2410,38 @@ class ActionRefused(GameEvent):
 
 
 @dataclass(frozen=True)
+class TurnRollReported(GameEvent):
+    """The player reported a roll for a tool call this turn. It is kept on the turn so a
+    retried call can use the same dice instead of asking the player to roll again."""
+
+    kind: ClassVar[str] = "turn.roll_reported"
+    hidden: ClassVar[bool] = True
+    channel: ClassVar[Channel] = Channel.INTERNAL
+
+    tool: str
+    move: str = ""
+    character: str = ""
+    total: int = 0
+    dice: list[int] = field(default_factory=list)
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        turn = _open_turn(state)
+        turn.reported_rolls.append(
+            {
+                "tool": self.tool,
+                "move": self.move,
+                "character": self.character,
+                "total": self.total,
+                "dice": list(self.dice),
+            }
+        )
+        del turn.reported_rolls[:-8]
+
+    def render(self) -> str:
+        return f"{self.character or 'The player'} rolls {self.total}."
+
+
+@dataclass(frozen=True)
 class PromptShown(GameEvent):
     """The open turn is waiting for the player to roll or type a reply. A prompt with `choices`
     is a move band's cost the player picks after the roll; `move`, `band`, `roll`, and `total`
@@ -2520,7 +2545,6 @@ class MapCreated(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.maps[name_key(self.name)] = EncounterMap(
@@ -3016,7 +3040,6 @@ class ProjectStarted(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.projects[name_key(self.name)] = Project(
@@ -4915,7 +4938,6 @@ class FactionAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.factions[self.faction_id] = Faction(
             id=self.faction_id,
@@ -5021,7 +5043,6 @@ class FactionAssetAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         faction = state.factions.get(self.faction_id)
@@ -5263,7 +5284,6 @@ class CustomFeatureCreated(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
@@ -6034,7 +6054,6 @@ class ItemAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
         character.items.append(
@@ -6083,7 +6102,6 @@ class ObjectPlaced(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.objects[event_id] = WorldObject(
@@ -6342,7 +6360,6 @@ class CampaignClockStarted(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.campaign_clocks[alias_key(self.id or self.name)] = CampaignClock(
             id=alias_key(self.id or self.name),
@@ -6426,7 +6443,6 @@ class ThreatAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.threats[alias_key(self.id or self.name)] = Threat(
             id=alias_key(self.id or self.name),
@@ -6447,7 +6463,7 @@ class ThreatAdded(GameEvent):
         )
 
     def render(self) -> str:
-        return f"A {self.name} enters the scene."
+        return f"{_indefinite(self.name)} enters the scene."
 
 
 @dataclass(frozen=True)
@@ -6556,7 +6572,6 @@ class VehicleAdded(GameEvent):
     # conversion and kept from then on.
     ref: str = ""
 
-
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.vehicles[alias_key(self.id or self.name)] = Vehicle(
             id=alias_key(self.id or self.name),
@@ -6581,7 +6596,7 @@ class VehicleAdded(GameEvent):
         )
 
     def render(self) -> str:
-        return f"The party has a {self.name}."
+        return f"The party has {_vehicle_label(self.name)}."
 
 
 @dataclass(frozen=True)
@@ -6617,8 +6632,123 @@ class VehicleUpdated(GameEvent):
             vehicle.notes.append(self.note)
 
     def render(self) -> str:
-        text = f"The {self.name} is at condition {self.condition}, fuel {self.fuel}"
-        return f"{text} ({self.note})." if self.note else f"{text}."
+        parts: list[str] = []
+        if self.condition is not None:
+            parts.append(f"condition {self.condition}")
+        if self.fuel is not None:
+            parts.append(f"fuel {self.fuel}")
+        if parts:
+            text = f"{_capitalized(_vehicle_label(self.name))} is at " + ", ".join(parts)
+            return f"{text} ({self.note})." if self.note else f"{text}."
+        if self.note:
+            return f"{_capitalized(_vehicle_label(self.name))}: {self.note}"
+        return f"{_capitalized(_vehicle_label(self.name))} is changed."
+
+
+@dataclass(frozen=True)
+class VehicleFaultAdded(GameEvent):
+    """Something on a vehicle wore out, failed, or was damaged. The fault carries what it
+    costs while it lasts, so the vehicle really drives worse until it is repaired."""
+
+    kind: ClassVar[str] = "vehicle.fault_added"
+
+    id: str
+    name: str
+    fault: str
+    fault_name: str
+    detail: str = ""
+    blocks_travel: bool = False
+    wear_per_leg: int = 0
+    fuel_per_leg: int = 0
+    noise: int = 0
+    cause: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        vehicle = state.vehicles.get(alias_key(self.id or self.name))
+        if vehicle is None:
+            return
+        if any(fault.id == self.fault for fault in vehicle.faults):
+            return
+        vehicle.faults.append(
+            VehicleFault(
+                id=self.fault,
+                name=self.fault_name,
+                detail=self.detail,
+                blocks_travel=self.blocks_travel,
+                wear_per_leg=self.wear_per_leg,
+                fuel_per_leg=self.fuel_per_leg,
+                noise=self.noise,
+            )
+        )
+
+    def render(self) -> str:
+        text = f"{_capitalized(_vehicle_label(self.name))}: {self.fault_name.lower()}."
+        costs: list[str] = []
+        if self.blocks_travel:
+            costs.append("it will not move until it is repaired")
+        if self.wear_per_leg:
+            costs.append(f"{_quantity(self.wear_per_leg, 'more wear')} a leg")
+        if self.fuel_per_leg:
+            costs.append(f"{_quantity(self.fuel_per_leg, 'more fuel')} a leg")
+        if self.noise:
+            costs.append(f"{_quantity(self.noise, 'more noise', 'louder')}")
+        if costs:
+            text += f" {', '.join(costs).capitalize()}."
+        return f"{text} ({self.cause})" if self.cause else text
+
+
+@dataclass(frozen=True)
+class VehicleFaultRepaired(GameEvent):
+    """A fault was fixed, so its cost is gone."""
+
+    kind: ClassVar[str] = "vehicle.fault_repaired"
+
+    id: str
+    name: str
+    fault: str
+    fault_name: str
+    cause: str = ""
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        vehicle = state.vehicles.get(alias_key(self.id or self.name))
+        if vehicle is None:
+            return
+        vehicle.faults = [fault for fault in vehicle.faults if fault.id != self.fault]
+
+    def render(self) -> str:
+        text = f"{_capitalized(_vehicle_label(self.name))}: {self.fault_name.lower()} is fixed."
+        return f"{text} ({self.cause})" if self.cause else text
+
+
+def _indefinite(name: str) -> str:
+    """A name with 'a' or 'an' for a plain noun, or the name as it stands when it already
+    carries an article, so 'the straggler' never becomes 'a the straggler'."""
+    if name.casefold().startswith(("the ", "a ", "an ")):
+        return name
+    return f"An {name}" if name[:1].casefold() in "aeiou" else f"A {name}"
+
+
+def _vehicle_label(name: str) -> str:
+    """A vehicle's name with a definite article, without doubling one it already has, so
+    'The Camper' stays 'the Camper' and 'Bicycle' becomes 'the Bicycle'."""
+    if name[:4].casefold() == "the ":
+        return "the " + name[4:]
+    return f"the {name}"
+
+
+def _capitalized(text: str) -> str:
+    """Uppercase the first letter only, leaving the rest of a name as it is."""
+    return text[:1].upper() + text[1:]
+
+
+def _quantity(count: int, noun: str, adjective: str = "") -> str:
+    """A count with its noun, in the Log's voice: 'two more wear a leg'."""
+    if adjective:
+        return f"{_NUMBER_WORDS.get(count, str(count))} {adjective}"
+    return f"{_NUMBER_WORDS.get(count, str(count))} {noun}"
+
+
+_NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 
 
 @dataclass(frozen=True)
@@ -6665,7 +6795,6 @@ class ImprovementAdded(GameEvent):
     # The handle the GM names this thing by, stamped by the 5->6
     # conversion and kept from then on.
     ref: str = ""
-
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.improvements[alias_key(self.id or self.name)] = SiteImprovement(

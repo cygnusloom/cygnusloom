@@ -8,16 +8,18 @@ from typing import Any
 
 from sqlmodel import Session
 
-from cygnusloom.content.library import VehicleDefinition
+from cygnusloom.content.library import VehicleDefinition, VehicleFaultDefinition
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     VehicleAdded,
+    VehicleFaultAdded,
+    VehicleFaultRepaired,
     VehicleRemoved,
     VehicleUpdated,
     load_state,
     record,
 )
-from cygnusloom.services.state import Vehicle, alias_key
+from cygnusloom.services.state import Vehicle, VehicleFault, alias_key
 
 # What a leg over each kind of ground costs the vehicle itself.
 ROAD_WEAR = {"clear": 0, "rough": 1, "blocked": 2}
@@ -71,6 +73,18 @@ def _place_position(state: Any, name: str | None) -> tuple[float, float] | None:
     return (place.position.x, place.position.y)
 
 
+def fault_costs(vehicle: Vehicle) -> dict[str, Any]:
+    """What the vehicle's faults cost it: the wear and fuel a leg adds, the extra noise, and
+    the faults that stop it moving at all until they are repaired."""
+    faults = list(vehicle.faults)
+    return {
+        "wear": sum(max(0, fault.wear_per_leg) for fault in faults),
+        "fuel": sum(max(0, fault.fuel_per_leg) for fault in faults),
+        "noise": sum(max(0, fault.noise) for fault in faults),
+        "blocked_by": [fault.name for fault in faults if fault.blocks_travel],
+    }
+
+
 def plan_leg(
     vehicle: Vehicle,
     distance_km: float | None,
@@ -79,18 +93,17 @@ def plan_leg(
     drive_total: int | None = None,
     default_km: float = 0.0,
 ) -> dict[str, Any]:
-    """What one drive spends: the fuel for the distance, and the wear the ground and the Drive
-    roll put on the vehicle. The cost is worked out before anything moves, so a leg the tank
-    cannot pay for is refused rather than stranded."""
+    """What one drive spends: the fuel for the distance, and the wear the ground, a poor Drive
+    roll, and the vehicle's own faults put on it. The cost is worked out before anything moves,
+    so a leg the tank cannot pay for is refused rather than stranded."""
     if road not in ROAD_WEAR:
-        raise InvalidInput(
-            f"there is no road named {road!r}; choose one of {', '.join(ROAD_WEAR)}"
-        )
+        raise InvalidInput(f"there is no road named {road!r}; choose one of {', '.join(ROAD_WEAR)}")
     km = round(distance_km if distance_km is not None else default_km, 1)
-    fuel = 0
+    costs = fault_costs(vehicle)
+    fuel = costs["fuel"]
     if vehicle.km_per_fuel > 0 and km > 0:
-        fuel = max(1, math.ceil(km / vehicle.km_per_fuel))
-    wear = ROAD_WEAR[road]
+        fuel += max(1, math.ceil(km / vehicle.km_per_fuel))
+    wear = ROAD_WEAR[road] + costs["wear"]
     if drive_total is not None:
         for floor in sorted(DRIVE_WEAR, reverse=True):
             if drive_total >= floor:
@@ -104,7 +117,103 @@ def plan_leg(
         "condition_after": condition_after,
         "road": road,
         "breakdown": condition_after <= 0,
+        "faults": [fault.name for fault in vehicle.faults],
+        "blocked_by": costs["blocked_by"],
+        "fault_noise": costs["noise"],
     }
+
+
+def fault_check(plan: Mapping[str, Any], vehicle: Vehicle) -> bool:
+    """Whether a leg is hard enough to break something: two or more points of wear in one leg,
+    or any wear at all on a vehicle already worn past half. This is the rule the rule set's
+    road section states, so the engine, not the GM's memory, applies it."""
+    wear = int(plan.get("wear", 0))
+    if wear >= 2:
+        return True
+    return wear > 0 and int(plan.get("condition_after", 0)) * 2 < vehicle.condition_max
+
+
+def fault_here(vehicle: Vehicle, name: str) -> VehicleFault | None:
+    """One of the vehicle's faults by id or name, for a repair to name."""
+    wanted = alias_key(name)
+    for fault in vehicle.faults:
+        if alias_key(fault.id) == wanted or alias_key(fault.name) == wanted:
+            return fault
+    return None
+
+
+def find_fault_definition(
+    definitions: Mapping[str, VehicleFaultDefinition], name: str
+) -> VehicleFaultDefinition:
+    """A fault definition by id or name, for a tool that names one."""
+    wanted = alias_key(name)
+    for candidate in definitions.values():
+        if alias_key(candidate.id) == wanted or alias_key(candidate.name) == wanted:
+            return candidate
+    known = ", ".join(sorted(definition.name for definition in definitions.values()))
+    raise InvalidInput(
+        f"there is no vehicle fault called {name!r}; the rule set's faults are: {known or 'none'}"
+    )
+
+
+def add_fault(
+    db: Session,
+    campaign_id: int,
+    name: str,
+    fault: VehicleFaultDefinition,
+    *,
+    cause: str = "",
+) -> dict[str, Any]:
+    """Record a fault on a vehicle, with the cost the definition gives it."""
+    state = load_state(db, campaign_id)
+    vehicle = find_vehicle(state, name)
+    if any(existing.id == fault.id for existing in vehicle.faults):
+        return vehicle_view(vehicle)
+    record(
+        db,
+        campaign_id,
+        VehicleFaultAdded(
+            id=vehicle.id,
+            name=vehicle.name,
+            fault=fault.id,
+            fault_name=fault.name,
+            detail=fault.description,
+            blocks_travel=fault.blocks_travel,
+            wear_per_leg=fault.wear_per_leg,
+            fuel_per_leg=fault.fuel_per_leg,
+            noise=fault.noise,
+            cause=cause,
+        ),
+    )
+    db.commit()
+    return vehicle_view(find_vehicle(load_state(db, campaign_id), vehicle.name))
+
+
+def repair_fault(
+    db: Session, campaign_id: int, name: str, fault: str, *, cause: str = ""
+) -> dict[str, Any]:
+    """Clear a fault from a vehicle, so its cost is gone."""
+    state = load_state(db, campaign_id)
+    vehicle = find_vehicle(state, name)
+    found = fault_here(vehicle, fault)
+    if found is None:
+        known = ", ".join(f.name for f in vehicle.faults) or "none"
+        raise InvalidInput(
+            f"the {vehicle.name} has no fault called {fault!r}; its faults are: {known}"
+        )
+    record(
+        db,
+        campaign_id,
+        VehicleFaultRepaired(
+            id=vehicle.id,
+            name=vehicle.name,
+            fault=found.id,
+            fault_name=found.name,
+            cause=cause,
+        ),
+    )
+    db.commit()
+    return vehicle_view(find_vehicle(load_state(db, campaign_id), vehicle.name))
 
 
 def apply_leg(
@@ -128,7 +237,9 @@ def apply_leg(
     if location:
         changes["location"] = location
     if changes or note:
-        record(db, campaign_id, VehicleUpdated(id=vehicle.id, name=vehicle.name, **changes, note=note))
+        record(
+            db, campaign_id, VehicleUpdated(id=vehicle.id, name=vehicle.name, **changes, note=note)
+        )
         db.commit()
     return vehicle_view(find_vehicle(load_state(db, campaign_id), vehicle.name))
 
@@ -155,6 +266,18 @@ def vehicle_view(vehicle: Vehicle) -> dict[str, Any]:
         "slots": dict(vehicle.slots),
         "location": vehicle.location,
         "notes": list(vehicle.notes),
+        "faults": [
+            {
+                "id": fault.id,
+                "name": fault.name,
+                "detail": fault.detail,
+                "blocks_travel": fault.blocks_travel,
+                "wear_per_leg": fault.wear_per_leg,
+                "fuel_per_leg": fault.fuel_per_leg,
+                "noise": fault.noise,
+            }
+            for fault in vehicle.faults
+        ],
     }
 
 

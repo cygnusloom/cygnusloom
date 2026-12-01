@@ -1198,41 +1198,6 @@
   },
   {
     "type": "dice_table",
-    "id": "vehicle-fault",
-    "name": "Vehicle Fault",
-    "genres": [
-      "apocalypse"
-    ],
-    "dice": "1d6",
-    "rows": [
-      {
-        "roll": "1",
-        "result": "A tyre goes flat on something the road hid"
-      },
-      {
-        "roll": "2",
-        "result": "The radiator boils and the gauge climbs"
-      },
-      {
-        "roll": "3",
-        "result": "The battery is dead and the lights go with it"
-      },
-      {
-        "roll": "4",
-        "result": "A belt snaps and the engine screams"
-      },
-      {
-        "roll": "5",
-        "result": "The fuel line clogs; the engine stutters and dies"
-      },
-      {
-        "roll": "6",
-        "result": "The axle or the frame gives, and the vehicle will not roll"
-      }
-    ]
-  },
-  {
-    "type": "dice_table",
     "id": "roadside-find",
     "name": "Roadside Find",
     "genres": [

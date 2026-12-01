@@ -2549,6 +2549,27 @@ class VehicleSlot:
     icon: str | None = None
 
 
+@dataclass(frozen=True)
+class VehicleFaultDefinition:
+    """Something on a vehicle that has worn out, failed, or been damaged, such as a failing
+    starter. A fault is not a note in the fiction: it costs fuel or condition every leg, makes
+    noise, or stops the vehicle outright until it is repaired."""
+
+    id: str
+    name: str
+    description: str = ""
+    # An engine that will not turn over, a seized axle: no movement until it is repaired.
+    blocks_travel: bool = False
+    # Extra condition the wear of a leg costs while the fault is there.
+    wear_per_leg: int = 0
+    # Extra fuel a leg costs while the fault is there.
+    fuel_per_leg: int = 0
+    # Extra noise the vehicle makes while the fault is there.
+    noise: int = 0
+    # What fixing it takes, in the rule set's own words.
+    part: str = ""
+
+
 MAGIC_CAPABILITIES = ("item", "prepared", "move", "none")
 TRAVEL_CAPABILITIES = ("terrain", "narrative", "watches", "none")
 SOCIAL_CAPABILITIES = (
@@ -2770,6 +2791,8 @@ class RuleSet:
     vehicles: Mapping[str, VehicleDefinition] = field(default_factory=dict)
     # Kinds of vehicle space, by id, such as cabin, hold, roof, and chassis.
     vehicle_slots: Mapping[str, VehicleSlot] = field(default_factory=dict)
+    # Things that can go wrong with a vehicle, by id, and what each costs while it lasts.
+    vehicle_faults: Mapping[str, VehicleFaultDefinition] = field(default_factory=dict)
     # Crafting, repair, and salvage recipes, by id.
     recipes: Mapping[str, RecipeDefinition] = field(default_factory=dict)
     # Shelter improvements, by id.
@@ -3344,6 +3367,7 @@ RULE_SET_DEFINITION_TYPES = frozenset(
         "site_type",
         "vehicle",
         "vehicle_slot",
+        "vehicle_fault",
         "recipe",
         "improvement",
         "rule_data",
@@ -5550,6 +5574,7 @@ def _build_rule_set(
     site_types = _load_site_types(definitions, character, threats, template)
     vehicle_slots = _load_vehicle_slots(definitions, template)
     vehicles = _load_vehicles(definitions, character, vehicle_slots, template)
+    vehicle_faults = _load_vehicle_faults(definitions, template)
     recipes = _load_recipes(definitions, character, template)
     improvements = _load_improvements(definitions, character, vehicle_slots, template)
     roads = _load_roads(definitions, template)
@@ -5570,6 +5595,7 @@ def _build_rule_set(
         "world_charts": list(WORLD_MAP_CHARTS),
         "vehicles": sorted(vehicles),
         "vehicle_slots": sorted(vehicle_slots),
+        "vehicle_faults": sorted(vehicle_faults),
         "recipes": sorted(recipes),
         "improvements": sorted(improvements),
         # Item sizes and rest lengths keep the order their data file declares, so a tool's
@@ -5661,6 +5687,7 @@ def _build_rule_set(
         site_types=site_types,
         vehicles=vehicles,
         vehicle_slots=vehicle_slots,
+        vehicle_faults=vehicle_faults,
         recipes=recipes,
         improvements=improvements,
         progression=ProgressionRules(
@@ -8794,6 +8821,47 @@ def _load_site_types(
             icon=_definition_icon(d.data, label, "town"),
         )
     return site_types
+
+
+def _load_vehicle_faults(
+    definitions: list[Definition], template: str
+) -> dict[str, VehicleFaultDefinition]:
+    """Things that can go wrong with a vehicle, by id: what each costs while it lasts, and
+    what fixing it takes."""
+    faults: dict[str, VehicleFaultDefinition] = {}
+    for d in definitions:
+        if d.type != "vehicle_fault":
+            continue
+        label = f"{template}: vehicle fault {d.id}"
+        if d.id in faults:
+            raise ContentError(f"{template}: duplicate vehicle fault {d.id!r}")
+        check_keys(
+            d.data,
+            {
+                "type",
+                "id",
+                "name",
+                "description",
+                "blocks_travel",
+                "wear_per_leg",
+                "fuel_per_leg",
+                "noise",
+                "part",
+                "looks_like",
+            },
+            label,
+        )
+        faults[d.id] = VehicleFaultDefinition(
+            id=d.id,
+            name=required_text(d.data, "name", label),
+            description=_optional_text(d.data, "description", label) or "",
+            blocks_travel=_flag_default(d.data, "blocks_travel", label, False),
+            wear_per_leg=_optional_whole(d.data, "wear_per_leg", label),
+            fuel_per_leg=_optional_whole(d.data, "fuel_per_leg", label),
+            noise=_optional_whole(d.data, "noise", label),
+            part=_optional_text(d.data, "part", label) or "",
+        )
+    return faults
 
 
 def _load_vehicle_slots(

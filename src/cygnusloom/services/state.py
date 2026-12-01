@@ -617,6 +617,25 @@ class Threat:
 
 
 @dataclass
+class VehicleFault:
+    """Something wrong with a vehicle: an engine that will not turn over, a flat tyre, a
+    clogged line. A fault is recorded with what it costs, so a vehicle with one drives worse
+    until it is repaired rather than merely being described as broken."""
+
+    id: str
+    name: str
+    detail: str = ""
+    # The vehicle does not move until this is repaired.
+    blocks_travel: bool = False
+    # Extra condition a leg costs while the fault is there.
+    wear_per_leg: int = 0
+    # Extra fuel a leg costs while the fault is there.
+    fuel_per_leg: int = 0
+    # Extra noise the vehicle makes while the fault is there.
+    noise: int = 0
+
+
+@dataclass
 class Vehicle:
     """A party vehicle with its own fuel, condition, and cargo."""
 
@@ -642,6 +661,8 @@ class Vehicle:
     slots: dict[str, int] = field(default_factory=dict)
     location: str = ""
     notes: list[str] = field(default_factory=list)
+    # What is wrong with it right now, each with the cost it carries.
+    faults: list[VehicleFault] = field(default_factory=list)
 
     # The stable handle tools name this entity by. It survives a rename.
     ref: str = ""
@@ -776,6 +797,10 @@ class Turn:
     ooc: bool = False
     ooc_narrate: bool = True
     prompt: Ask | None = None
+    # The player's own rolls reported this turn, newest last: {"tool", "move", "character",
+    # "total", "dice"}. A tool call that forgot to carry the roll reuses one rather than
+    # asking the player for the same dice twice.
+    reported_rolls: list[dict[str, Any]] = field(default_factory=list)
     # NPC lines written this turn that the narration has not seen yet: {"speaker", "dialogue"}.
     speech: list[dict[str, str]] = field(default_factory=list)
     # Dialogue intents waiting for the speech step. The engine writes these while the state

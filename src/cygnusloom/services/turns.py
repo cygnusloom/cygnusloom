@@ -76,6 +76,7 @@ from cygnusloom.services.events import (
     Turn,
     TurnBegun,
     TurnFailed,
+    TurnRollReported,
     decode,
     estimate_tokens,
     event_hidden,
@@ -754,6 +755,7 @@ def _tool_context(
         site_types=rule_set.site_types,
         vehicles=rule_set.vehicles,
         vehicle_slots=rule_set.vehicle_slots,
+        vehicle_faults=rule_set.vehicle_faults,
         recipes=rule_set.recipes,
         improvements=rule_set.improvements,
         modules=modules or {},
@@ -2961,6 +2963,20 @@ async def _answer(
             yield entry
     elif answer is not None:
         request = turn.queue[0]
+        if isinstance(answer, RollAnswer) and turn.prompt is not None:
+            # Keep the player's dice for this action, so a call that fails validation and is
+            # retried does not ask them to roll the same move again.
+            _record(
+                run.engine,
+                run.campaign_id,
+                TurnRollReported(
+                    tool=request.name,
+                    move=turn.prompt.move,
+                    character=turn.prompt.character,
+                    total=answer.total,
+                    dice=list(answer.dice),
+                ),
+            )
         result = await run_tool(run.tool_calls, request, answer, ctx=run.ctx)
         if isinstance(result, Ask):
             # The roll reached a band or a reaction that needs the player. The tool result is

@@ -30,8 +30,8 @@
         },
         "target": {
           "type": "string",
-          "ref_kind": "character",
-          "description": "The character or threat the move is aimed at. Its ref, from find or the world state."
+          "ref_kind": "actor",
+          "description": "The character or threat the move is aimed at. Its ref, from the world state or find."
         },
         "weapon": {
           "type": "string",
@@ -69,8 +69,8 @@
       "properties": {
         "target": {
           "type": "string",
-          "ref_kind": "character",
-          "description": "The character, NPC, or threat that takes the harm. Its ref, from find or the world state."
+          "ref_kind": "actor",
+          "description": "The character, NPC, or threat that takes the harm. Its ref, from the world state or find."
         },
         "amount": {
           "type": "integer",
@@ -325,7 +325,7 @@
         "target": {
           "type": "string",
           "ref_kind": "character",
-          "description": "The character the move reaches, if any. Its ref, from find or the world state."
+          "description": "The character the move reaches, if any. Its ref, from the world state or find."
         },
         "harm": {
           "type": "integer",
@@ -445,6 +445,11 @@
         "note": {
           "type": "string",
           "description": "Anything the GM should remember about it."
+        },
+        "fault": {
+          "type": "string",
+          "description": "A fault it already has, such as a failing starter. Recorded, so it costs fuel or condition until repaired.",
+          "enum_from": "vehicle_faults"
         }
       },
       "required": [
@@ -455,7 +460,7 @@
   {
     "type": "tool_call",
     "id": "damage_vehicle",
-    "description": "Damage a vehicle's condition from a crash, gunfire, or a hazard.",
+    "description": "Damage a vehicle's condition from a crash, gunfire, or a hazard. Two or more points at once break a part; name the fault with no damage to record something already broken.",
     "parameters": {
       "properties": {
         "vehicle": {
@@ -470,6 +475,11 @@
         "cause": {
           "type": "string",
           "description": "What damaged it."
+        },
+        "fault": {
+          "type": "string",
+          "description": "The part the damage breaks. Two or more points at once break something anyway; name it here when the damage had a cause you can see.",
+          "enum_from": "vehicle_faults"
         }
       },
       "required": [
@@ -506,7 +516,7 @@
   {
     "type": "tool_call",
     "id": "repair_vehicle",
-    "description": "Repair a vehicle's condition with parts and time.",
+    "description": "Repair a vehicle's condition with parts and time, and fix a recorded fault by name.",
     "parameters": {
       "properties": {
         "vehicle": {
@@ -521,6 +531,11 @@
         "cause": {
           "type": "string",
           "description": "What was repaired."
+        },
+        "fault": {
+          "type": "string",
+          "description": "The recorded fault the work fixes, by name. A fault that stops the vehicle only ends when this names it.",
+          "enum_from": "vehicle_faults"
         }
       },
       "required": [
@@ -860,6 +875,11 @@
         "cause": {
           "type": "string",
           "description": "What the drive is for."
+        },
+        "fault": {
+          "type": "string",
+          "description": "The part this hard leg breaks, when the story says which. The engine records a fault on a hard leg either way.",
+          "enum_from": "vehicle_faults"
         }
       },
       "required": [

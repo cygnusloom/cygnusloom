@@ -1,0 +1,86 @@
+[
+  {
+    "type": "vehicle_fault",
+    "id": "failing-starter",
+    "name": "Failing starter",
+    "description": "The starter grinds and catches on the third try, or not at all on a cold morning. A real fault: the engine will not turn over until it is repaired.",
+    "blocks_travel": true,
+    "part": "a starter motor, a solenoid, or a push and a downhill"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "dead-battery",
+    "name": "Dead battery",
+    "description": "No crank and no lights. It will not start again without a battery or a jump.",
+    "blocks_travel": true,
+    "part": "a charged battery, a jump, or a hill to roll down"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "bent-axle",
+    "name": "Bent axle",
+    "description": "The wheel sits at an angle and the frame shudders at any speed. It will not roll until the axle is straightened.",
+    "blocks_travel": true,
+    "part": "a straightening, a donor axle, or a welder's time"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "flat-tyre",
+    "name": "Flat tyre",
+    "description": "A tyre gone soft on the rim. Every leg is slower and the wheel takes the wear.",
+    "wear_per_leg": 1,
+    "part": "a spare wheel and a jack"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "boiling-radiator",
+    "name": "Boiling radiator",
+    "description": "The gauge climbs on every grade and the engine cooks itself a little more with each leg.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "coolant and a hose, or a patch and water"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "snapped-belt",
+    "name": "Snapped belt",
+    "description": "The fan belt is gone. The engine runs hot and loud, and it will not last long.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "a belt or a length of strapping"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "clogged-fuel-line",
+    "name": "Clogged fuel line",
+    "description": "The engine stutters and drinks more than it should for every kilometre.",
+    "fuel_per_leg": 1,
+    "part": "a filter, a can of cleaner, or a length of hose"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "slipping-clutch",
+    "name": "Slipping clutch",
+    "description": "The engine races but the wheels do not keep up, burning fuel and itself.",
+    "fuel_per_leg": 1,
+    "noise": 1,
+    "part": "a clutch plate or a careful adjustment"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "bad-brakes",
+    "name": "Bad brakes",
+    "description": "The pedal goes soft and the stops get longer. Every hard leg grinds the vehicle down.",
+    "wear_per_leg": 1,
+    "part": "brake fluid, pads, or a careful rebuild"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "seized-bearing",
+    "name": "Seized wheel bearing",
+    "description": "A wheel howls and drags. The axle wears with every leg and the noise carries.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "a bearing and grease"
+  }
+]

@@ -98,7 +98,7 @@ leave either life behind.
 | Scenario | Opening | Leads naturally into |
 |----------|---------|----------------------|
 | **Holed Up** | A small base the party already holds: one building, thin walls, a few days of stores, and people who depend on them. | The static game: shelter, improvements, defense, stores, settlement life. |
-| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. | The road game: fuel, distance, camps, fittings, rival crews. |
+| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. If the opening hangs on something already failing, the camper starts with that fault recorded. | The road game: fuel, distance, camps, fittings, faults, rival crews. |
 
 Both use the same rules and the same characters. A holed-up party that loses
 its base and takes to the road, or a road party that finds a place worth
@@ -700,9 +700,31 @@ rather than stranded halfway.
 
 A `Drive` total adds its band's wear: 10+ none, 7–9 one, 6– two. Two or more
 points of wear in one leg, or any wear on a vehicle below half condition, is a
-fault: roll `vehicle-fault` and make the failure real. At 0 condition the
-vehicle is broken down; `repair_vehicle` and the `Vehicle Repair` move bring it
-back. `damage_vehicle` covers crashes, gunfire, hordes, and hazards.
+fault. At 0 condition the vehicle is broken down; `repair_vehicle` and the
+`Vehicle Repair` move bring it back. `damage_vehicle` covers crashes, gunfire,
+hordes, and hazards.
+
+### Faults
+
+A fault is recorded, not narrated. The rule set defines the faults a vehicle can
+suffer — a failing starter, a flat tyre, a boiling radiator, a clogged fuel line,
+a bent axle — and each one costs something while it lasts:
+
+| Cost | Meaning |
+|------|---------|
+| `blocks_travel` | the engine will not turn over, or the wheels will not roll, until it is repaired |
+| `wear_per_leg` | extra condition every leg |
+| `fuel_per_leg` | extra fuel every leg |
+| `noise` | extra noise every leg |
+
+The engine adds a fault when a leg is hard (two or more points of wear in one
+leg, or any wear at all on a vehicle already worn past half) and when a single
+blast of damage takes two or more condition at once, so a crash or a bad road
+breaks something real. A vehicle taken on in poor shape can start with one:
+`create_vehicle` takes the fault. `drive_vehicle` refuses a leg a blocking fault
+stops, names the fault, and charges the rest every leg; `repair_vehicle` names the
+fault the work fixes, and that is the only way it ends. Faults show on the
+vehicle panel in the same places as its condition and fuel.
 
 - **Noise:** an engine adds its noise to the scene's clock; a drive is a beacon
   in a quiet world. `quiet` coasts with the engine off and raises nothing.
@@ -1139,6 +1161,7 @@ Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
 | `threats.json` | horde, the road tide, road gangs, wreck swarms, zombie variants (including zombie cyborgs), horrors, survivors, animals |
 | `vehicles.json` | vehicle templates with slots, fuel range, and travel mode, including the camper |
 | `vehicle_slots.json` | cabin, hold, roof, and chassis slot kinds |
+| `faults.json` | what can go wrong with a vehicle, and what each fault costs while it lasts |
 | `recipes.json` | crafting, reloading, medicine, fuel, repairs |
 | `improvements.json` | base improvements and vehicle fittings |
 | `scenarios.json` | the Holed Up and On the Go campaign options |

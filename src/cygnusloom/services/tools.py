@@ -694,6 +694,8 @@ async def run_tool(
     character_param = tool.player_input.character_param
     character = str(arguments.get(character_param, "") or "") if character_param else ""
     if answer is None:
+        answer = _reported_roll_answer(tool, arguments, ctx)
+    if answer is None:
         # A tool that declares a precheck refuses an impossible request to the GM now, rather
         # than turning it into a prompt the player would answer into an error.
         if tool.player_input.precheck is not None:
@@ -820,6 +822,33 @@ def _asking_context(
     asking.ask_players = True  # type: ignore[attr-defined]
     asking.reaction_confirmed = reaction_confirmed  # type: ignore[attr-defined]
     return asking
+
+
+def _reported_roll_answer(
+    tool: Any, arguments: Mapping[str, Any], ctx: Any
+) -> RollAnswer | None:
+    """The player's own roll, already reported this turn for this tool and character.
+
+    A live turn asked a player to shoot a walker, the GM's follow-up call left out the target
+    and failed, and the retry asked the player to roll the same shot again. The dice were
+    already reported, so a retried call uses them rather than prompting twice for one action.
+    """
+    if ctx is None or tool.player_input is None:
+        return None
+    lookup = getattr(getattr(ctx, "world", None), "reported_roll", None)
+    if lookup is None:
+        return None
+    character_param = tool.player_input.character_param
+    character = str(arguments.get(character_param, "") or "") if character_param else ""
+    move_param = tool.player_input.move_param
+    move = str(arguments.get(move_param, "") or "") if move_param else ""
+    found = lookup(tool.name, move, character)
+    if not found:
+        return None
+    return RollAnswer(
+        total=int(found.get("total", 0)),
+        dice=tuple(int(value) for value in found.get("dice", ())),
+    )
 
 
 async def _run_checked(

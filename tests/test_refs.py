@@ -19,8 +19,10 @@ from cygnusloom.services.events import (
     Character,
     KnownNpc,
     Storyline,
+    ThreatAdded,
     invalidate_state_cache,
     name_key,
+    record,
 )
 from cygnusloom.services.tools import ToolRun, run_tool
 
@@ -30,6 +32,7 @@ from .factories import (
     close_opening,
     create_campaign_direct,
     create_character_direct,
+    db,
     open_campaign,
     rules_for,
     signed_in_client,
@@ -348,6 +351,32 @@ def test_a_refusal_never_invents_a_handle_for_something_that_is_not_there(
 
     assert "there is no character with ref 'Mother Auva Callow'" in str(refused.value)
     assert "mother-auva-callow" not in str(refused.value)
+
+
+def test_an_actor_ref_names_a_character_or_a_single_monster(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A move aimed at whatever is in front of the character should not care whether the
+    thing is a character or a single monster kept as a threat."""
+    client, campaign_id = campaign_ready_fast(client_factory)
+    with db(client.app) as session:
+        record(
+            session,
+            campaign_id,
+            ThreatAdded(id="a-walker", name="A walker", magnitude=0),
+        )
+        session.commit()
+    world = tools_for(app, campaign_id)
+
+    state = open_campaign(app, campaign_id)
+    monster = next(iter(state.threats.values()))
+    person = next(iter(state.characters.values()))
+
+    assert world.resolve_ref(monster.ref, "actor") == monster.name
+    assert world.resolve_ref(person.ref, "actor") == person.name
+    with pytest.raises(InvalidInput) as refused:
+        world.resolve_ref(monster.ref, "character")
+    assert "is a threat, not a character" in str(refused.value)
 
 
 def test_find_lists_a_kind_and_returns_refs(

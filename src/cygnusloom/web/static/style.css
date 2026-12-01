@@ -1940,6 +1940,11 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 .vehicle-slot-name { font-size: 0.6rem; line-height: 1.1; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vehicle-slot-detail { font-size: 0.58rem; color: var(--muted); }
 .vehicle-bonus { margin: 0; font-size: 0.78rem; }
+/* A recorded fault is a real cost, so it reads as a warning rather than a note. */
+.vehicle-faults { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; font-size: 0.8rem; }
+.vehicle-faults li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; padding: 0.2rem 0.45rem; border-left: 3px solid #b4543f; border-radius: 0.25rem; background: rgba(180, 84, 63, 0.12); }
+.vehicle-faults li.blocking { border-left-color: #d0452a; background: rgba(208, 69, 42, 0.2); }
+.vehicle-faults .muted { font-size: 0.75rem; }
 .vehicle-visual, .vehicle-details { display: grid; gap: 0.5rem; align-content: start; }
 .vehicle-fittings { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.45rem; }
 .vehicle-fittings p { margin: 0.15rem 0 0; font-size: 0.78rem; }

@@ -127,7 +127,13 @@ def make_move(
         )
     if move.targeted:
         if not target.strip():
-            raise InvalidInput(f"{move.label} needs a target")
+            options = sorted(
+                [f"{character.name} [{character.ref}]" for character in state.characters.values()]
+                + [f"{threat.name} [{threat.ref}]" for threat in state.threats.values()]
+            )
+            raise InvalidInput(
+                f"{move.label} needs a target ref: name one of {', '.join(options)}"
+            )
         target = target.strip()
         known = (
             name_key(target) in state.characters

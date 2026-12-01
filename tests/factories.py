@@ -379,6 +379,7 @@ def tools_for(
         threats=rules.threats,
         site_types=rules.site_types,
         vehicles=rules.vehicles,
+        vehicle_faults=rules.vehicle_faults,
         recipes=rules.recipes,
         improvements=rules.improvements,
         counters=rules.counters,

@@ -441,6 +441,15 @@
       </div>
     </header>
     <p class="vehicle-stats muted">Condition {{ panel.condition }}/{{ panel.condition_max }} · Fuel {{ panel.fuel }}/{{ panel.fuel_capacity }} · Seats {{ panel.seats }} · Cargo {{ panel.cargo }}</p>
+    {% if panel.faults %}
+    <ul class="vehicle-faults" aria-label="Faults">
+      {% for fault in panel.faults %}
+      <li{% if fault.blocks_travel %} class="blocking"{% endif %} title="{{ fault.detail }}">
+        <strong>{{ fault.name }}</strong>{% if fault.effect %}<span class="muted">{{ fault.effect }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
     <div class="vehicle-visual">
       {% set roof = panel.strips | selectattr("id", "equalto", "roof") | list %}
       {% for group in roof %}

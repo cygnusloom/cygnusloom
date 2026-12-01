@@ -45,7 +45,7 @@
       },
       {
         "id": "vehicle",
-        "text": "the vehicle: fuel, condition, fittings, and the noise the engine made"
+        "text": "the vehicle: fuel, condition, fittings, faults it has or fixed, and the noise the engine made"
       },
       {
         "id": "notes",

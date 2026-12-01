@@ -60,6 +60,7 @@ from cygnusloom.content.library import (
     ThreatDefinition,
     Travel,
     VehicleDefinition,
+    VehicleFaultDefinition,
     VehicleSlot,
     Wilderness,
     WorldTerrain,
@@ -360,6 +361,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     vehicles: Mapping[str, VehicleDefinition] = field(default_factory=dict)
     # The kinds of space a vehicle has, by id, used to name slots in refusals.
     vehicle_slots: Mapping[str, VehicleSlot] = field(default_factory=dict)
+    # Things that can go wrong with a vehicle, by id.
+    vehicle_faults: Mapping[str, VehicleFaultDefinition] = field(default_factory=dict)
     recipes: Mapping[str, RecipeDefinition] = field(default_factory=dict)
     improvements: Mapping[str, ImprovementDefinition] = field(default_factory=dict)
     dice_tables: Mapping[str, DiceTable] = field(default_factory=dict)
@@ -1218,6 +1221,25 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 item_sizes=self.item_sizes,
             )
 
+    def reported_roll(self, tool: str, move: str, character: str) -> dict[str, Any] | None:
+        """The player's roll already reported this turn for this tool, move, and character.
+        A tool call that comes back without the roll reuses these dice instead of asking the
+        player to roll the same action twice."""
+        with session_scope(self.engine) as db:
+            turn = load_state(db, self.campaign_id).turn
+        if turn is None:
+            return None
+        wanted = alias_key(character)
+        for entry in reversed(turn.reported_rolls):
+            if entry.get("tool") != tool:
+                continue
+            if move and entry.get("move") and entry["move"] != move:
+                continue
+            if character and entry.get("character") and alias_key(entry["character"]) != wanted:
+                continue
+            return entry
+        return None
+
     def _effect_context(self) -> EffectContext:
         return EffectContext(
             rng=self.rng,
@@ -1432,6 +1454,26 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             }
 
     def create_vehicle(
+        self,
+        vehicle: str,
+        name: str = "",
+        location: str = "",
+        note: str = "",
+        fault: str = "",
+    ) -> dict[str, Any]:
+        """Create a party vehicle, with a fault already on it when the party takes it on in
+        that state."""
+        created = self._create_vehicle(vehicle, name=name, location=location, note=note)
+        if not fault:
+            return created
+        definition = vehicles_service.find_fault_definition(self.vehicle_faults, fault)
+        with session_scope(self.engine) as db:
+            view = vehicles_service.add_fault(
+                db, self.campaign_id, created["name"], definition, cause=note
+            )
+        return view
+
+    def _create_vehicle(
         self, vehicle: str, name: str = "", location: str = "", note: str = ""
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -1449,21 +1491,66 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         with session_scope(self.engine) as db:
             return {"vehicles": vehicles_service.vehicle_views(load_state(db, self.campaign_id))}
 
-    def damage_vehicle(self, vehicle: str, amount: int, cause: str = "") -> dict[str, Any]:
+    def damage_vehicle(
+        self, vehicle: str, amount: int, cause: str = "", fault: str = ""
+    ) -> dict[str, Any]:
+        """Damage a vehicle's condition. Heavy damage from a crash or a bad road also breaks
+        something; a fault named with no damage records something already broken."""
         with session_scope(self.engine) as db:
-            return vehicles_service.damage_vehicle(
+            view = vehicles_service.damage_vehicle(
                 db, self.campaign_id, vehicle, amount, cause=cause
+            )
+        if not self.vehicle_faults or (amount < 2 and not fault):
+            return view
+        definition = (
+            vehicles_service.find_fault_definition(self.vehicle_faults, fault)
+            if fault
+            else self._pick_fault(view["name"])
+        )
+        if definition is None:
+            return view
+        with session_scope(self.engine) as db:
+            return vehicles_service.add_fault(
+                db,
+                self.campaign_id,
+                view["name"],
+                definition,
+                cause=cause or f"{amount} damage at once",
+            )
+
+    def _pick_fault(self, vehicle: str) -> Any:
+        """A fault the vehicle does not already have, chosen with the engine's dice."""
+        with session_scope(self.engine) as db:
+            found = vehicles_service.find_vehicle(load_state(db, self.campaign_id), vehicle)
+            taken = {fault.id for fault in found.faults}
+        options = [
+            definition
+            for key, definition in sorted(self.vehicle_faults.items())
+            if key not in taken
+        ]
+        if not options:
+            return None
+        return self.rng.choice(options)
+
+    def repair_vehicle(
+        self, vehicle: str, amount: int = 1, cause: str = "", fault: str = ""
+    ) -> dict[str, Any]:
+        """Repair a vehicle's condition and, when the work fixes one, clear the fault the GM
+        names. A fault that stops the vehicle only ends with this call."""
+        with session_scope(self.engine) as db:
+            view = vehicles_service.repair_vehicle(
+                db, self.campaign_id, vehicle, amount, cause=cause
+            )
+        if not fault:
+            return view
+        with session_scope(self.engine) as db:
+            return vehicles_service.repair_fault(
+                db, self.campaign_id, view["name"], fault, cause=cause
             )
 
     def refuel_vehicle(self, vehicle: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return vehicles_service.refuel_vehicle(
-                db, self.campaign_id, vehicle, amount, cause=cause
-            )
-
-    def repair_vehicle(self, vehicle: str, amount: int = 1, cause: str = "") -> dict[str, Any]:
-        with session_scope(self.engine) as db:
-            return vehicles_service.repair_vehicle(
                 db, self.campaign_id, vehicle, amount, cause=cause
             )
 
@@ -1485,11 +1572,13 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         drive_total: int = 0,
         quiet: bool = False,
         cause: str = "",
+        fault: str = "",
     ) -> dict[str, Any]:
         """Drive the party to another place. The leg spends fuel for the distance and puts wear
-        on the vehicle for the ground and for a poor Drive roll, then parks it where they stop.
-        The engine checks the tank and the wheels before anything moves, so a leg that cannot be
-        paid for is refused rather than stranded."""
+        on the vehicle for the ground, the faults it has, and a poor Drive roll, then parks it
+        where they stop. The engine checks the tank and the wheels before anything moves, so a
+        leg that cannot be paid for is refused rather than stranded, and a hard leg breaks
+        something."""
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             found = vehicles_service.find_vehicle(state, vehicle)
@@ -1507,12 +1596,17 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 drive_total=drive_total or None,
                 default_km=self._default_leg_km(mode),
             )
+            if plan["blocked_by"]:
+                raise InvalidInput(
+                    f"the {found.name} will not move: {', '.join(plan['blocked_by']).lower()}. "
+                    "Call repair_vehicle with that fault first"
+                )
             if plan["fuel"] > found.fuel:
                 raise InvalidInput(
                     f"the {found.name} has {found.fuel} fuel and the leg needs {plan['fuel']}; "
                     "refuel first or take a shorter leg"
                 )
-            name, noise = found.name, found.noise
+            name, noise = found.name, found.noise + plan["fault_noise"]
         moved = self.move_actor(actor.name, location=destination, travel=mode or None)
         when = cause.strip() or f"driving the {name} to {destination}"
         if str(moved.get("note", "")).startswith(actor.name):
@@ -1546,10 +1640,33 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             "spent": spent,
             "breakdown": plan["breakdown"],
         }
+        if plan["faults"]:
+            result["faults"] = plan["faults"]
         if plan["breakdown"]:
             result["breakdown_note"] = (
                 f"The {name} will not move again until it is repaired; call repair_vehicle."
             )
+        elif vehicles_service.fault_check(plan, found) and self.vehicle_faults:
+            definition = (
+                vehicles_service.find_fault_definition(self.vehicle_faults, fault)
+                if fault
+                else self._pick_fault(name)
+            )
+            if definition is not None:
+                with session_scope(self.engine) as db:
+                    broken = vehicles_service.add_fault(
+                        db, self.campaign_id, name, definition, cause=when
+                    )
+                result["spent"] = broken
+                result["fault"] = {
+                    "name": definition.name,
+                    "blocks_travel": definition.blocks_travel,
+                    "detail": definition.description,
+                }
+                result["fault_note"] = (
+                    f"The hard leg breaks something: {definition.name.lower()} is now recorded "
+                    "on the vehicle."
+                )
         if noise and not quiet:
             result["noise"] = self.advance_noise(noise, when)
         return result

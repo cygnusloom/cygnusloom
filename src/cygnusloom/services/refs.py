@@ -60,7 +60,14 @@ CONTENT_KINDS: tuple[str, ...] = (
 
 # Every kind an argument may declare. `feature` is a union: it covers a rule set's features and the
 # ones a character invented, which carry a `custom-` prefix and so can never collide with them.
-KINDS: frozenset[str] = frozenset({*CAMPAIGN_KINDS, *CONTENT_KINDS})
+# `actor` is a union too: a single monster can be a character or a scale threat, and a move aimed
+# at one should not care which.
+KINDS: frozenset[str] = frozenset({*CAMPAIGN_KINDS, *CONTENT_KINDS, "actor"})
+
+# Kinds that answer for more than one shape of entity.
+UNION_KINDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"feature": ("feature", "custom_feature"), "actor": ("character", "threat")}
+)
 
 # The kinds an event creates, by event kind. A creation payload's `ref` is the one handle its
 # entity keeps from then on, so only these events may stamp one: an event that names an existing
@@ -92,6 +99,7 @@ CREATION_KINDS: Mapping[str, str] = MappingProxyType(
 _KIND_LABELS = {
     "carried_item": "item",
     "custom_feature": "custom feature",
+    "actor": "character or threat",
 }
 
 
@@ -372,7 +380,7 @@ def _matches(entity: Any, kind: str, state: Any) -> bool:
     actual = _kind_of(entity)
     if actual == kind:
         return True
-    return kind == "feature" and actual == "custom_feature"
+    return actual in UNION_KINDS.get(kind, ())
 
 
 def _content_entry(kind: str, ref: str, content: Mapping[str, Mapping[str, Any]] | None) -> Any:
