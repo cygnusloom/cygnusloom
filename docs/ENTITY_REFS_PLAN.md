@@ -735,9 +735,16 @@ Two more turns found the two faults that mattered most, both invisible to the te
   then went looking for a character field instead. A `ref` argument marked `pass_ref` is resolved
   and then handed over as the handle, exactly as the plan's note on rename always said.
 
-Two smaller things the sessions turned up are recorded rather than fixed: `ISSUE_TRACKER.md`
-holds the road tools a world with no road kinds still offers, and a resource refusal that used to
-read "cannot spend a action" now says "an action". `place_object` was also fixed on the evidence:
-its object name was marked as a place ref, so no object could be placed unless it happened to be
-named after a place.
+Two smaller things the sessions turned up are fixed too: a resource refusal that read "cannot
+spend a action" now says "an action", and a world that draws no roads says so in the refusal
+instead of naming "none" as its road kinds — three separate sessions had the GM guess trail,
+road, and path at it. `place_object` was also fixed on the evidence: its object name was marked
+as a place ref, so no object could be placed unless it happened to be named after a place.
+
+A later Q/A pass over a converted 5.x campaign and a fresh one found one more argument taken too
+strictly: `buy_item`, `give_item`, and `place_object` had their item argument marked as a
+catalogue ref, so an item no rule set lists could not be bought or given. A shop visit spent
+seven calls being refused for rope and a lantern the trader plainly sold. The catalogue is a
+convenience — a character can name any item and its price — so those three take a name again, and
+`equip_armor`, whose argument names what the character carries, is a `carried_item`.
 
