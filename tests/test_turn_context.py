@@ -23,6 +23,7 @@ from cygnusloom.services.events import ChatGM, record
 from cygnusloom.services.prompts import STATE_INSTRUCTION
 from cygnusloom.services.turns import _map_option_line, _trim_conversation, _without_old_reasoning
 from tests.conftest import NARRATE_TEXT, is_journal_messages, is_review_messages, without_journal
+from tests.factories import handle_of
 from tests.test_campaigns import _answer, _campaign_id, _send, _signed_in
 from tests.test_context import (
     RecordingProvider,
@@ -129,8 +130,8 @@ def test_state_step_gets_compact_old_results_and_the_turn_log(
     move = {
         "name": "move_actor",
         "arguments": {
-            "name": "Ada",
-            "location": "Mossbell Hollow",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
             "mode": "in_settlement",
         },
     }

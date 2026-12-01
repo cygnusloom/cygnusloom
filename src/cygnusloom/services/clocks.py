@@ -67,6 +67,7 @@ def ensure_clock(
         CampaignClockStarted(
             id=definition.id,
             name=definition.label,
+            ref=state.refs.claim("clock", definition.label),
             definition=definition.id,
             segments=definition.segments,
             filled=start,
@@ -154,6 +155,7 @@ def end_clock(
 
 def clock_view(clock: CampaignClock, filled: int | None = None, segments: int | None = None) -> dict[str, Any]:
     return {
+        "ref": clock.ref,
         "id": clock.id,
         "name": clock.name,
         "definition": clock.definition,

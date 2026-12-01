@@ -14,6 +14,7 @@ from typing import Any
 
 from cygnusloom.content.library import (
     CONTEXT_ARGUMENT,
+    PASS_REF_KEY,
     PROMPT_ARGUMENT,
     MoveChoice,
     PlayerInput,
@@ -174,7 +175,7 @@ TOOL_GROUPS: dict[str, frozenset[str]] = {
     ),
     # The record lookups are here so the first tool list stays small; a message about
     # something that already happened loads them, and load_tool can always fetch them.
-    "record": frozenset({"search_log", "list_log_types"}),
+    "record": frozenset({"search_log", "list_log_types", "rename"}),
 }
 _CHARACTER_OPTIONS_SCHEMA = {
     "type": "object",
@@ -675,6 +676,9 @@ async def run_tool(
     if problem:
         return ToolRun(_error(problem), None)
     ctx = _asking_context(ctx, reaction_confirmed)
+    problem = _resolve_refs(tool, arguments, ctx)
+    if problem:
+        return ToolRun(_error(problem), None)
     if ctx is not None and not _allowed_after_refusal(tool):
         refused = getattr(ctx.world, "turn_refused", None)
         if refused is not None and refused():
@@ -1319,6 +1323,90 @@ def _has_type(value: Any, json_type: str) -> bool:
     if json_type == "number":
         return isinstance(value, int | float)
     return isinstance(value, _PYTHON_TYPES.get(json_type, object))
+
+
+def _resolved(
+    resolver: Any, value: str, kind: str, prop: Mapping[str, Any]
+) -> str:
+    """The name or id a ref argument means, or the ref itself when it names no entity yet."""
+    resolved = resolver(value.strip(), kind)
+    return resolved
+
+
+def _resolve_refs(
+    tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
+) -> str | None:
+    """Turn every ref argument into the name or id the tool's handler expects.
+
+    A property that declares `ref_kind` takes a handle and nothing else, so the model cannot act on
+    a thing it invented. `ref_as` names the argument the handler wants, which lets a tool call its
+    only reference `ref` while the method underneath still takes a display name. An array of
+    references is resolved element by element, and an array of objects resolves the property its
+    `items.properties` marks, which is how a roster or a set of attacks names its people.
+    """
+    properties = (tool.parameters or {}).get("properties", {})
+    for key, prop in properties.items():
+        if not isinstance(prop, dict):
+            continue
+        value = arguments.get(key)
+        if prop.get("ref_kind"):
+            if not isinstance(value, str) or not value.strip():
+                continue
+            resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            try:
+                resolved = resolver(value.strip(), str(prop["ref_kind"]))
+            except InvalidInput as exc:
+                return str(exc)
+            if prop.get(PASS_REF_KEY):
+                # The handler changes the name, so it is given the handle that names the thing
+                # rather than the name it currently has.
+                arguments[key] = value.strip()
+                continue
+            target = str(prop.get("ref_as") or key)
+            if target != key:
+                arguments.pop(key, None)
+            arguments[target] = resolved
+            continue
+        items = prop.get("items")
+        if not isinstance(items, Mapping) or not isinstance(value, list):
+            continue
+        resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+        if items.get("ref_kind"):
+            # A plain array of handles, such as the characters a service is bought for.
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            resolved: list[Any] = []
+            for entry in value:
+                if not isinstance(entry, str) or not entry.strip():
+                    resolved.append(entry)
+                    continue
+                try:
+                    resolved.append(resolver(entry.strip(), str(items["ref_kind"])))
+                except InvalidInput as exc:
+                    return str(exc)
+            arguments[key] = resolved
+            continue
+        inner = items.get("properties")
+        if not isinstance(inner, Mapping):
+            continue
+        for field, field_prop in inner.items():
+            if not isinstance(field_prop, Mapping) or not field_prop.get("ref_kind"):
+                continue
+            if resolver is None:
+                return f"the tool {tool.name!r} has nowhere to look up a ref"
+            for entry in value:
+                if not isinstance(entry, dict):
+                    continue
+                given = entry.get(field)
+                if not isinstance(given, str) or not given.strip():
+                    continue
+                try:
+                    entry[field] = resolver(given.strip(), str(field_prop["ref_kind"]))
+                except InvalidInput as exc:
+                    return str(exc)
+    return None
 
 
 def _error(message: str) -> str:

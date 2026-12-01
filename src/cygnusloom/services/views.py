@@ -10,7 +10,6 @@ import itertools
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from difflib import get_close_matches
 from typing import Any
 
 from cygnusloom.content.character import (
@@ -759,7 +758,9 @@ def _status_lines(
             capacity = inventory_service.capacity_of(character, inventory)
             flag = " (over capacity)" if used > capacity else ""
             lines.append(f"Inventory: {used} of {capacity} slots{flag}")
-        carried = ", ".join(item.name for item in character.items)
+        carried = ", ".join(
+            f"{item.name} [{item.ref}]" if item.ref else item.name for item in character.items
+        )
         lines.append(f"Carrying: {carried or 'nothing'}")
         if currency and currency in character.currency:
             lines.append(f"Currency: {character.currency[currency]} {currency}")
@@ -1538,9 +1539,7 @@ def world_state_text(
         )
     if state.roads:
         named = sorted(state.roads.values(), key=lambda road: name_key(road.name))
-        shown = ", ".join(f"{road.name} ({road.kind})" for road in named[:20])
-        if len(named) > 20:
-            shown += f", and {len(named) - 20} more"
+        shown = ", ".join(f"{road.name} [{road.ref}] ({road.kind})" for road in named)
         lines.append(f"Roads on the world map: {shown}.")
     if unwritten_world and not state.world_description:
         lines.append(
@@ -1548,24 +1547,26 @@ def world_state_text(
             "describe_world, with no GM-only secrets, so the compendium can show it."
         )
     missing_summaries = sorted(
-        place.name for place in state.places.values() if place.discovered and not place.summary
+        (
+            f"{place.name} [{place.ref}]"
+            for place in state.places.values()
+            if place.discovered and not place.summary
+        ),
     )
     if missing_summaries:
-        shown = ", ".join(missing_summaries[:12])
-        if len(missing_summaries) > 12:
-            shown += f", and {len(missing_summaries) - 12} more"
+        shown = ", ".join(missing_summaries)
         lines.append(
             f"Discovered places with no player-facing summary: {shown}. Write one for each with "
             "update_location's summary, with no GM-only secrets."
         )
     missing_character_summaries = sorted(
         [
-            character.name
+            f"{character.name} [{character.ref}]"
             for character in state.characters.values()
             if (character.kind == PC_KIND or character.hireling) and not character.summary
         ]
         + [
-            knowledge.name
+            f"{knowledge.name} [{state.characters[key].ref}]"
             for key, knowledge in state.known.items()
             if not knowledge.summary
             and key in state.characters
@@ -1573,9 +1574,7 @@ def world_state_text(
         ]
     )
     if missing_character_summaries:
-        shown = ", ".join(missing_character_summaries[:12])
-        if len(missing_character_summaries) > 12:
-            shown += f", and {len(missing_character_summaries) - 12} more"
+        shown = ", ".join(missing_character_summaries)
         lines.append(
             f"Characters with no player-facing summary: {shown}. Write one for each with "
             "describe_character, with no GM-only secrets."
@@ -1593,10 +1592,15 @@ def world_state_text(
                     else "points"
                 )
             trait = f" ({faction.trait})" if faction.trait else ""
-            standing = f"{faction.name}{trait}: {points} {cup}" if cup else f"{faction.name}{trait}"
+            handle = f" [{faction.ref}]" if faction.ref else ""
+            standing = (
+                f"{faction.name}{handle}{trait}: {points} {cup}"
+                if cup
+                else f"{faction.name}{handle}{trait}"
+            )
             if faction.assets:
                 assets = ", ".join(
-                    f"{asset.name} {asset.hp}/{asset.hp_max} HP "
+                    f"{asset.name} [{asset.ref}] {asset.hp}/{asset.hp_max} HP "
                     f"{'ready' if faction.asset_ready(asset) else 'acted'}"
                     for asset in sorted(
                         faction.assets.values(), key=lambda item: item.name.casefold()
@@ -1612,6 +1616,8 @@ def world_state_text(
         if clock_rules.hours_per_part > 1:
             when += f", hour {state.clock.hour + 1} of {clock_rules.hours_per_part}"
         lines.append(f"It is {when}.")
+    lines.extend(_clock_lines(state))
+    lines.extend(_threat_lines(state))
     lines.extend(_storyline_lines(state))
     if housekeeping is not None:
         seen_locations: set[str] = set()
@@ -1720,6 +1726,38 @@ def world_state_text(
     return "\n".join(lines)
 
 
+def _clock_lines(state: CampaignState) -> list[str]:
+    """The campaign clocks the players can see, each with the handle advance_clock takes."""
+    clocks = sorted(
+        (clock for clock in state.campaign_clocks.values() if clock.visible),
+        key=lambda clock: (clock.name.casefold(), clock.id),
+    )
+    if not clocks:
+        return []
+    shown = "; ".join(
+        f"{clock.name} [{clock.ref}] {clock.filled}/{clock.segments}" for clock in clocks
+    )
+    return [f"Clocks: {shown}."]
+
+
+def _threat_lines(state: CampaignState) -> list[str]:
+    """The threats in play, each with the handle harm_threat and threat_move take."""
+    threats = sorted(
+        (threat for threat in state.threats.values() if threat.visible),
+        key=lambda threat: (threat.name.casefold(), threat.id),
+    )
+    if not threats:
+        return []
+    lines = ["Threats:"]
+    for threat in threats:
+        where = threat.location or "no place"
+        shape = f"{threat.kind}, harm {threat.harm}/{threat.harm_max}"
+        if threat.magnitude is not None:
+            shape += f", magnitude {threat.magnitude}"
+        lines.append(f"- {threat.name} [{threat.ref}] ({shape}, at {where})")
+    return lines
+
+
 def _storyline_lines(state: CampaignState) -> list[str]:
     """The active storylines for the GM's turn orientation. The focused one comes first; inactive
     storylines are left out and must be found with search_storylines."""
@@ -1738,7 +1776,7 @@ def _storyline_lines(state: CampaignState) -> list[str]:
     ]
     for storyline in ordered:
         role = "focused" if focused is not None and storyline.id == focused.id else "secondary"
-        lines.append(f"- [{storyline.id}] {storyline.name} ({role}): {storyline.summary}")
+        lines.append(f"- {storyline.name} [{storyline.ref}] ({role}): {storyline.summary}")
         if storyline.question:
             lines.append(f"  Question: {storyline.question}")
         else:
@@ -1883,8 +1921,8 @@ def _excerpt(text: str, limit: int) -> str:
 
 
 def _npc_state_name(npc: Character) -> str:
-    """An NPC as the turn orientation lists them: the name and the traits a player can see. The
-    personality is there so the GM can weigh how likely the NPC is to speak unprompted."""
+    """An NPC as the turn orientation lists them: the name, its handle, and the traits a player can
+    see. The personality is there so the GM can weigh how likely the NPC is to speak unprompted."""
     tags = [npc.species] if npc.species else []
     if npc.story_only:
         tags.append("story only, no stats yet")
@@ -1894,12 +1932,12 @@ def _npc_state_name(npc: Character) -> str:
         tags.append("defeated" if npc.important else "body")
     elif npc.personality:
         tags.append(npc.personality)
-    return f"{npc.name} ({'; '.join(tags)})" if tags else npc.name
+    handle = f" [{npc.ref}]" if npc.ref else ""
+    return f"{npc.name}{handle} ({'; '.join(tags)})" if tags else f"{npc.name}{handle}"
 
 
 # A crowded place would otherwise repeat every statblock in every prompt. The rest stay a
 # lookup away.
-_NPC_STAT_LIMIT = 12
 
 
 def npc_stat_line(
@@ -1922,7 +1960,7 @@ def npc_stat_line(
     for line in _combat_lines(character, spec, combat, monsters):
         if line.startswith(("Armor:", "Attacks:", "Attacks per action:", "Status:")):
             parts.append(line)
-    return f"{character.name}: {'; '.join(parts)}." if parts else None
+    return f"{character.name} [{character.ref}]: {'; '.join(parts)}." if parts else None
 
 
 def _npc_stat_lines(
@@ -1936,7 +1974,6 @@ def _npc_stat_lines(
     """The combat facts of the NPCs worth showing, with a note that no lookup is needed."""
     seen: set[str] = set()
     lines: list[str] = []
-    remaining = 0
     for name in names:
         key = name_key(name)
         if key in seen:
@@ -1945,18 +1982,10 @@ def _npc_stat_lines(
         line = npc_stat_line(state, name, spec, combat, monsters)
         if line is None:
             continue
-        if len(lines) >= _NPC_STAT_LIMIT:
-            remaining += 1
-            continue
         lines.append(f"- {line}")
     if not lines:
         return []
-    if remaining:
-        lines.append(f"And {remaining} more here; use get_statblock for those.")
-    else:
-        lines.append(
-            "Do not call get_statblock for an NPC listed above; its combat facts are here."
-        )
+    lines.append("Do not call get_statblock for an NPC listed above; its combat facts are here.")
     return [heading, *lines]
 
 
@@ -2150,8 +2179,11 @@ def _encounter_lines(
         status = f", {who['status']}" if who["status"] else ""
         if who.get("reactions_left") == 0:
             status += ", reaction spent"
+        actor = state.characters.get(name_key(who["name"]))
+        handle = f" [{actor.ref}]" if actor is not None and actor.ref else ""
         lines.append(
-            f"- {who['number']}. {who['name']} ({kind}, {who['side']} side{status}), {where}{gap}."
+            f"- {who['number']}. {who['name']}{handle} ({kind}, {who['side']} side{status}), "
+            f"{where}{gap}."
         )
     if character is not None and combat is not None:
         names = [who["name"] for who in view["participants"] if not who["is_pc"]]
@@ -3047,13 +3079,19 @@ def _is_statblock_default(spec: CharacterSpec, stat: str) -> bool:
 def _place_named(state: CampaignState, name: str) -> Place:
     entry = state.named(name)
     if isinstance(entry, Character):
-        raise InvalidInput(f"{entry.name!r} is a character, not a location")
+        raise InvalidInput(f"{entry.name!r} is a character, not a place")
     if not isinstance(entry, Place):
-        names = [place.name for place in state.places.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no location named {name!r}{extra}")
+        raise InvalidInput(_no_ref(state, "place", name))
     return entry
+
+
+def _no_ref(state: CampaignState, kind: str, ref: str) -> str:
+    """What to say when a ref names nothing: the refs that would have worked."""
+    refs = [entity.ref for entity in state.refs.by_ref.values() if entity.kind_of == kind]
+    if not refs:
+        return f"there is no {kind} with ref {ref!r}; no {kind} has been created yet"
+    shown = ", ".join(sorted(refs)[:12])
+    return f"there is no {kind} with ref {ref!r}; the {kind} refs are {shown}"
 
 
 def _children_of(state: CampaignState, name: str) -> list[str]:
@@ -3063,10 +3101,7 @@ def _children_of(state: CampaignState, name: str) -> list[str]:
 def _character_named(state: CampaignState, name: str) -> Character:
     entry = state.named(name)
     if isinstance(entry, Place):
-        raise InvalidInput(f"{entry.name!r} is a location, not a character")
+        raise InvalidInput(f"{entry.name!r} is a place, not a character")
     if not isinstance(entry, Character):
-        names = [character.name for character in state.characters.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no character named {name!r}{extra}")
+        raise InvalidInput(_no_ref(state, "character", name))
     return entry

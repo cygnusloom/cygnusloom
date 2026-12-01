@@ -23,6 +23,7 @@ from cygnusloom.services.events import (
     name_key,
     record,
 )
+from cygnusloom.services.refs import slug
 from cygnusloom.services.state import Character, CustomFeature
 
 MAX_NAME = 120
@@ -109,6 +110,9 @@ def create_custom_feature(
             name=character.name,
             feature_id=feature_id,
             feature_name=feature_name,
+            ref=state.refs.claim(
+                "custom_feature", feature_name, f"custom-{slug(feature_name)}"
+            ),
             feature_type=kind,
             description=text,
             tag=_optional(tag, "tag", MAX_NAME),
@@ -233,6 +237,7 @@ def find_custom_feature_in_state(state, feature: str) -> tuple[Character, Custom
 
 def feature_view(feature: CustomFeature) -> dict[str, Any]:
     return {
+        "ref": feature.ref,
         "id": feature.id,
         "name": feature.name,
         "feature_type": feature.feature_type,

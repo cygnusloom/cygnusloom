@@ -18,13 +18,15 @@
           "description": "The monster's name, such as 'Grey Wolf'. It must be new."
         },
         "location": {
-          "description": "The name of the location it is at."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "place"
         },
         "description": {
           "description": "What the monster looks like and how it behaves. Required without a template."
         },
         "template": {
-          "description": "The id of a bestiary statblock to start from, as listed by search_monster."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "monster"
         },
         "hit_points": {
           "type": "integer",
@@ -72,12 +74,18 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["blast", "ignores_armor"]
+                  "enum": [
+                    "blast",
+                    "ignores_armor"
+                  ]
                 },
                 "description": "Leave out for a plain attack. 'blast' hits every target in the area named when the attack is made. 'ignores_armor' skips the target's armor."
               }
             },
-            "required": ["name", "dice"]
+            "required": [
+              "name",
+              "dice"
+            ]
           }
         },
         "force": {
@@ -99,15 +107,20 @@
       "properties": {
         "modifier": {
           "type": "string",
-          "enum": ["normal", "impaired", "enhanced"],
+          "enum": [
+            "normal",
+            "impaired",
+            "enhanced"
+          ],
           "description": "The attack's modifier. 'normal' is the attack's own dice; 'impaired' and 'enhanced' roll different dice. Leave it out for a normal attack."
         },
         "targets": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "character"
           },
-          "description": "Only for an individual's attack with Blast: the names of every character in its area, including the target. Each rolls its damage separately. Leave it out for any other attack."
+          "description": "Only for an individual's attack with Blast: the refs of every character in its area, including the target. Each rolls its damage separately. Leave it out for any other attack."
         }
       }
     }
@@ -132,11 +145,19 @@
         },
         "modifier": {
           "type": "string",
-          "enum": ["normal", "impaired", "enhanced"],
+          "enum": [
+            "normal",
+            "impaired",
+            "enhanced"
+          ],
           "description": "The attack's modifier. 'normal' is the attack's own dice; 'impaired' and 'enhanced' roll different dice. Leave it out for a normal attack."
         }
       },
-      "required": ["target", "weapon", "prompt"]
+      "required": [
+        "target",
+        "weapon",
+        "prompt"
+      ]
     }
   },
   {
@@ -156,7 +177,11 @@
         },
         "stat": {
           "type": "string",
-          "enum": ["str", "dex", "wil"],
+          "enum": [
+            "str",
+            "dex",
+            "wil"
+          ],
           "description": "For a hazard save: the stat to roll against. Leave it out for a save the character owes after their Strength was used up."
         },
         "cause": {
@@ -164,7 +189,9 @@
           "description": "What the hazard save is for, such as 'a falling stone'. Recorded with the result."
         }
       },
-      "required": ["prompt"]
+      "required": [
+        "prompt"
+      ]
     }
   },
   {
@@ -183,7 +210,9 @@
           "description": "What the player is asked to do, such as 'Make your Dexterity save for initiative.'"
         }
       },
-      "required": ["prompt"]
+      "required": [
+        "prompt"
+      ]
     }
   },
   {
@@ -207,14 +236,16 @@
     "description": "Bring a player character back from critical damage, where they were left unconscious and bleeding out. Use it only for a living player character whose statblock shows Status: in critical damage and who is not dying. A dying character must be stabilized first (the stabilize tool or a Bandage). Narrate how they survived, such as being dragged to safety, bandaged in time, or kept alive by a companion, and what it cost them, such as a lasting injury, a lost possession, or a debt. The harm they took stays as it was.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the player character."
-        },
         "explanation": {
           "description": "How they survived, in a sentence or two."
         },
         "consequence": {
           "description": "What it cost them, in a sentence or two."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -237,7 +268,11 @@
               },
               "modifier": {
                 "type": "string",
-                "enum": ["normal", "impaired", "enhanced"],
+                "enum": [
+                  "normal",
+                  "impaired",
+                  "enhanced"
+                ],
                 "description": "The attack's modifier. 'normal' is the attack's own dice; 'impaired' and 'enhanced' roll different dice. Leave it out for a normal attack."
               }
             }
@@ -253,11 +288,12 @@
     "description": "Harm a character from a hazard such as a fall, poison, fire, or a sprung trap, in or out of an encounter. Only the outside-harm stats can take it. Narrate what hurt them. Harm that takes their STR to 0 defeats them. Use it only for harm that does not come from a combat attack.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the player character."
-        },
         "stat": {
-          "enum": ["str", "dex", "wil"],
+          "enum": [
+            "str",
+            "dex",
+            "wil"
+          ],
           "description": "The stat that takes the harm."
         },
         "amount": {
@@ -265,11 +301,15 @@
         },
         "cause": {
           "description": "What did the harm, in a few words."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
   },
-
   {
     "type": "tool_call",
     "id": "stabilize",
@@ -277,11 +317,13 @@
     "description": "Stabilize a dying player character, stopping the clock that would kill them, when the story gives them aid: a healer, a rescue, a miracle. Narrate how. A Mortal Wound held at that point ends by aid. Use it only for a player character who is dying.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the dying player character."
-        },
         "explanation": {
           "description": "How they were stabilized, in a sentence or two."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -293,11 +335,13 @@
     "description": "Have a non-player character try to run from the encounter. The engine makes its DEX save. Pass safe as true only when the NPC has a safe way out; if not, the attempt is refused. A passed save takes the NPC out of the fight. A failed save leaves it in the fight.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the NPC running."
-        },
         "safe": {
           "description": "True when the NPC has a safe destination to run to."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -310,10 +354,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character surrendering."
+          "ref_kind": "character",
+          "description": "The character surrendering. Its ref, from find or the world state."
         }
       },
-      "required": ["name"]
+      "required": [
+        "name"
+      ]
     }
   },
   {
@@ -324,15 +371,22 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the broken detachment."
+          "ref_kind": "character",
+          "description": "The broken detachment. Its ref, from find or the world state."
         },
         "outcome": {
           "type": "string",
-          "enum": ["defeat", "flee"],
+          "enum": [
+            "defeat",
+            "flee"
+          ],
           "description": "'defeat' if the detachment is broken and defeated, 'flee' if it breaks up and runs."
         }
       },
-      "required": ["name", "outcome"]
+      "required": [
+        "name",
+        "outcome"
+      ]
     }
   },
   {
@@ -343,7 +397,12 @@
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["explore", "supply", "resupply", "make_camp"],
+          "enum": [
+            "explore",
+            "supply",
+            "resupply",
+            "make_camp"
+          ],
           "description": "The Wilderness Action the party takes this watch."
         },
         "reason": {
@@ -369,12 +428,17 @@
                 "description": "The party member who buys and pays. Defaults to the first player character."
               }
             },
-            "required": ["item"]
+            "required": [
+              "item"
+            ]
           },
           "description": "The purchases a resupply makes, each at Marketplace prices. Only for resupply."
         }
       },
-      "required": ["action", "reason"]
+      "required": [
+        "action",
+        "reason"
+      ]
     }
   },
   {
@@ -387,7 +451,12 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["new_area", "loud", "hasty", "lingering"]
+            "enum": [
+              "new_area",
+              "loud",
+              "hasty",
+              "lingering"
+            ]
           },
           "description": "Why the cycle is rolled now."
         },
@@ -396,7 +465,10 @@
           "description": "A short note on what the party is doing, for the log."
         }
       },
-      "required": ["triggers", "reason"]
+      "required": [
+        "triggers",
+        "reason"
+      ]
     }
   },
   {
@@ -410,7 +482,9 @@
           "description": "Who is reacting and to what, for the log."
         }
       },
-      "required": ["reason"]
+      "required": [
+        "reason"
+      ]
     }
   },
   {
@@ -433,7 +507,10 @@
           "description": "True when there is a safe destination to run to."
         }
       },
-      "required": ["prompt", "safe"]
+      "required": [
+        "prompt",
+        "safe"
+      ]
     }
   },
   {
@@ -446,7 +523,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "deprived": {
           "type": "boolean",
@@ -457,7 +535,11 @@
           "description": "What the character is deprived of, such as 'no food for two days' or 'no full night's rest since the flood'."
         }
       },
-      "required": ["name", "deprived", "cause"]
+      "required": [
+        "name",
+        "deprived",
+        "cause"
+      ]
     }
   },
   {
@@ -468,7 +550,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "cause": {
           "type": "string",
@@ -480,20 +563,26 @@
           "description": "True only for a deprived character when something besides the deprivation causes this Fatigue."
         }
       },
-      "required": ["name", "cause"]
+      "required": [
+        "name",
+        "cause"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "give_spellbook",
     "world_method": "give_spell_item",
-    "bind": {"role": "reusable"},
+    "bind": {
+      "role": "reusable"
+    },
     "description": "Give a character a spellbook holding one spell. It takes one slot. Casting from it costs one Fatigue.",
     "parameters": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
@@ -504,14 +593,20 @@
           "description": "The spell's text, as the Warden writes it."
         }
       },
-      "required": ["name", "spell", "description"]
+      "required": [
+        "name",
+        "spell",
+        "description"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "give_scroll",
     "extends": "tool_call/give_spellbook",
-    "bind": {"role": "single_use"},
+    "bind": {
+      "role": "single_use"
+    },
     "description": "Give a character a scroll holding one spell. Scrolls are petty and take no slot. One cast spends the scroll and costs no Fatigue."
   },
   {
@@ -522,7 +617,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
@@ -539,12 +635,21 @@
         },
         "size": {
           "type": "string",
-          "enum": ["petty", "normal", "bulky"],
+          "enum": [
+            "petty",
+            "normal",
+            "bulky"
+          ],
           "default": "normal",
           "description": "The relic's size. Defaults to 'normal'."
         }
       },
-      "required": ["name", "item", "uses", "recharge"]
+      "required": [
+        "name",
+        "item",
+        "uses",
+        "recharge"
+      ]
     }
   },
   {
@@ -555,14 +660,18 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "spell": {
           "type": "string",
           "description": "The spell's name."
         }
       },
-      "required": ["name", "spell"]
+      "required": [
+        "name",
+        "spell"
+      ]
     }
   },
   {
@@ -573,14 +682,19 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The name of the relic."
+          "ref_kind": "carried_item",
+          "description": "The relic. Its ref, from find or the world state."
         }
       },
-      "required": ["name", "item"]
+      "required": [
+        "name",
+        "item"
+      ]
     }
   },
   {
@@ -591,14 +705,19 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the character or NPC."
+          "ref_kind": "character",
+          "description": "The character or NPC. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The name of the relic."
+          "ref_kind": "carried_item",
+          "description": "The relic. Its ref, from find or the world state."
         }
       },
-      "required": ["name", "item"]
+      "required": [
+        "name",
+        "item"
+      ]
     }
   },
   {
@@ -608,7 +727,11 @@
     "parameters": {
       "properties": {
         "stat": {
-          "enum": ["str", "dex", "wil"],
+          "enum": [
+            "str",
+            "dex",
+            "wil"
+          ],
           "description": "The stat to save against."
         },
         "reason": {
@@ -627,7 +750,8 @@
           "description": "A name for the map, unique among maps."
         },
         "location": {
-          "description": "The name of the existing location the map is set in."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "place"
         },
         "columns": {
           "description": "How many cells wide the map is, from 1 to 60. Required unless a template is given; with a template, it overrides the template's width."
@@ -660,7 +784,8 @@
     "parameters": {
       "properties": {
         "name": {
-          "description": "The name of the map to change."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map"
         },
         "columns": {
           "description": "How many cells wide the map is, from 1 to 60."
@@ -675,7 +800,8 @@
           "description": "A new name for the map. Leave out to keep the current name."
         },
         "location": {
-          "description": "The name of the location the map is in. Leave out to keep the current location."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "place"
         },
         "palette": {
           "description": "A map palette id from map_options. Leave out to keep the current palette."
@@ -704,8 +830,10 @@
     "extends": "core:tool_call/delete_encounter_map",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the map to delete."
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map",
+          "ref_as": "name"
         }
       }
     }
@@ -717,7 +845,8 @@
     "parameters": {
       "properties": {
         "map": {
-          "description": "The name of the encounter map to play on."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map"
         }
       }
     }
@@ -728,11 +857,13 @@
     "extends": "core:tool_call/add_participant",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the player character or of an NPC."
-        },
         "side": {
           "description": "The side the character fights on, such as party or foes. Any name works. Leave it out for the default."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -743,8 +874,10 @@
     "extends": "core:tool_call/remove_participant",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the participant to remove."
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -755,14 +888,16 @@
     "extends": "core:tool_call/place_participant",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the participant to place."
-        },
         "column": {
           "description": "The cell's column, from 0 at the left edge."
         },
         "row": {
           "description": "The cell's row, from 0 at the top edge."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }

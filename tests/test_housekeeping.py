@@ -248,7 +248,7 @@ def test_navigation_reports_housekeeping_and_the_turn_orientation_lists_it(
         housekeeping=rules_for().housekeeping,
     )
     assert "Housekeeping suggestions at Glowcap Ring:" in text
-    assert "Brin Gallowcap (dead body)" in text
+    assert "Brin Gallowcap [brin-gallowcap] (dead body)" in text
 
     clean = tools.move_actor("Ada", "Mossbell Hollow")
     assert "housekeeping" not in clean

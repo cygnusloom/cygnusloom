@@ -44,7 +44,7 @@ LIST_DICE_TABLES = {"name": "list_dice_tables", "arguments": {}}
 BAD_UNDO = {"name": "undo_narration", "arguments": {"reason": ""}}
 SPEAK_MARA = {
     "name": "speak",
-    "arguments": {"npc": "Mara Thistledown", "intent": "Warn them about the bridge."},
+    "arguments": {"npc": "mara-thistledown", "intent": "Warn them about the bridge."},
 }
 
 
@@ -440,7 +440,7 @@ def test_a_narration_that_is_always_a_tool_call_fails_without_saving_it(
     client, campaign_id = _campaign_id(client_factory)
     recorder = _recording_provider()
     app.state.providers = lambda model_id: (recorder, model_id)
-    markup = 'speak({"npc": "Mara Thistledown", "intent": "Warn them about the bridge."})'
+    markup = 'speak({"npc": "mara-thistledown", "intent": "Warn them about the bridge."})'
     script = _script({"rounds": [[]], "text": markup})
 
     response = _send(client, campaign_id, script)

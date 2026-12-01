@@ -82,7 +82,7 @@ class _SlowProvider(FakeProvider):
             yield item
 
 
-def _speech_script() -> str:
+def _speech_script(app: FastAPI, campaign_id: int) -> str:
     return "__FAKE__:" + json.dumps(
         {
             "turns": [
@@ -91,7 +91,10 @@ def _speech_script() -> str:
                         [
                             {
                                 "name": "speak",
-                                "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada."},
+                                "arguments": {
+                                    "npc": factories.handle_of(app, campaign_id, "Mara Thistledown"),
+                                    "intent": "Warn Ada.",
+                                },
                             }
                         ]
                     ],
@@ -118,7 +121,10 @@ def test_queued_speech_survives_a_prompt_and_is_written_on_resume(
                         [
                             {
                                 "name": "speak",
-                                "arguments": {"npc": "Mara Thistledown", "intent": "Warn Ada."},
+                                "arguments": {
+                                    "npc": factories.handle_of(app, campaign_id, "Mara Thistledown"),
+                                    "intent": "Warn Ada.",
+                                },
                             },
                             ROLL,
                         ]
@@ -154,7 +160,7 @@ def test_a_silent_speech_step_is_a_dropped_line_not_a_dead_turn(
     client, campaign_id = factories.campaign_ready(client_factory)
     factories.place_pc(client, campaign_id)
 
-    response = factories.send_message(client, campaign_id, _speech_script())
+    response = factories.send_message(client, campaign_id, _speech_script(app, campaign_id))
 
     assert response.status_code == 303, response.text[:300]
     kinds = _kinds(app, campaign_id)

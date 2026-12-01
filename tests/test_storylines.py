@@ -18,7 +18,7 @@ from cygnusloom.services.events import CampaignState, StorylineCreated, load_sta
 from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.views import story_view, world_state_text
 from tests.conftest import content_library
-from tests.factories import campaign_ready_fast, send_message
+from tests.factories import campaign_ready_fast, handle_of, send_message
 
 LIBRARY = content_library()
 CONTRACT = LIBRARY.rule_sets["rolltest"]
@@ -89,8 +89,11 @@ def test_creating_a_storyline_records_it_focuses_it_and_shows_it_to_the_player(
         forces=["The bog witch wants the bargain kept", "The reeve wants the mill"],
         pressure="At the next full moon the witch takes another child.",
         plot="The bog witch took the heir; the village hid the bargain.",
-        characters=["Mara Thistledown", "Brin Gallowcap"],
-        locations=["Mossbell Hollow"],
+        characters=[
+            handle_of(app, campaign_id, "Mara Thistledown"),
+            handle_of(app, campaign_id, "Brin Gallowcap"),
+        ],
+        locations=[handle_of(app, campaign_id, "Mossbell Hollow")],
         objects=["A brass key"],
         notes="The key opens the mill cellar.",
     )
@@ -113,8 +116,7 @@ def test_creating_a_storyline_records_it_focuses_it_and_shows_it_to_the_player(
 
     context = world_state_text(state, NO_CAMPAIGN)
     assert "Situations (storylines; the focused one is what the player is engaging now" in context
-    assert "- [" in context
-    assert "The Missing Heir (focused): " in context
+    assert "The Missing Heir [the-missing-heir] (focused): " in context
     assert "Question: Who took the miller's son, and why does the village hide it?" in context
     assert "Situation: The bog witch took the heir; the village hid the bargain." in context
     assert "Forces: The bog witch wants the bargain kept; The reeve wants the mill" in context
@@ -153,7 +155,7 @@ def test_an_older_storyline_without_situation_fields_tells_the_gm_to_add_a_quest
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": "The Old Thread", "summary": "A thread from before situations."},
+        {"storyline": handle_of(app, campaign_id, "The Old Thread"), "summary": "A thread from before situations."},
     )
     assert "no dramatic question yet" in refused["error"]
 
@@ -162,7 +164,7 @@ def test_an_older_storyline_without_situation_fields_tells_the_gm_to_add_a_quest
         campaign_id,
         "update_storyline",
         {
-            "storyline": "The Old Thread",
+            "storyline": handle_of(app, campaign_id, "The Old Thread"),
             "question": "What does the old thread ask?",
             "summary": "The old thread now has a question.",
         },
@@ -210,7 +212,7 @@ def test_focusing_a_storyline_makes_it_the_main_plot(
     _create(app, campaign_id, name="The Missing Heir", summary="The miller's son is lost.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
 
-    focused = _tool(app, campaign_id, "focus_storyline", {"storyline": "The Salt Road"})
+    focused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
     assert focused == {"focused": "The Salt Road", "id": second["id"]}
     state = _state(app, campaign_id)
     assert state.focused_storyline() is not None
@@ -224,7 +226,8 @@ def test_focusing_a_storyline_makes_it_the_main_plot(
     assert view.storylines[0].summary == "The road is closed."
 
     context = world_state_text(state, NO_CAMPAIGN)
-    assert context.index("The Salt Road (focused)") < context.index("The Missing Heir (secondary)")
+    assert context.index("The Salt Road [") < context.index("The Missing Heir [")
+    assert "(focused)" in context and "(secondary)" in context
 
 
 def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_the_oldest_active(
@@ -235,9 +238,9 @@ def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_t
     first = _create(app, campaign_id, name="The Missing Heir", summary="The heir is missing.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
     third = _create(app, campaign_id, name="The Drowned Bell", summary="The bell rings below.")
-    _tool(app, campaign_id, "focus_storyline", {"storyline": "The Salt Road"})
+    _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
 
-    result = _tool(app, campaign_id, "deactivate_storyline", {"storyline": "The Salt Road"})
+    result = _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
     assert result["deactivated"] == "The Salt Road"
     assert result["focused"] == "The Missing Heir"
 
@@ -261,14 +264,14 @@ def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_t
     assert found["storylines"][0]["active"] is False
     assert found["storylines"][0]["focused"] is False
 
-    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": "The Salt Road"})
+    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
     assert "deactivated" in refused["error"]
 
     reactivated = _tool(
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": "The Salt Road", "active": True},
+        {"storyline": handle_of(app, campaign_id, "The Salt Road"), "active": True},
     )
     assert reactivated["active"] is True
     assert _state(app, campaign_id).storylines[second["id"]].active is True
@@ -291,7 +294,7 @@ def test_splitting_a_storyline_is_an_update_and_a_create(
         campaign_id,
         "update_storyline",
         {
-            "storyline": "Two Missing",
+            "storyline": handle_of(app, campaign_id, "Two Missing"),
             "name": "The Missing Heir",
             "summary": "Aldra disappeared after leaving the Butcher after dark.",
             "plot": "Aldra's ledger points to the smuggling at the inn.",
@@ -330,7 +333,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         app,
         campaign_id,
         plot="The witch holds the heir.",
-        characters=["Mara"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
         objects=["A brass key"],
         notes="The cellar holds the answer.",
     )
@@ -339,12 +342,15 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         campaign_id,
         "update_storyline",
         {
-            "storyline": "The Missing Heir",
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
             "summary": "The heir is held in the bog.",
             "question": "Can the heir be brought home before the moon?",
             "forces": ["The village wants the bargain kept"],
             "pressure": "The moon rises in two days.",
-            "characters": ["Mara", "Brin"],
+            "characters": [
+                handle_of(app, campaign_id, "Mara Thistledown"),
+                handle_of(app, campaign_id, "Brin Gallowcap"),
+            ],
             "notes": "",
         },
     )
@@ -357,7 +363,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
     assert storyline.forces == ("The village wants the bargain kept",)
     assert storyline.pressure == "The moon rises in two days."
     assert storyline.plot == "The witch holds the heir."
-    assert storyline.characters == ("Mara", "Brin")
+    assert storyline.characters == ("Mara Thistledown", "Brin Gallowcap")
     assert storyline.objects == ("A brass key",)
     assert storyline.notes == ""
 
@@ -365,7 +371,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": "The Missing Heir", "forces": [], "pressure": ""},
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "forces": [], "pressure": ""},
     )
     assert cleared["forces"] == []
     assert cleared["pressure"] == ""
@@ -377,7 +383,7 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": "The Salt Road", "name": "The Missing Heir"},
+        {"storyline": handle_of(app, campaign_id, "The Salt Road"), "name": "The Missing Heir"},
     )
     assert "already named" in refused["error"]
     assert _state(app, campaign_id).storylines[other["id"]].name == "The Salt Road"
@@ -391,12 +397,12 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
     created = _create(
         app,
         campaign_id,
-        characters=["Mara Thistledown"],
-        locations=["The Old Mill"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
+        locations=[handle_of(app, campaign_id, "Mossbell Hollow")],
         objects=["A brass key"],
         notes="The key is under the third stone.",
     )
-    _tool(app, campaign_id, "deactivate_storyline", {"storyline": "The Missing Heir"})
+    _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Missing Heir")})
 
     for query in (
         "missing heir",
@@ -404,7 +410,7 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
         "old bargain",
         "three days",
         "Mara",
-        "Old Mill",
+        "Mossbell",
         "brass key",
         "third stone",
     ):
@@ -429,7 +435,7 @@ def test_the_journal_story_tab_shows_every_player_facing_storyline(
         plot="The bog witch took him, and the village hid the bargain.",
     )
     _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
-    _tool(app, campaign_id, "deactivate_storyline", {"storyline": "The Salt Road"})
+    _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
@@ -456,14 +462,14 @@ def test_resolving_the_focused_storyline_hides_it_from_context_and_keeps_its_out
     first = _create(app, campaign_id, name="The Missing Heir", summary="The heir is missing.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
     third = _create(app, campaign_id, name="The Drowned Bell", summary="The bell rings below.")
-    _tool(app, campaign_id, "focus_storyline", {"storyline": "The Salt Road"})
+    _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
 
     resolution = "The heir is home, and the miller's debt is paid."
     result = _tool(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": "The Salt Road", "resolution": resolution},
+        {"storyline": handle_of(app, campaign_id, "The Salt Road"), "resolution": resolution},
     )
     assert result["resolved"] == "The Salt Road"
     assert result["resolution"] == resolution
@@ -496,13 +502,13 @@ def test_resolving_the_focused_storyline_hides_it_from_context_and_keeps_its_out
     assert found["storylines"][0]["resolved"] is True
     assert found["storylines"][0]["resolution"] == resolution
 
-    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": "The Salt Road"})
+    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
     assert "resolved" in refused["error"]
     refused = _tool(
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": "The Salt Road", "active": True},
+        {"storyline": handle_of(app, campaign_id, "The Salt Road"), "active": True},
     )
     assert "resolved" in refused["error"]
     assert _state(app, campaign_id).storylines[second["id"]].active is False
@@ -521,7 +527,7 @@ def test_resolving_a_storyline_frees_an_active_slot(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": "The Missing Heir", "resolution": "The miller's son is found."},
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The miller's son is found."},
     )
     assert resolved["resolved"] == "The Missing Heir"
 
@@ -540,13 +546,13 @@ def test_resolving_a_storyline_twice_is_idempotent(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": "The Missing Heir", "resolution": "The heir is home."},
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The heir is home."},
     )
     second = _tool(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": "The Missing Heir", "resolution": "A second outcome."},
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "A second outcome."},
     )
     assert first["id"] == created["id"]
     assert second == {"resolved": "The Missing Heir", "id": created["id"], "already": True}
@@ -562,14 +568,14 @@ def test_a_resolved_storyline_can_still_feed_a_later_storyline(
         app,
         campaign_id,
         name="The Missing Heir",
-        characters=["Mara Thistledown"],
+        characters=[handle_of(app, campaign_id, "Mara Thistledown")],
         notes="The mill cellar hides the bargain.",
     )
     _tool(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": "The Missing Heir", "resolution": "The heir is home."},
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The heir is home."},
     )
     second = _create(
         app,
@@ -604,7 +610,7 @@ def test_the_gm_can_resolve_a_storyline_in_a_turn(
                             {
                                 "name": "resolve_storyline",
                                 "arguments": {
-                                    "storyline": "The Missing Heir",
+                                    "storyline": handle_of(app, campaign_id, "The Missing Heir"),
                                     "resolution": "The heir is home.",
                                 },
                             }
@@ -642,7 +648,7 @@ def test_the_story_tab_shows_resolved_storylines_in_their_own_section(
         campaign_id,
         "resolve_storyline",
         {
-            "storyline": "The Missing Heir",
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
             "resolution": "The heir is home, and the bargain is paid.",
         },
     )

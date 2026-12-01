@@ -20,6 +20,7 @@ from cygnusloom.services.prompts import (
 )
 from cygnusloom.services.world_support import MAX_JOURNAL_DAY_WORDS
 from tests.conftest import is_journal_edit_messages, is_journal_messages, is_review_messages
+from tests.factories import handle_of
 from tests.test_campaigns import (
     _answer,
     _campaign_id,
@@ -298,7 +299,10 @@ def test_a_discovery_within_a_day_updates_the_journal_too(
     app.state.providers = lambda model_id: (recorder, model_id)
     script = _script(
         {
-            "rounds": [[{"name": "discover_location", "arguments": {"name": "Gate Room"}}]],
+            "rounds": [[{
+                    "name": "discover_location",
+                    "arguments": {"ref": handle_of(app, campaign_id, "Gate Room")},
+                }]],
             "text": "Ada finds the gate.",
             "journal": [
                 [
@@ -404,7 +408,10 @@ def test_each_journal_step_covers_only_the_log_since_the_last_one(
     second = _script(
         {
             "rounds": [
-                [{"name": "discover_location", "arguments": {"name": "Gate Room"}}],
+                [{
+                    "name": "discover_location",
+                    "arguments": {"ref": handle_of(app, campaign_id, "Gate Room")},
+                }],
                 [{"name": "advance_time", "arguments": {"days": 1}}],
             ],
             "text": "Day two.",

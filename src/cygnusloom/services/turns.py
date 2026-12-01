@@ -511,7 +511,7 @@ def _loaded_group(request: ToolRequest) -> str:
     return group.strip().casefold() if isinstance(group, str) else ""
 
 
-def _status_for(request: ToolRequest) -> str:
+def _status_for(request: ToolRequest, ctx: ToolContext | None = None) -> str:
     if request.name == FINISH_STATE_STEP:
         return "Finishing the state step..."
     if request.name != "speak":
@@ -520,7 +520,19 @@ def _status_for(request: ToolRequest) -> str:
         speaker = json.loads(request.arguments)["npc"]
     except (ValueError, KeyError, TypeError):
         return "Writing dialogue..."
-    return f"Writing dialogue for {speaker}..."
+    return f"Writing dialogue for {_speaker_text(speaker, ctx)}..."
+
+
+def _speaker_text(speaker: Any, ctx: ToolContext | None) -> str:
+    """The name of the character a speech call names. The call carries a handle, and a handle is
+    not something the player should read."""
+    resolver = getattr(getattr(ctx, "world", None), "resolve_ref", None)
+    if resolver is None or not isinstance(speaker, str) or not speaker.strip():
+        return str(speaker)
+    try:
+        return str(resolver(speaker.strip(), "character"))
+    except InvalidInput:
+        return speaker
 
 
 def _tool_ran(round_no: int, request: ToolRequest, result: ToolRun) -> ToolRan:
@@ -2573,7 +2585,7 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
         )
         if turn.queue:
             request = turn.queue[0]
-            yield Status(_status_for(request))
+            yield Status(_status_for(request, run.ctx))
             if request.name == FINISH_STATE_STEP:
                 async for event in _finish_checklist(run, turn, request):
                     yield event

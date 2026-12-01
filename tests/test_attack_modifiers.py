@@ -15,6 +15,7 @@ from cygnusloom.rules.context import ToolContext
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import Struck, decode, events_since
 from cygnusloom.services.tools import ToolRun, run_tool
+from tests.factories import handle_for
 from tests.test_combat import (
     CAIRN,
     LIBRARY,
@@ -120,7 +121,7 @@ def test_a_player_hit_records_its_modifier(client_factory):
 def test_player_attack_asks_for_the_modifiers_dice(client_factory):
     _, _, tools = _fight(client_factory)
     _foe(tools, "Bo")
-    arguments = {"target": "Bo", "weapon": "Sword", "prompt": "Roll."}
+    arguments = {"target": handle_for(tools, "Bo"), "weapon": "Sword", "prompt": "Roll."}
 
     for modifier, dice in (("enhanced", ENHANCED), ("impaired", IMPAIRED), ("normal", "1d8")):
         ask = _run(tools, "player_attack", {**arguments, "modifier": modifier})
@@ -293,7 +294,7 @@ def test_resolve_attacks_through_the_tool_takes_modifiers(client_factory):
         replace(tools, rng=Rolls(2, 3)),
         "resolve_attacks",
         {
-            "target": PC,
+            "target": handle_for(tools, PC),
             "force": True,
             "attacks": [
                 {"attacker": "Grave Thing", "attack": "Claw", "modifier": "impaired"},

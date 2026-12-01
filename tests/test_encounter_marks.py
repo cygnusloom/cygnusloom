@@ -23,6 +23,7 @@ from cygnusloom.services.events import (
 from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.web.campaigns import _cell_tip
 from tests.conftest import content_library
+from tests.factories import handle_of
 from tests.test_campaigns import _campaign_id, _place_pc
 from tests.test_world import _ctx, _db, _state
 
@@ -69,22 +70,27 @@ def _started(
     client, campaign_id = _campaign_id(client_factory)
     app = client.app
     _place_pc(client, campaign_id, TOWN)
-    args = {"name": MAP, "location": TOWN, "description": "Test ground.", **map_args}
+    args = {
+        "name": MAP,
+        "location": handle_of(app, campaign_id, TOWN),
+        "description": "Test ground.",
+        **map_args,
+    }
     created = _call(app, campaign_id, "create_encounter_map", args)
     assert "error" not in created, created
-    assert _call(app, campaign_id, "start_encounter", {"map": MAP})["started"] == "encounter"
+    assert _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, MAP)})["started"] == "encounter"
     _call(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     assert (
-        _call(app, campaign_id, "add_participant", {"name": "Pip", "auto_place": False})["added"]
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Pip"), "auto_place": False})["added"]
         == "Pip"
     )
     assert (
-        _call(app, campaign_id, "add_participant", {"name": "Ada", "auto_place": False})["added"]
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada"), "auto_place": False})["added"]
         == "Ada"
     )
     return client, campaign_id
@@ -95,7 +101,7 @@ def _move(app: FastAPI, campaign_id: int, column: int, row: int) -> dict[str, An
         app,
         campaign_id,
         "place_participant",
-        {"name": "Pip", "column": column, "row": row},
+        {"ref": handle_of(app, campaign_id, "Pip"), "column": column, "row": row},
         CAIRN_GRID,
     )
 
@@ -106,7 +112,7 @@ def _begin_pip(app: FastAPI, campaign_id: int) -> None:
 
 
 def _paint(app: FastAPI, campaign_id: int, cells: list[dict[str, Any]]) -> dict[str, Any]:
-    return _call(app, campaign_id, "set_map_cells", {"map": MAP, "cells": cells})
+    return _call(app, campaign_id, "set_map_cells", {"map": handle_of(app, campaign_id, MAP), "cells": cells})
 
 
 def _wall(column: int, rows: range) -> list[dict[str, Any]]:
@@ -123,7 +129,7 @@ def test_template_creates_a_map_with_its_size_background_and_marks(
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "description": "A hall.", "template": "room"},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "description": "A hall.", "template": "room"},
     )
     assert created["created"] == "encounter map"
     entry = _map(app, campaign_id)
@@ -140,7 +146,12 @@ def test_template_size_can_be_overridden_and_small_sizes_grow_to_fit(
     client, campaign_id = _campaign_id(client_factory)
     app = client.app
     _place_pc(client, campaign_id, TOWN)
-    base = {"name": MAP, "location": TOWN, "description": "A hall.", "template": "room"}
+    base = {
+        "name": MAP,
+        "location": handle_of(app, campaign_id, TOWN),
+        "description": "A hall.",
+        "template": "room",
+    }
     wider = _call(app, campaign_id, "create_encounter_map", {**base, "columns": 12})
     assert wider["columns"] == 12
     entry = _map(app, campaign_id)
@@ -163,7 +174,7 @@ def test_unknown_template_lists_the_known_ids(client_factory: Callable[[], TestC
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "description": "A hall.", "template": "castle"},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "description": "A hall.", "template": "castle"},
     )
     assert "there is no encounter template 'castle'" in refused["error"]
     assert "clearing" in refused["error"] and "great_hall" in refused["error"]
@@ -178,7 +189,7 @@ def test_empty_map_still_needs_columns_and_rows(client_factory: Callable[[], Tes
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "description": "x"},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "description": "x"},
     )
     assert "error" in refused
     assert MAP not in _state(app, campaign_id).maps
@@ -203,7 +214,7 @@ def test_set_map_cells_validates_ids_bounds_and_shape(client_factory: Callable[[
         app,
         campaign_id,
         "set_map_cells",
-        {"map": "Nowhere", "cells": [{"column": 0, "row": 0, "terrain": "mud"}]},
+        {"map": "nowhere", "cells": [{"column": 0, "row": 0, "terrain": "mud"}]},
     )
     assert "error" in unknown
     assert _map(app, campaign_id).marks == {}
@@ -241,7 +252,7 @@ def test_fill_map_cells_paints_one_rectangle_from_two_corners(
         campaign_id,
         "fill_map_cells",
         {
-            "map": MAP,
+            "map": handle_of(app, campaign_id, MAP),
             "from_column": 6,
             "from_row": 4,
             "to_column": 1,
@@ -262,7 +273,7 @@ def test_fill_map_cells_paints_one_rectangle_from_two_corners(
         campaign_id,
         "fill_map_cells",
         {
-            "map": MAP,
+            "map": handle_of(app, campaign_id, MAP),
             "from_column": 1,
             "from_row": 2,
             "to_column": 6,
@@ -289,7 +300,7 @@ def test_fill_map_cells_validates_bounds_fields_and_size(
         campaign_id,
         "fill_map_cells",
         {
-            "map": MAP,
+            "map": handle_of(app, campaign_id, MAP),
             "from_column": 0,
             "from_row": 0,
             "to_column": 10,
@@ -302,7 +313,7 @@ def test_fill_map_cells_validates_bounds_fields_and_size(
         app,
         campaign_id,
         "fill_map_cells",
-        {"map": MAP, "from_column": 0, "from_row": 0, "to_column": 1, "to_row": 1},
+        {"map": handle_of(app, campaign_id, MAP), "from_column": 0, "from_row": 0, "to_column": 1, "to_row": 1},
     )
     assert "at least one of terrain" in empty["error"]
     assert _map(app, campaign_id).marks == {}
@@ -314,14 +325,14 @@ def test_fill_map_cells_validates_bounds_fields_and_size(
         wide_app,
         wide_campaign,
         "create_encounter_map",
-        {"name": "Wide", "location": TOWN, "description": "Open.", "columns": 20, "rows": 20},
+        {"name": "Wide", "location": handle_of(wide_app, wide_campaign, TOWN), "description": "Open.", "columns": 20, "rows": 20},
     )
     too_many = _call(
         wide_app,
         wide_campaign,
         "fill_map_cells",
         {
-            "map": "Wide",
+            "map": handle_of(wide_app, wide_campaign, "Wide"),
             "from_column": 0,
             "from_row": 0,
             "to_column": 19,
@@ -453,14 +464,14 @@ def test_shrinking_a_map_drops_marks_outside_it_and_rename_keeps_them(
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "description": "A hall.", "template": "room"},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "description": "A hall.", "template": "room"},
     )
     updated = _call(
         app,
         campaign_id,
         "update_encounter_map",
         {
-            "name": MAP,
+            "name": handle_of(app, campaign_id, MAP),
             "columns": 8,
             "rows": 8,
             "description": "A smaller hall.",
@@ -562,7 +573,7 @@ def test_board_cells_hover_with_their_terrain_rule_object_and_any_token(
         campaign_id,
         [{"column": 1, "row": 1, "terrain": "mud"}, {"column": 3, "row": 3, "terrain": "mud"}],
     )
-    _call(app, campaign_id, "place_participant", {"name": "Ada", "column": 1, "row": 1}, CAIRN_GRID)
+    _call(app, campaign_id, "place_participant", {"ref": handle_of(app, campaign_id, "Ada"), "column": 1, "row": 1}, CAIRN_GRID)
     page = client.get(f"/campaigns/{campaign_id}").text
     mud_rule = RULES.terrain["mud"].rule
     assert f'data-tip="Ada on Mud. {mud_rule}"' in page
@@ -608,7 +619,7 @@ def test_a_wall_cannot_be_set_on_a_cell_a_participant_occupies(
         app,
         campaign_id,
         "set_map_cells",
-        {"map": MAP, "cells": [{"column": 4, "row": 5, "object": "wall"}], "force": True},
+        {"map": handle_of(app, campaign_id, MAP), "cells": [{"column": 4, "row": 5, "object": "wall"}], "force": True},
     )
     assert forced["changed"] == 1
     assert _paint(app, campaign_id, [{"column": 4, "row": 6, "object": "wall"}])["changed"] == 1

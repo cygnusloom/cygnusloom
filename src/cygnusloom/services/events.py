@@ -26,6 +26,7 @@ from sqlmodel import Session, select
 
 from cygnusloom.db.models import Campaign, Event, User
 from cygnusloom.llm.base import ToolRequest
+from cygnusloom.services import refs
 from cygnusloom.services.accounts import public_name_for
 from cygnusloom.services.state import (  # noqa: F401
     CAMPAIGN_WIDE,
@@ -350,6 +351,12 @@ def _apply_rows(state: CampaignState, rows: Sequence[Event]) -> None:
     for row in rows:
         event = decode(row)
         event.apply(state, row.id or 0)
+        stored = getattr(event, "ref", "")
+        name = getattr(event, "name", "")
+        if stored and name and isinstance(name, str) and event.kind in refs.CREATION_KINDS:
+            # A creation payload's handle is what the entity keeps from then on, so replay never
+            # derives a different one from a name that may since have changed.
+            state.stored_refs.setdefault(name_key(name), stored)
         if state.turn is not None and not isinstance(event, TurnFailed):
             state.turn.failed = None
 
@@ -381,6 +388,7 @@ def load_state(db: Session, campaign_id: int, before: int | None = None) -> Camp
             state = pickle.loads(cached.packed)
             state.owner_id = owner_id
             _apply_rows(state, appended)
+            refs.sync(state)
             _resolve_player_names(db, state)
             _store_fold(engine, campaign_id, before, state, count, last_id, last_seq)
             return state
@@ -390,6 +398,7 @@ def load_state(db: Session, campaign_id: int, before: int | None = None) -> Camp
     state = CampaignState(owner_id=owner_id)
     rows = list(db.exec(statement.order_by(Event.seq)))
     _apply_rows(state, rows)
+    refs.sync(state)
     _resolve_player_names(db, state)
     _store_fold(engine, campaign_id, before, state, count, last_id, last_seq)
     return state
@@ -491,6 +500,41 @@ class RollMade(GameEvent):
 
 
 @dataclass(frozen=True)
+class CharacterRenamed(GameEvent):
+    """A character's display name changed. The handle did not, so every tool call the GM already
+    made still names the same character."""
+
+    kind: ClassVar[str] = "character.renamed"
+
+    ref: str
+    before: str
+    after: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.rename(self.before, self.after, self.ref)
+
+    def render(self) -> str:
+        return f"{self.before} is now called {self.after}."
+
+
+@dataclass(frozen=True)
+class LocationRenamed(GameEvent):
+    """A place's display name changed. The handle did not."""
+
+    kind: ClassVar[str] = "location.renamed"
+
+    ref: str
+    before: str
+    after: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.rename(self.before, self.after, self.ref)
+
+    def render(self) -> str:
+        return f"{self.before} is now called {self.after}."
+
+
+@dataclass(frozen=True)
 class StatChanged(GameEvent):
     """A generic change to one of a character's current stat scores. `before` and `after` are the
     current values, not the maximums."""
@@ -587,6 +631,10 @@ class LocationAdded(GameEvent):
     majority_species: str | None = None
     # The site type this place was generated from, or None for an ordinary place.
     site_type: str | None = None
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.places[name_key(self.name)] = Place(
@@ -602,6 +650,7 @@ class LocationAdded(GameEvent):
             location_id=self.location_id,
             majority_species=self.majority_species,
             site_type=self.site_type,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -656,6 +705,10 @@ class RegionAdded(GameEvent):
     pattern: str | None = None
     ink: str | None = None
     label: str | None = None
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.regions[name_key(self.name)] = Region(
@@ -667,6 +720,7 @@ class RegionAdded(GameEvent):
             pattern=self.pattern,
             ink=self.ink,
             label=self.label,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -691,6 +745,7 @@ class RegionUpdated(GameEvent):
     label: str | None = None
 
     def apply(self, state: CampaignState, event_id: int) -> None:
+        previous = state.regions.get(name_key(self.name))
         state.regions[name_key(self.name)] = Region(
             self.name,
             self.terrain,
@@ -700,6 +755,7 @@ class RegionUpdated(GameEvent):
             pattern=self.pattern,
             ink=self.ink,
             label=self.label,
+            ref=getattr(previous, "ref", ""),
         )
 
     def render(self) -> str:
@@ -718,6 +774,10 @@ class RoadAdded(GameEvent):
     road_kind: str
     points: list[list[float]]
     discovered: bool = False
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.roads[name_key(self.name)] = Road(
@@ -725,6 +785,7 @@ class RoadAdded(GameEvent):
             self.road_kind,
             tuple((x, y) for x, y in self.points),
             discovered=self.discovered,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -745,11 +806,13 @@ class RoadUpdated(GameEvent):
     discovered: bool
 
     def apply(self, state: CampaignState, event_id: int) -> None:
+        previous = state.roads.get(name_key(self.name))
         state.roads[name_key(self.name)] = Road(
             self.name,
             self.road_kind,
             tuple((x, y) for x, y in self.points),
             discovered=self.discovered,
+            ref=getattr(previous, "ref", ""),
         )
 
     def render(self) -> str:
@@ -811,6 +874,10 @@ class PcAdded(GameEvent):
     # belong to the campaign owner. The account's display name is resolved when the log is
     # folded, never stored in the event.
     player_id: int | None = None
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)] = Character(
@@ -833,6 +900,7 @@ class PcAdded(GameEvent):
             feature_choices={key: list(values) for key, values in self.feature_choices.items()},
             stat_modifiers=dict(self.stat_modifiers),
             player_id=self.player_id,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -953,6 +1021,10 @@ class NpcAdded(GameEvent):
     stat_modifiers: dict[str, int] = field(default_factory=dict)
     # The NPC's people, in the singular as in "Dwarf". Empty when not recorded.
     species: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         npc = Character(
@@ -986,6 +1058,7 @@ class NpcAdded(GameEvent):
             skills=dict(self.skills),
             feature_choices={key: list(values) for key, values in self.feature_choices.items()},
             stat_modifiers=dict(self.stat_modifiers),
+            ref=self.ref,
         )
         state.characters[name_key(self.name)] = npc
         pc = _player_present(state)
@@ -1135,6 +1208,10 @@ class HirelingAdded(GameEvent):
     armor: int = 0
     feature_choices: dict[str, list[str]] = field(default_factory=dict)
     stat_modifiers: dict[str, int] = field(default_factory=dict)
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)] = Character(
@@ -1160,6 +1237,7 @@ class HirelingAdded(GameEvent):
             hireling=True,
             employer=self.employer,
             wage=self.wage,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -1390,10 +1468,14 @@ class NoteAdded(GameEvent):
     text: str
     # The name of the place or character the note is about, or None for the whole campaign.
     subject: str | None = None
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         subject = CAMPAIGN_WIDE if self.subject is None else self.subject
-        state.notes.append(Note(id=event_id, subject=subject, text=self.text))
+        state.notes.append(Note(id=event_id, subject=subject, text=self.text, ref=self.ref))
 
     def render(self) -> str:
         if self.subject is None:
@@ -1816,11 +1898,16 @@ class StorylineCreated(GameEvent):
     question: str = ""
     forces: list[str] = field(default_factory=list)
     pressure: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         first_active = not state.active_storylines()
         state.storylines[event_id] = Storyline(
             id=event_id,
+            ref=self.ref,
             name=self.name,
             summary=self.summary,
             plot=self.plot,
@@ -2430,6 +2517,10 @@ class MapCreated(GameEvent):
     style: str = ""
     # Each item is {"column", "row", "terrain", "object", "color", "pattern", "icon", "label"}.
     marks: list[dict[str, Any]] = field(default_factory=list)
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.maps[name_key(self.name)] = EncounterMap(
@@ -2446,6 +2537,7 @@ class MapCreated(GameEvent):
             background_color=self.background_color,
             grid_color=self.grid_color,
             style=self.style,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -2502,6 +2594,7 @@ class MapUpdated(GameEvent):
             background_color=before.background_color,
             grid_color=before.grid_color,
             style=before.style,
+            ref=before.ref,
         )
         encounter = state.encounter
         if encounter is not None and name_key(encounter.map) == key:
@@ -2920,6 +3013,10 @@ class ProjectStarted(GameEvent):
     cost: int = 0
     currency: str = ""
     owner: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.projects[name_key(self.name)] = Project(
@@ -2931,6 +3028,7 @@ class ProjectStarted(GameEvent):
             cost=self.cost,
             currency=self.currency,
             owner=self.owner,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -4813,6 +4911,10 @@ class FactionAdded(GameEvent):
     tally: str = ""
     entry: str = ""
     points: int = 0
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.factions[self.faction_id] = Faction(
@@ -4823,6 +4925,7 @@ class FactionAdded(GameEvent):
             tally=self.tally,
             entry=self.entry,
             points=self.points if not self.tally else 0,
+            ref=self.ref,
         )
         if self.tally and self.entry:
             state.tallies.setdefault(self.tally, {})[self.entry] = self.points
@@ -4915,6 +5018,10 @@ class FactionAssetAdded(GameEvent):
     counter: str = ""
     qualities: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         faction = state.factions.get(self.faction_id)
@@ -4932,6 +5039,7 @@ class FactionAssetAdded(GameEvent):
             counter=self.counter,
             qualities=list(self.qualities),
             notes=list(self.notes),
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -5152,6 +5260,10 @@ class CustomFeatureCreated(GameEvent):
     mods: list[str] = field(default_factory=list)
     stress: int = 0
     cause: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
@@ -5167,6 +5279,7 @@ class CustomFeatureCreated(GameEvent):
             mods=list(self.mods),
             stress=self.stress,
             cause=self.cause,
+            ref=self.ref,
         )
         character.custom_features[feature.id] = feature
         character.features[feature.id] = 1
@@ -5917,6 +6030,10 @@ class ItemAdded(GameEvent):
     capacity: int = 0
     caliber: str = ""
     condition: str = "serviceable"
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
@@ -5937,6 +6054,7 @@ class ItemAdded(GameEvent):
                 capacity=self.capacity,
                 caliber=self.caliber,
                 condition=self.condition,
+                ref=self.ref,
             )
         )
 
@@ -5962,6 +6080,10 @@ class ObjectPlaced(GameEvent):
     hidden: bool = False
     cause: str = ""
     name: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.objects[event_id] = WorldObject(
@@ -5975,6 +6097,7 @@ class ObjectPlaced(GameEvent):
             item_slots=self.item_slots,
             hidden=self.hidden,
             name=self.name,
+            ref=self.ref,
         )
 
     def render(self) -> str | None:
@@ -6215,6 +6338,10 @@ class CampaignClockStarted(GameEvent):
     filled: int = 0
     visible: bool = True
     description: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.campaign_clocks[alias_key(self.id or self.name)] = CampaignClock(
@@ -6225,6 +6352,7 @@ class CampaignClockStarted(GameEvent):
             filled=self.filled,
             visible=self.visible,
             description=self.description,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -6294,6 +6422,10 @@ class ThreatAdded(GameEvent):
     magnitude: int = 0
     location: str = ""
     visible: bool = True
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.threats[alias_key(self.id or self.name)] = Threat(
@@ -6311,6 +6443,7 @@ class ThreatAdded(GameEvent):
             magnitude=self.magnitude,
             location=self.location,
             visible=self.visible,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -6413,6 +6546,10 @@ class VehicleAdded(GameEvent):
     cargo: int = 0
     noise: int = 2
     location: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.vehicles[alias_key(self.id or self.name)] = Vehicle(
@@ -6431,6 +6568,7 @@ class VehicleAdded(GameEvent):
             cargo=self.cargo,
             noise=self.noise,
             location=self.location,
+            ref=self.ref,
         )
 
     def render(self) -> str:
@@ -6504,6 +6642,10 @@ class ImprovementAdded(GameEvent):
     name: str
     target: int = 1
     note: str = ""
+    # The handle the GM names this thing by, stamped by the 5->6
+    # conversion and kept from then on.
+    ref: str = ""
+
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.improvements[alias_key(self.id or self.name)] = SiteImprovement(

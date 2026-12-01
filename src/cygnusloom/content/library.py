@@ -79,6 +79,13 @@ TRAVEL_ARGUMENT = "travel"
 # what the rule set defines. A source with no entries leaves the enum out, which lets core author
 # a universal tool whose choices come from each inheriting rule set.
 ENUM_FROM_KEY = "enum_from"
+# The schema key that says which kind of thing a `ref` argument names.
+REF_KIND_KEY = "ref_kind"
+# The schema key naming the handler parameter a `ref` argument reaches.
+REF_AS_KEY = "ref_as"
+# The schema key saying the handler needs the handle itself, not the name it names. Rename is the
+# case: it changes the name, so it cannot be handed one.
+PASS_REF_KEY = "pass_ref"
 # The engine passes its ToolContext to a function that declares this parameter. The model
 # never sees it, so it must not appear in a tool's schema.
 CONTEXT_ARGUMENT = "ctx"
@@ -11336,6 +11343,9 @@ SCHEMA_KEYS = frozenset(
         "minItems",
         "maxItems",
         "enum_from",
+        "ref_kind",
+        "ref_as",
+        "pass_ref",
     }
 )
 UNSUPPORTED_SCHEMA_KEYS = ("$ref", "anyOf", "oneOf", "allOf")
@@ -11523,13 +11533,19 @@ def _check_signature(
         source for value in bind.values() if isinstance(value, Mapping) for source in value.values()
     }
     if not takes_any_keyword:
-        for name in parameters["properties"]:
+        for name, prop in parameters["properties"].items():
             if name in consumed or name in rename or name in built:
                 continue
-            if name not in accepted:
-                raise ContentError(f"{label}: function does not accept parameter {name!r}")
+            # A `ref` argument reaches the handler under the name it already uses, recorded in
+            # `ref_as`, so that is the parameter the signature has to carry.
+            checked = prop.get(REF_AS_KEY, name) if isinstance(prop, Mapping) else name
+            if checked not in accepted:
+                raise ContentError(f"{label}: function does not accept parameter {checked!r}")
     required = set(parameters.get("required", []))
     renamed = {target: source for source, target in rename.items()}
+    for key, prop in parameters["properties"].items():
+        if isinstance(prop, Mapping) and REF_AS_KEY in prop:
+            renamed[str(prop[REF_AS_KEY])] = key
     for name, param in accepted.items():
         if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD) or name == CONTEXT_ARGUMENT:
             continue

@@ -42,6 +42,7 @@ from cygnusloom.services.inventory import (
     capacity_of,
     carry_item,
     character_named,
+    item_handle,
     tracks_inventory,
     used_slots,
 )
@@ -241,6 +242,9 @@ def buy_item(
         if not untrained:
             result["armor"] = armor
     db.commit()
+    result["ref"] = item_handle(
+        db, campaign_id, buyer.name, item if listed is None else listed.name
+    )
     result.update({"price": price, "currency_left": left, "currency": marketplace.currency})
     return result
 

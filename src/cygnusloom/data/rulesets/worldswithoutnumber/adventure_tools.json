@@ -6,11 +6,13 @@
     "description": "Roll a saving throw: d20 against the character's Physical, Evasion, Mental, or Luck save, succeeding on a roll equal to or above the score. Call it when an effect threatens the character and the rules allow a save. A failure is recorded; apply what it costs yourself.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character making the save."
-        },
         "stat": {
-          "enum": ["save_physical", "save_evasion", "save_mental", "save_luck"],
+          "enum": [
+            "save_physical",
+            "save_evasion",
+            "save_mental",
+            "save_luck"
+          ],
           "description": "Which save: save_physical for bodily harm, save_evasion for dodging, save_mental for willpower, save_luck for blind chance."
         },
         "reason": {
@@ -21,6 +23,11 @@
           "minimum": -20,
           "maximum": 20,
           "description": "A situational bonus to the save, negative for a penalty, such as -the attacker's combat skill on an execution attack or a poison's -2."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -29,8 +36,14 @@
     "type": "tool_call",
     "id": "player_roll_save",
     "world_method": "roll_save",
-    "bind": {"player_rolls_reaction": true},
-    "rename": {"character": "name", "save": "stat", "cause": "reason"},
+    "bind": {
+      "player_rolls_reaction": true
+    },
+    "rename": {
+      "character": "name",
+      "save": "stat",
+      "cause": "reason"
+    },
     "description": "Ask the player to roll a saving throw for their own character, then record the d20 they rolled against the character's Physical, Evasion, Mental, or Luck save. Use it instead of roll_save for the player character: the player presses the roll button and the result is final. A failure is recorded; apply what it costs yourself. A returned reaction has already been applied by the engine; narrate its outcome rather than asking the player to roll again for it.",
     "player_input": {
       "dice": "1d20",
@@ -42,11 +55,17 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character making the save."
+          "ref_kind": "character",
+          "description": "The player character making the save. Its ref, from find or the world state."
         },
         "save": {
           "type": "string",
-          "enum": ["physical", "evasion", "mental", "luck"],
+          "enum": [
+            "physical",
+            "evasion",
+            "mental",
+            "luck"
+          ],
           "description": "Which save: physical for bodily harm, evasion for dodging, mental for willpower, luck for blind chance."
         },
         "cause": {
@@ -64,7 +83,12 @@
           "description": "A situational bonus to the save, negative for a penalty, such as -the attacker's combat skill on an execution attack or a poison's -2."
         }
       },
-      "required": ["character", "save", "cause", "prompt"]
+      "required": [
+        "character",
+        "save",
+        "cause",
+        "prompt"
+      ]
     }
   },
   {
@@ -84,10 +108,13 @@
         },
         "character": {
           "type": "string",
-          "description": "The caster; leave out for the player character, or name an NPC with the art."
+          "ref_kind": "character",
+          "description": "The caster; leave out for the player character, or give an NPC's ref with the art. Its ref, from find or the world state."
         }
       },
-      "required": ["dice"]
+      "required": [
+        "dice"
+      ]
     }
   },
   {
@@ -99,11 +126,17 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The enemy whose successful save is being rerolled."
+          "ref_kind": "character",
+          "description": "The enemy whose successful save is being rerolled. Its ref, from find or the world state."
         },
         "stat": {
           "type": "string",
-          "enum": ["save_physical", "save_evasion", "save_mental", "save_luck"],
+          "enum": [
+            "save_physical",
+            "save_evasion",
+            "save_mental",
+            "save_luck"
+          ],
           "description": "The save that succeeded."
         },
         "reason": {
@@ -112,10 +145,14 @@
         },
         "character": {
           "type": "string",
-          "description": "The caster; leave out for the player character, or name an NPC with the art."
+          "ref_kind": "character",
+          "description": "The caster; leave out for the player character, or give an NPC's ref with the art. Its ref, from find or the world state."
         }
       },
-      "required": ["target", "stat"]
+      "required": [
+        "target",
+        "stat"
+      ]
     }
   },
   {
@@ -128,7 +165,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character greeting the NPC, for the Charisma modifier. Any player character if none greets them."
+          "ref_kind": "character",
+          "description": "The player character greeting the NPC, for the Charisma modifier. Any player character if none greets them. Its ref, from find or the world state."
         },
         "greeting": {
           "type": "boolean",
@@ -140,7 +178,10 @@
           "description": "Who or what the party has met."
         }
       },
-      "required": ["character", "cause"]
+      "required": [
+        "character",
+        "cause"
+      ]
     }
   },
   {
@@ -153,7 +194,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The name of the NPC whose instincts are tested."
+          "ref_kind": "character",
+          "description": "The NPC whose instincts are tested. Its ref, from find or the world state."
         },
         "instinct": {
           "type": "integer",
@@ -166,7 +208,11 @@
           "description": "What tempts the creature to act on impulse."
         }
       },
-      "required": ["name", "instinct", "cause"]
+      "required": [
+        "name",
+        "instinct",
+        "cause"
+      ]
     }
   },
   {
@@ -207,7 +253,8 @@
     "parameters": {
       "properties": {
         "map": {
-          "description": "The name of the encounter map where the fight happens."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "map"
         }
       }
     }
@@ -225,11 +272,13 @@
     "description": "Add a character to the encounter on a side. Player characters default to the party and NPCs to the foes.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character joining the encounter."
-        },
         "side": {
           "description": "The side they fight on, such as party or foes. Leave it out for the usual side."
+        },
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -241,8 +290,10 @@
     "description": "Take a character out of the encounter, such as one who flees or is left behind.",
     "parameters": {
       "properties": {
-        "name": {
-          "description": "The name of the character leaving the encounter."
+        "ref": {
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character",
+          "ref_as": "name"
         }
       }
     }
@@ -302,7 +353,8 @@
     "parameters": {
       "properties": {
         "target": {
-          "description": "The name of the character being attacked."
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
         },
         "weapon": {
           "description": "The carried weapon's name, as given, or unarmed."
@@ -330,7 +382,10 @@
         },
         "range_band": {
           "type": "string",
-          "enum": ["short", "long"],
+          "enum": [
+            "short",
+            "long"
+          ],
           "description": "Optional. The range band the shot is fired at. Short has no penalty; long gives -2 to hit. Leave it out to let the engine choose the band for the distance on an encounter map. A shot beyond the weapon's long range is refused."
         },
         "dual_wield": {
@@ -343,7 +398,11 @@
           "description": "What the player is asked to roll, such as 'Roll your attack with the long sword.'"
         }
       },
-      "required": ["target", "weapon", "prompt"]
+      "required": [
+        "target",
+        "weapon",
+        "prompt"
+      ]
     }
   },
   {
@@ -393,7 +452,15 @@
     "parameters": {
       "properties": {
         "stat": {
-          "enum": ["hp", "str", "dex", "con", "int", "wis", "cha"],
+          "enum": [
+            "hp",
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ],
           "description": "The stat harmed. Outside combat, usually hp."
         },
         "amount": {
@@ -402,7 +469,6 @@
       }
     }
   },
-
   {
     "type": "tool_call",
     "id": "heal_character",
@@ -441,7 +507,9 @@
           "description": "The player's d20 roll."
         }
       },
-      "required": ["roll"]
+      "required": [
+        "roll"
+      ]
     }
   },
   {
@@ -565,11 +633,26 @@
     "description": "Ready a carried item for use, or stow it. A character can keep only half their Strength in slots readied; readied weapons can attack. Readying armor or a shield does not equip it; use equip_armor to wear or wield it. Stowing equipped defense also unequips it. Retrieving a stowed item takes a Main action.",
     "parameters": {
       "properties": {
-        "name": {"type": "string", "description": "The character carrying the item."},
-        "item": {"type": "string", "description": "The carried item's name."},
-        "ready": {"type": "boolean", "default": true, "description": "True to ready it, false to stow it."}
+        "name": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
+        },
+        "item": {
+          "type": "string",
+          "ref_kind": "carried_item",
+          "description": "The carried item. Its ref, from find or the world state."
+        },
+        "ready": {
+          "type": "boolean",
+          "default": true,
+          "description": "True to ready it, false to stow it."
+        }
       },
-      "required": ["name", "item"]
+      "required": [
+        "name",
+        "item"
+      ]
     }
   },
   {
@@ -578,11 +661,26 @@
     "description": "Wear or remove a carried, readied suit of armor, or wield or stop wielding a carried, readied shield. Only one suit and one shield can be equipped; equipping another replaces that slot. Armor Class and shield protection against Shock update automatically. The returned Armor Class is authoritative: wearing armor or wielding a shield can lower it when a feature such as the Vowed's Unarmored Defense works only without that equipment. Consult the character's features before explaining a change.",
     "parameters": {
       "properties": {
-        "name": {"type": "string", "description": "The character carrying the item."},
-        "item": {"type": "string", "description": "The carried armor or shield's catalogue name."},
-        "equipped": {"type": "boolean", "default": true, "description": "True to wear or wield it, false to remove it."}
+        "name": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "The character carrying the item. Its ref, from find or the world state."
+        },
+        "item": {
+          "type": "string",
+          "ref_kind": "item",
+          "description": "The carried armor or shield's ref, from find, or its catalogue id."
+        },
+        "equipped": {
+          "type": "boolean",
+          "default": true,
+          "description": "True to wear or wield it, false to remove it."
+        }
       },
-      "required": ["name", "item"]
+      "required": [
+        "name",
+        "item"
+      ]
     }
   },
   {
@@ -612,22 +710,32 @@
   },
   {
     "type": "tool_call",
-    "id": "list_projects",
-    "extends": "core:tool_call/list_projects",
-    "description": "List every project, research effort, and magic working with its progress, notes, and whether it is complete or abandoned."
-  },
-  {
-    "type": "tool_call",
     "id": "add_faction_asset",
     "description": "Give a faction one of the rule set's assets, such as Infantry, Smugglers, or Farmers. The kind may be the asset's id or its book name. Its cost, hit points, Magic, Attack, Counter, and qualities are resolved from the rule set. An asset can act once per faction turn.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "kind": {"type": "string", "description": "The asset kind's id or book name, such as infantry or Infantry."},
-        "name": {"type": "string", "description": "A display name for this copy of the asset, unique within the faction. Defaults to the book name."},
-        "notes": {"type": "string", "description": "An optional note, such as where the asset is based."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The asset kind's id or book name, such as infantry or Infantry."
+        },
+        "name": {
+          "type": "string",
+          "description": "A display name for this copy of the asset, unique within the faction. Defaults to the book name."
+        },
+        "notes": {
+          "type": "string",
+          "description": "An optional note, such as where the asset is based."
+        }
       },
-      "required": ["faction", "kind"]
+      "required": [
+        "faction",
+        "kind"
+      ]
     }
   },
   {
@@ -636,17 +744,36 @@
     "description": "Change a faction asset's display name, qualities, or notes. A note is appended to the asset's record. Use damage_faction_asset and repair_faction_asset for hit points.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "asset": {"type": "string", "description": "The asset's name or id within the faction."},
-        "name": {"type": "string", "description": "The new display name."},
-        "notes": {"type": "string", "description": "A note to append to the asset's record."},
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "asset": {
+          "type": "string",
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
+        },
+        "name": {
+          "type": "string",
+          "description": "The new display name."
+        },
+        "notes": {
+          "type": "string",
+          "description": "A note to append to the asset's record."
+        },
         "qualities": {
           "type": "array",
-          "items": {"type": "string"},
+          "items": {
+            "type": "string"
+          },
           "description": "The asset's full quality list, such as [\"Subtle\", \"Special\"]."
         }
       },
-      "required": ["faction", "asset"]
+      "required": [
+        "faction",
+        "asset"
+      ]
     }
   },
   {
@@ -655,10 +782,21 @@
     "description": "Remove or destroy one of a faction's assets.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "asset": {"type": "string", "description": "The asset's name or id within the faction."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "asset": {
+          "type": "string",
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
+        }
       },
-      "required": ["faction", "asset"]
+      "required": [
+        "faction",
+        "asset"
+      ]
     }
   },
   {
@@ -667,11 +805,25 @@
     "description": "Record that a faction asset used its action for the current faction turn. An asset can act only once per turn; the tool refuses a second action. End the turn with take_faction_turn to ready every asset again.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "asset": {"type": "string", "description": "The asset's name or id within the faction."},
-        "note": {"type": "string", "description": "What the asset did, such as attacking, moving, or repairing."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "asset": {
+          "type": "string",
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the asset did, such as attacking, moving, or repairing."
+        }
       },
-      "required": ["faction", "asset"]
+      "required": [
+        "faction",
+        "asset"
+      ]
     }
   },
   {
@@ -680,11 +832,27 @@
     "description": "Reduce a faction asset's hit points by an amount. Hit points stop at zero rather than going negative.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "asset": {"type": "string", "description": "The asset's name or id within the faction."},
-        "amount": {"type": "integer", "minimum": 1, "description": "The damage dealt."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "asset": {
+          "type": "string",
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The damage dealt."
+        }
       },
-      "required": ["faction", "asset", "amount"]
+      "required": [
+        "faction",
+        "asset",
+        "amount"
+      ]
     }
   },
   {
@@ -693,11 +861,27 @@
     "description": "Restore a faction asset's hit points by an amount. Hit points stop at the asset's maximum.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "asset": {"type": "string", "description": "The asset's name or id within the faction."},
-        "amount": {"type": "integer", "minimum": 1, "description": "The hit points repaired."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "asset": {
+          "type": "string",
+          "ref_kind": "asset",
+          "description": "The asset's ref, from find, or its id within the faction."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The hit points repaired."
+        }
       },
-      "required": ["faction", "asset", "amount"]
+      "required": [
+        "faction",
+        "asset",
+        "amount"
+      ]
     }
   },
   {
@@ -706,10 +890,19 @@
     "description": "Close a faction's current turn and begin the next one. Every asset is ready to act again. Use this after resolving the faction's actions, upkeep, and asset abilities.",
     "parameters": {
       "properties": {
-        "faction": {"type": "string", "description": "The faction's name."},
-        "note": {"type": "string", "description": "What the faction accomplished this turn."}
+        "faction": {
+          "type": "string",
+          "ref_kind": "faction",
+          "description": "The faction. Its ref, from find or the world state."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the faction accomplished this turn."
+        }
       },
-      "required": ["faction"]
+      "required": [
+        "faction"
+      ]
     }
   },
   {
@@ -746,56 +939,67 @@
   },
   {
     "type": "tool_call",
-    "id": "search_marketplace",
-    "extends": "core:tool_call/search_marketplace",
-    "patch": {
-      "lookup": false,
-      "description": "Find items and services the marketplace sells, by name or category."
-    }
-  },
-  {
-    "type": "tool_call",
     "id": "create_monster",
     "extends": "core:tool_call/create_monster",
     "description": "Create a creature from the bestiary and place it at a location. Give the template id (use search_monster to find it) and any changes to its stats, armor, or attacks.",
     "parameters": {
       "properties": {
-        "stats": {"type": "object", "additionalProperties": {"type": "integer"}},
-        "armor": {"maximum": 30},
+        "stats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "armor": {
+          "maximum": 30
+        },
         "attacks": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
-              "name": {"type": "string"},
-              "dice": {"type": "string"},
-              "shock": {"type": "integer"},
-              "shock_ac": {"type": "integer"},
-              "reach": {"type": "integer", "minimum": 0},
+              "name": {
+                "type": "string"
+              },
+              "dice": {
+                "type": "string"
+              },
+              "shock": {
+                "type": "integer"
+              },
+              "shock_ac": {
+                "type": "integer"
+              },
+              "reach": {
+                "type": "integer",
+                "minimum": 0
+              },
               "ranges": {
                 "type": "object",
-                "additionalProperties": {"type": "integer", "minimum": 0}
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             }
           }
         },
-        "force": {"default": false},
+        "force": {
+          "default": false
+        },
         "rules": {
           "type": "array",
-          "items": {"type": "string"},
+          "items": {
+            "type": "string"
+          },
           "description": "Rule ids attached to the creature, whose text the GM sees while it is present."
         }
       },
-      "required": ["name", "location", "template"]
-    }
-  },
-  {
-    "type": "tool_call",
-    "id": "search_monster",
-    "extends": "core:tool_call/search_monster",
-    "patch": {
-      "lookup": false,
-      "description": "Find bestiary statblocks by name or description."
+      "required": [
+        "name",
+        "location",
+        "template"
+      ]
     }
   },
   {
@@ -806,10 +1010,20 @@
     "description": "Spend an art pick on an art of the character's own tradition. Class charts grant art picks at levels 2, 4, 6, 8, and 10 for a full mage, and at levels 2, 3, 6, and 9 for a partial mage (3, 6, and 9 for a partial Necromancer or Elementalist).",
     "parameters": {
       "properties": {
-        "character": {"type": "string"},
-        "art": {"type": "string", "description": "The feature id of the art."}
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
+        },
+        "art": {
+          "type": "string",
+          "description": "The feature id of the art."
+        }
       },
-      "required": ["character", "art"]
+      "required": [
+        "character",
+        "art"
+      ]
     }
   },
   {
@@ -820,27 +1034,53 @@
     "description": "Spend skill points on a permanent +1 to one attribute. The first boost costs 1 point, the second 2, and so on to 5, at minimum character levels 2, 2, 3, 6, and 9; a character may buy five in total.",
     "parameters": {
       "properties": {
-        "character": {"type": "string"},
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
+        },
         "stat": {
           "type": "string",
-          "enum": ["str", "dex", "con", "int", "wis", "cha"]
+          "enum": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
         }
       },
-      "required": ["character", "stat"]
+      "required": [
+        "character",
+        "stat"
+      ]
     }
   },
   {
     "type": "tool_call",
     "id": "roll_starting_silver",
     "world_method": "roll_currency",
-    "rename": {"character": "name"},
-    "bind": {"dice": "3d6", "multiplier": 10, "cause": "starting silver"},
+    "rename": {
+      "character": "name"
+    },
+    "bind": {
+      "dice": "3d6",
+      "multiplier": 10,
+      "cause": "starting silver"
+    },
     "description": "Give a character starting money instead of an equipment package: roll 3d6 and multiply by 10 silver pieces, as the book allows. Use it once at creation and do not also grant a package.",
     "parameters": {
       "properties": {
-        "character": {"type": "string"}
+        "character": {
+          "type": "string",
+          "ref_kind": "character",
+          "description": "Its ref, from find or the world state."
+        }
       },
-      "required": ["character"]
+      "required": [
+        "character"
+      ]
     }
   },
   {
@@ -850,12 +1090,26 @@
     "description": "Make a square grid map for an encounter at a location, such as a ford, room, or yard. A map is needed before start_encounter can be used.",
     "parameters": {
       "properties": {
-        "columns": {"minimum": 1, "maximum": 50},
-        "rows": {"minimum": 1, "maximum": 50},
-        "template": {"description": "An optional encounter map template id."},
-        "palette": {"description": "A map palette id from map_options: parchment, stone, forest, sea, ember, frost, shadow, or royal."},
-        "background_color": {"description": "A hex colour for the board's ground."},
-        "grid_color": {"description": "A hex colour for the board's grid lines."}
+        "columns": {
+          "minimum": 1,
+          "maximum": 50
+        },
+        "rows": {
+          "minimum": 1,
+          "maximum": 50
+        },
+        "template": {
+          "description": "An optional encounter map template id."
+        },
+        "palette": {
+          "description": "A map palette id from map_options: parchment, stone, forest, sea, ember, frost, shadow, or royal."
+        },
+        "background_color": {
+          "description": "A hex colour for the board's ground."
+        },
+        "grid_color": {
+          "description": "A hex colour for the board's grid lines."
+        }
       }
     }
   },
@@ -866,14 +1120,32 @@
     "description": "Change an encounter map's name, location, description, size, look, or extend it on any side. Extending keeps every mark and token, shifting them by the cells added to the left or top.",
     "parameters": {
       "properties": {
-        "columns": {"minimum": 1, "maximum": 50},
-        "rows": {"minimum": 1, "maximum": 50},
-        "palette": {"description": "A map palette id from map_options. Leave out to keep it."},
-        "ambient": {"description": "An ambient look id from map_options. Leave out to keep it."},
-        "extend_left": {"description": "Add columns on the left; existing marks and tokens shift right."},
-        "extend_right": {"description": "Add columns on the right."},
-        "extend_up": {"description": "Add rows at the top; existing marks and tokens shift down."},
-        "extend_down": {"description": "Add rows at the bottom."}
+        "columns": {
+          "minimum": 1,
+          "maximum": 50
+        },
+        "rows": {
+          "minimum": 1,
+          "maximum": 50
+        },
+        "palette": {
+          "description": "A map palette id from map_options. Leave out to keep it."
+        },
+        "ambient": {
+          "description": "An ambient look id from map_options. Leave out to keep it."
+        },
+        "extend_left": {
+          "description": "Add columns on the left; existing marks and tokens shift right."
+        },
+        "extend_right": {
+          "description": "Add columns on the right."
+        },
+        "extend_up": {
+          "description": "Add rows at the top; existing marks and tokens shift down."
+        },
+        "extend_down": {
+          "description": "Add rows at the bottom."
+        }
       }
     }
   },
@@ -890,8 +1162,12 @@
     "description": "Put an encounter participant on a cell of the map grid.",
     "parameters": {
       "properties": {
-        "column": {"minimum": 0},
-        "row": {"minimum": 0}
+        "column": {
+          "minimum": 0
+        },
+        "row": {
+          "minimum": 0
+        }
       }
     }
   },

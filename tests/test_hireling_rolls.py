@@ -20,7 +20,7 @@ from cygnusloom.services.events import (
     decode,
     events_since,
 )
-from tests.factories import send_message
+from tests.factories import handle_of, send_message
 from tests.test_campaigns import _debug_client_factory
 from tests.test_debug_injection import _inject
 from tests.test_encounters import _npc_turn_stream
@@ -88,13 +88,13 @@ def _script(*turns: dict) -> str:
     return "__FAKE__:" + json.dumps({"turns": list(turns)})
 
 
-def _check_and_save_round() -> list[dict]:
+def _check_and_save_round(app: FastAPI, campaign_id: int) -> list[dict]:
     return [
         {
             "name": "roll_check",
             "arguments": {
                 "prompt": "Wen, read the ground.",
-                "character": HIRELING,
+                "character": handle_of(app, campaign_id, HIRELING),
                 "skill": "notice",
                 "stat": "wis",
                 "difficulty": 8,
@@ -105,7 +105,7 @@ def _check_and_save_round() -> list[dict]:
             "name": "player_roll_save",
             "arguments": {
                 "prompt": "Wen, keep your footing.",
-                "character": HIRELING,
+                "character": handle_of(app, campaign_id, HIRELING),
                 "save": "physical",
                 "cause": "loose stones",
             },
@@ -136,7 +136,7 @@ def test_a_gm_played_hirelings_checks_and_saves_roll_without_prompting_the_playe
 
     script = _script(
         {"text": "Wen waits for the word."},
-        {"rounds": [_check_and_save_round()], "text": "Wen reads the cobbles and holds her feet."},
+        {"rounds": [_check_and_save_round(app, campaign_id)], "text": "Wen reads the cobbles and holds her feet."},
     )
     assert send_message(client, campaign_id, script).status_code == 303
 
@@ -167,7 +167,7 @@ def test_a_player_played_hirelings_check_still_waits_for_the_player(
 
     script = _script(
         {
-            "rounds": [[_check_and_save_round()[0]]],
+            "rounds": [[_check_and_save_round(app, campaign_id)[0]]],
             "text": "Wen reads the ground.",
         }
     )
@@ -188,7 +188,7 @@ def test_a_hireling_the_gm_plays_rolls_its_check_outside_its_turn_too(
 
     script = _script(
         {
-            "rounds": [[_check_and_save_round()[0]]],
+            "rounds": [[_check_and_save_round(app, campaign_id)[0]]],
             "text": "Wen reads the ground while the others move.",
         }
     )
@@ -211,7 +211,7 @@ def test_a_gm_played_hirelings_reroll_reaction_is_rolled_by_the_engine(
 
     script = _script(
         {
-            "rounds": [[_check_and_save_round()[0]]],
+            "rounds": [[_check_and_save_round(app, campaign_id)[0]]],
             "text": "Wen reads the ground while the others move.",
         }
     )
@@ -241,7 +241,7 @@ def test_the_debug_panel_can_inject_a_roll_for_a_gm_played_hireling(
         arguments=json.dumps(
             {
                 "prompt": "Wen, keep your footing.",
-                "character": HIRELING,
+                "character": handle_of(app, campaign_id, HIRELING),
                 "save": "evasion",
                 "cause": "loose stones",
             }
@@ -282,7 +282,7 @@ def test_a_prompt_named_for_an_npc_rolls_in_the_engine_instead(
                         "name": "player_roll_save",
                         "arguments": {
                             "prompt": "The hound, keep your footing.",
-                            "character": foe,
+                            "character": handle_of(app, campaign_id, foe),
                             "save": "evasion",
                             "cause": "loose stones",
                         },

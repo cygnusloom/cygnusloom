@@ -16,7 +16,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The name of the character who rolls."
+          "ref_kind": "character",
+          "description": "The character who rolls. Its ref, from find or the world state."
         },
         "modifier": {
           "type": "integer",
@@ -29,7 +30,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The character or threat the move is aimed at."
+          "ref_kind": "character",
+          "description": "The character or threat the move is aimed at. Its ref, from find or the world state."
         },
         "weapon": {
           "type": "string",
@@ -67,7 +69,8 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "The character, NPC, or threat that takes the harm."
+          "ref_kind": "character",
+          "description": "The character, NPC, or threat that takes the harm. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -101,7 +104,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character."
+          "ref_kind": "character",
+          "description": "The character. Its ref, from find or the world state."
         },
         "counter": {
           "type": "string",
@@ -160,7 +164,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The clock's name."
+          "ref_kind": "clock",
+          "description": "The clock. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -188,7 +193,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "The clock's name."
+          "ref_kind": "clock",
+          "description": "The clock. Its ref, from find or the world state."
         },
         "reason": {
           "type": "string",
@@ -199,12 +205,6 @@
         "name"
       ]
     }
-  },
-  {
-    "type": "tool_call",
-    "id": "list_clocks",
-    "description": "List the campaign clocks and their current segments.",
-    "lookup": true
   },
   {
     "type": "tool_call",
@@ -246,7 +246,8 @@
         },
         "location": {
           "type": "string",
-          "description": "Where the threat is."
+          "ref_kind": "place",
+          "description": "Where the threat is. Its ref, from find or the world state."
         },
         "note": {
           "type": "string",
@@ -260,19 +261,14 @@
   },
   {
     "type": "tool_call",
-    "id": "list_threats",
-    "description": "List the active threats, their harm, armor, and location.",
-    "lookup": true
-  },
-  {
-    "type": "tool_call",
     "id": "get_threat",
     "description": "Show one threat's harm, armor, moves, tags, and location.",
     "parameters": {
       "properties": {
         "threat": {
           "type": "string",
-          "description": "The threat's name or id."
+          "ref_kind": "threat",
+          "description": "The threat. Its ref, from find or the world state."
         }
       },
       "required": [
@@ -289,7 +285,8 @@
       "properties": {
         "threat": {
           "type": "string",
-          "description": "The threat's name or id."
+          "ref_kind": "threat",
+          "description": "The threat. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -318,7 +315,8 @@
       "properties": {
         "threat": {
           "type": "string",
-          "description": "The threat's name or id."
+          "ref_kind": "threat",
+          "description": "The threat. Its ref, from find or the world state."
         },
         "move": {
           "type": "string",
@@ -326,7 +324,8 @@
         },
         "target": {
           "type": "string",
-          "description": "The character the move reaches, if any."
+          "ref_kind": "character",
+          "description": "The character the move reaches, if any. Its ref, from find or the world state."
         },
         "harm": {
           "type": "integer",
@@ -351,7 +350,8 @@
       "properties": {
         "threat": {
           "type": "string",
-          "description": "The horde's name or id."
+          "ref_kind": "threat",
+          "description": "The horde. Its ref, from find or the world state."
         },
         "zombie": {
           "type": "string",
@@ -381,9 +381,10 @@
         "threats": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "ref_kind": "threat"
           },
-          "description": "The threats to merge."
+          "description": "The threats to merge, by ref."
         },
         "horde": {
           "type": "string",
@@ -408,7 +409,8 @@
       "properties": {
         "threat": {
           "type": "string",
-          "description": "The threat's name or id."
+          "ref_kind": "threat",
+          "description": "The threat. Its ref, from find or the world state."
         },
         "reason": {
           "type": "string",
@@ -437,7 +439,8 @@
         },
         "location": {
           "type": "string",
-          "description": "Where it is kept."
+          "ref_kind": "place",
+          "description": "Where it is kept. Its ref, from find or the world state."
         },
         "note": {
           "type": "string",
@@ -451,19 +454,14 @@
   },
   {
     "type": "tool_call",
-    "id": "list_vehicles",
-    "description": "List the party's vehicles, their fuel, condition, and location.",
-    "lookup": true
-  },
-  {
-    "type": "tool_call",
     "id": "damage_vehicle",
     "description": "Damage a vehicle's condition from a crash, gunfire, or a hazard.",
     "parameters": {
       "properties": {
         "vehicle": {
           "type": "string",
-          "description": "The vehicle's name or id."
+          "ref_kind": "vehicle",
+          "description": "The vehicle. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -488,7 +486,8 @@
       "properties": {
         "vehicle": {
           "type": "string",
-          "description": "The vehicle's name or id."
+          "ref_kind": "vehicle",
+          "description": "The vehicle. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -512,7 +511,8 @@
       "properties": {
         "vehicle": {
           "type": "string",
-          "description": "The vehicle's name or id."
+          "ref_kind": "vehicle",
+          "description": "The vehicle. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -536,7 +536,8 @@
       "properties": {
         "vehicle": {
           "type": "string",
-          "description": "The vehicle's name or id."
+          "ref_kind": "vehicle",
+          "description": "The vehicle. Its ref, from find or the world state."
         },
         "reason": {
           "type": "string",
@@ -556,7 +557,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character doing the work."
+          "ref_kind": "character",
+          "description": "The character doing the work. Its ref, from find or the world state."
         },
         "recipe": {
           "type": "string",
@@ -583,7 +585,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character doing the work."
+          "ref_kind": "character",
+          "description": "The character doing the work. Its ref, from find or the world state."
         },
         "total": {
           "type": "integer",
@@ -618,11 +621,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character doing the work."
+          "ref_kind": "character",
+          "description": "The character doing the work. Its ref, from find or the world state."
         },
         "item": {
           "type": "string",
-          "description": "The item to repair.",
+          "ref_kind": "carried_item",
+          "description": "The item to repair. Its ref, from find or the world state.",
           "enum_from": "items"
         },
         "total": {
@@ -692,7 +697,8 @@
       "properties": {
         "site": {
           "type": "string",
-          "description": "The place where it is built."
+          "ref_kind": "place",
+          "description": "The place where it is built. Its ref, from find or the world state."
         },
         "improvement": {
           "type": "string",
@@ -701,7 +707,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The name of the character doing the work."
+          "ref_kind": "character",
+          "description": "The character doing the work. Its ref, from find or the world state."
         },
         "total": {
           "type": "integer",
@@ -724,7 +731,8 @@
       "properties": {
         "site": {
           "type": "string",
-          "description": "The shelter."
+          "ref_kind": "place",
+          "description": "The shelter. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -748,7 +756,8 @@
       "properties": {
         "site": {
           "type": "string",
-          "description": "The shelter."
+          "ref_kind": "place",
+          "description": "The shelter. Its ref, from find or the world state."
         },
         "amount": {
           "type": "integer",
@@ -766,27 +775,14 @@
   },
   {
     "type": "tool_call",
-    "id": "list_improvements",
-    "description": "List the shelter's improvements, their progress, and their condition.",
-    "parameters": {
-      "properties": {
-        "site": {
-          "type": "string",
-          "description": "Limit the list to one shelter."
-        }
-      }
-    },
-    "lookup": true
-  },
-  {
-    "type": "tool_call",
     "id": "set_npc_agenda",
     "description": "Record what an NPC wants next, so their off-screen moves stay consistent.",
     "parameters": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "The NPC's name."
+          "ref_kind": "character",
+          "description": "The NPC. Its ref, from find or the world state."
         },
         "agenda": {
           "type": "string",
@@ -807,7 +803,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character learning."
+          "ref_kind": "character",
+          "description": "The character learning. Its ref, from find or the world state."
         },
         "skill": {
           "type": "string",
@@ -837,11 +834,13 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character learning."
+          "ref_kind": "character",
+          "description": "The character learning. Its ref, from find or the world state."
         },
         "feature": {
           "type": "string",
-          "description": "The knowledge move feature to learn.",
+          "ref_kind": "feature",
+          "description": "The knowledge move feature to learn. Its ref, from find or the world state.",
           "enum_from": "features"
         },
         "cause": {
@@ -863,7 +862,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the character reloading."
+          "ref_kind": "character",
+          "description": "The character reloading. Its ref, from find or the world state."
         },
         "weapon": {
           "type": "string",
@@ -928,7 +928,8 @@
         },
         "parent": {
           "type": "string",
-          "description": "The street, block, or building this place is inside, if any. A place with a parent has no map point of its own."
+          "ref_kind": "place",
+          "description": "The street, block, or building this place is inside, if any. A place with a parent has no map point of its own. Its ref, from find or the world state."
         },
         "discovered": {
           "type": "boolean",
@@ -1010,11 +1011,13 @@
       "properties": {
         "site": {
           "type": "string",
-          "description": "The name of the typed location being searched."
+          "ref_kind": "place",
+          "description": "The typed location being searched. Its ref, from find or the world state."
         },
         "character": {
           "type": "string",
-          "description": "The character doing the searching. They must be at the site."
+          "ref_kind": "character",
+          "description": "The character doing the searching. They must be at the site. Its ref, from find or the world state."
         },
         "zone": {
           "type": "string",
@@ -1055,7 +1058,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The player character leading the crossing."
+          "ref_kind": "character",
+          "description": "The player character leading the crossing. Its ref, from find or the world state."
         },
         "destination": {
           "type": "string",

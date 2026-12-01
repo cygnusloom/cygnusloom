@@ -8,15 +8,16 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import Any
+from typing import Any, ClassVar
 
 from cygnusloom.content.library import (  # noqa: F401  re-exported with the state that uses them
     WORLD_MAP_CHARTS,
     WORLD_MAP_PALETTES,
 )
 from cygnusloom.llm.base import ToolRequest
+from cygnusloom.services.refs import RefRegistry, RefTable
 from cygnusloom.services.tools import Ask
 
 PC_KIND = "pc"
@@ -103,6 +104,11 @@ class Place:
     # The ids of the zones already searched at this site, in the order they were searched.
     searched_zones: tuple[str, ...] = ()
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "place"
+
 
 # The looks the player's world map may choose live in the content library, so a rule set's
 # `map_style` block validates against the same list. `WORLD_MAP_PALETTES` and `WORLD_MAP_CHARTS`
@@ -120,6 +126,11 @@ class Road:
     points: tuple[tuple[float, float], ...]
     discovered: bool = False
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "road"
+
 
 @dataclass(frozen=True)
 class Region:
@@ -136,6 +147,11 @@ class Region:
     pattern: str | None = None
     ink: str | None = None
     label: str | None = None
+
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "region"
 
 
 @dataclass(frozen=True)
@@ -183,6 +199,11 @@ class Item:
     # An item's condition: fine, serviceable, worn, or broken.
     condition: str = "serviceable"
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "carried_item"
+
 
 def _position(x: float | None, y: float | None) -> Position | None:
     return None if x is None or y is None else Position(x=x, y=y)
@@ -206,6 +227,11 @@ class CustomFeature:
     stress: int = 0
     cause: str = ""
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "custom_feature"
+
 
 @dataclass
 class FactionAsset:
@@ -227,6 +253,11 @@ class FactionAsset:
     notes: list[str] = field(default_factory=list)
     acted_turn: int = 0
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "asset"
+
 
 @dataclass
 class Faction:
@@ -244,6 +275,11 @@ class Faction:
     turn: int = 1
     points: int = 0
     assets: dict[str, FactionAsset] = field(default_factory=dict)
+
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "faction"
 
     def asset_ready(self, asset: FactionAsset) -> bool:
         """Whether the asset may still act this faction turn."""
@@ -452,6 +488,11 @@ class Character:
     # Whether the character is at 0 hit points and on death saves rather than a timed clock.
     death_saves: bool = False
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "character"
+
     @property
     def out_of_play(self) -> bool:
         """Whether the player can no longer act as this character: dead, or left the story."""
@@ -521,6 +562,11 @@ class Project:
     owner: str = ""
     abandoned: bool = False
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "project"
+
 
 @dataclass
 class CampaignClock:
@@ -534,6 +580,11 @@ class CampaignClock:
     filled: int = 0
     visible: bool = True
     description: str = ""
+
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "clock"
 
 
 @dataclass
@@ -559,6 +610,11 @@ class Threat:
     broken: bool = False
     visible: bool = True
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "threat"
+
 
 @dataclass
 class Vehicle:
@@ -581,6 +637,11 @@ class Vehicle:
     location: str = ""
     notes: list[str] = field(default_factory=list)
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "vehicle"
+
 
 @dataclass
 class SiteImprovement:
@@ -596,6 +657,11 @@ class SiteImprovement:
     condition: int = 6
     notes: list[str] = field(default_factory=list)
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "improvement"
+
 
 @dataclass(frozen=True)
 class Note:
@@ -603,6 +669,11 @@ class Note:
     id: int
     subject: str
     text: str
+
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "note"
 
 
 @dataclass(frozen=True)
@@ -631,6 +702,11 @@ class Storyline:
     forces: tuple[str, ...] = ()
     # What happens if no one interferes, and the next visible sign of it.
     pressure: str = ""
+
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "storyline"
 
 
 @dataclass(frozen=True)
@@ -759,6 +835,11 @@ class EncounterMap:
     grid_color: str = ""
     style: str = ""
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "map"
+
 
 @dataclass
 class Encounter:
@@ -881,6 +962,11 @@ class WorldObject:
     hidden: bool = False
     name: str = ""
 
+    # The stable handle tools name this entity by. It survives a rename.
+    ref: str = ""
+
+    kind_of: ClassVar[str] = "object"
+
 
 @dataclass(frozen=True)
 class DebugInjection:
@@ -939,8 +1025,8 @@ class CampaignState:
     # The account that owns the campaign. A player character with no `player_id` belongs to
     # the owner, which keeps campaigns recorded before sharing worked exactly as they did.
     owner_id: int | None = None
-    places: dict[str, Place] = field(default_factory=dict)
-    characters: dict[str, Character] = field(default_factory=dict)
+    places: RefTable = field(default_factory=RefTable)
+    characters: RefTable = field(default_factory=RefTable)
     # World objects by the id of the event that placed them.
     objects: dict[int, WorldObject] = field(default_factory=dict)
     notes: list[Note] = field(default_factory=list)
@@ -966,15 +1052,15 @@ class CampaignState:
     # Options shared by the whole campaign, keyed by field id. Empty until they are chosen.
     options: dict[str, str] = field(default_factory=dict)
     # Long-running efforts by name without case, such as projects, research, and faction turns.
-    projects: dict[str, Project] = field(default_factory=dict)
+    projects: RefTable = field(default_factory=RefTable)
     # Named campaign clocks by stable id, such as noise or a horde's attention.
-    campaign_clocks: dict[str, CampaignClock] = field(default_factory=dict)
+    campaign_clocks: RefTable = field(default_factory=RefTable)
     # Non-character dangers by stable id.
-    threats: dict[str, Threat] = field(default_factory=dict)
+    threats: RefTable = field(default_factory=RefTable)
     # Party vehicles by stable id.
-    vehicles: dict[str, Vehicle] = field(default_factory=dict)
+    vehicles: RefTable = field(default_factory=RefTable)
     # Shelter improvements by stable id.
-    improvements: dict[str, SiteImprovement] = field(default_factory=dict)
+    improvements: RefTable = field(default_factory=RefTable)
     summary: str = ""
     through: int = 0
     turn: Turn | None = None
@@ -982,13 +1068,13 @@ class CampaignState:
     # table is still in party setup and may add or remove starting hirelings.
     opened: bool = False
     # Regions of the world map by name without case.
-    regions: dict[str, Region] = field(default_factory=dict)
+    regions: RefTable = field(default_factory=RefTable)
     # Roads of the world map by name without case.
-    roads: dict[str, Road] = field(default_factory=dict)
+    roads: RefTable = field(default_factory=RefTable)
     # The world map's palette, ambient light, and custom colours.
     world_map_style: WorldMapStyle = field(default_factory=WorldMapStyle)
     # Encounter maps by name without case, and the encounter in progress, if any.
-    maps: dict[str, EncounterMap] = field(default_factory=dict)
+    maps: RefTable = field(default_factory=RefTable)
     encounter: Encounter | None = None
     clock: Clock = field(default_factory=Clock)
     # The GM's latest background-music cue, if any. A cue belongs to the scene it was chosen in.
@@ -1001,7 +1087,7 @@ class CampaignState:
     weather_streak: int = 0
     start_season: str | None = None
     # The campaign's factions by stable id, such as the school's colleges.
-    factions: dict[str, Faction] = field(default_factory=dict)
+    factions: RefTable = field(default_factory=RefTable)
     # The campaign's tallies by tally id, then entry id, such as each House's points.
     tallies: dict[str, dict[str, int]] = field(default_factory=dict)
     # The award keys each tally has already paid out, so an award is never paid twice.
@@ -1020,6 +1106,11 @@ class CampaignState:
     # How many encounter experience pools have been made, so a new pool gets a stable key that
     # survives import.
     encounter_experience_count: int = 0
+    # Every entity's stable handle, rebuilt while the log is replayed.
+    refs: RefRegistry = field(default_factory=RefRegistry)
+    # The handles a creation payload stamped, by name without case, so replay uses them rather
+    # than deriving one. A 5.x log has none, which is why deriving is still the fallback.
+    stored_refs: dict[str, str] = field(default_factory=dict)
 
     def named(self, name: str) -> Place | Character | None:
         key = name_key(name)
@@ -1030,6 +1121,9 @@ class CampaignState:
         # A world's authored ids use hyphens, like "isthmus-town", while the place is named
         # "Isthmus Town". Fall back to a key that ignores case, punctuation, and separators so
         # either form finds the same object.
+        # BACKWARDS-COMPATIBILITY: 6 — a 5.x payload names its entity by the display name, and a
+        # world's authored id may not match it character for character. A 6.x payload carries a
+        # ref instead, so this branch is only reached by a log the conversion has not touched.
         loose = alias_key(name)
         for place in self.places.values():
             if alias_key(place.name) == loose:
@@ -1042,6 +1136,121 @@ class CampaignState:
             ),
             None,
         )
+
+    def by_ref(self, ref: str) -> Any | None:
+        """The entity a handle names, or None. This is the only lookup a tool needs."""
+        return self.refs.get(ref) if ref else None
+
+    def former_names(self, entity: Any) -> list[str]:
+        """The names an entity used to have, so a lookup still answers a player who uses one."""
+        return self.refs.former_names(entity)
+
+    def entity(self, ref: str, name: str) -> Any | None:
+        """The entity an event payload names.
+
+        A 6.x payload carries the handle, which survives a rename. A 5.x payload carries only the
+        name, which is still unique, so `named` answers it. The ref wins whenever it is present, so
+        a renamed entity is found by the handle its later events carry.
+        """
+        found = self.refs.get(ref) if ref else None
+        return found if found is not None else self.named(name)
+
+    def character(self, ref: str, name: str) -> Character | None:
+        """The character an event payload names, by handle first and display name second."""
+        found = self.entity(ref, name)
+        return found if isinstance(found, Character) else None
+
+    def place(self, ref: str, name: str) -> Place | None:
+        """The place an event payload names, by handle first and display name second."""
+        found = self.entity(ref, name)
+        return found if isinstance(found, Place) else None
+
+    def rename(self, old: str, new: str, ref: str = "") -> None:
+        """Change a character's or a place's display name everywhere the state holds it.
+
+        The handle does not change, so every tool call the GM already made still resolves. The
+        rename event carries that handle, which is what keeps it stable across a fold: the display
+        name it was derived from is gone by the end of the replay.
+        """
+        key = name_key(old)
+        if key in self.characters:
+            character = self.characters.pop(key)
+            character.ref = ref or character.ref or self.refs.claim("character", old)
+            self.refs.remember_former(character.ref, character.name)
+            character.name = new
+            self.characters[name_key(new)] = character
+            self._rename_character_references(old, new)
+            self.refs.renamed(old, character)
+        elif key in self.places:
+            place = replace(self.places.pop(key), name=new)
+            if not place.ref:
+                place = replace(place, ref=ref or self.refs.claim("place", old))
+            self.refs.remember_former(place.ref, old)
+            self.places[name_key(new)] = place
+            self._rename_place_references(old, new)
+            self.refs.renamed(old, place)
+
+    def _rename_character_references(self, old: str, new: str) -> None:
+        "Rewrite every stored name of a renamed character."
+        old_key, new_key = name_key(old), name_key(new)
+        known = self.known.pop(old_key, None)
+        if known is not None:
+            self.known[new_key] = replace(known, name=new)
+        for character in self.characters.values():
+            if name_key(character.employer) == old_key:
+                character.employer = new
+        for key, storyline in list(self.storylines.items()):
+            if old_key in {name_key(entry) for entry in storyline.characters}:
+                self.storylines[key] = replace(
+                    storyline,
+                    characters=tuple(
+                        new if name_key(entry) == old_key else entry
+                        for entry in storyline.characters
+                    ),
+                )
+        encounter = self.encounter
+        if encounter is not None:
+            encounter.order = [
+                new if name_key(entry) == old_key else entry for entry in encounter.order
+            ]
+            for key in ("cells", "sides", "attacked_with", "hit_with", "hit_targets"):
+                table = getattr(encounter, key, None)
+                if isinstance(table, dict) and old_key in table:
+                    table[new_key] = table.pop(old_key)
+            if encounter.acting is not None and name_key(encounter.acting) == old_key:
+                encounter.acting = new
+        if old_key in self.experience_award_keys:
+            self.experience_award_keys[new_key] = self.experience_award_keys.pop(old_key)
+        for pool in self.encounter_experience.values():
+            pool.party = [new if name_key(entry) == old_key else entry for entry in pool.party]
+            pool.defeated = tuple(
+                new if name_key(entry) == old_key else entry for entry in pool.defeated
+            )
+
+    def _rename_place_references(self, old: str, new: str) -> None:
+        "Rewrite every stored name of a renamed place."
+        old_key = name_key(old)
+        for character in self.characters.values():
+            if character.location is not None and name_key(character.location) == old_key:
+                character.location = new
+        for key, place in list(self.places.items()):
+            if place.parent is not None and name_key(place.parent) == old_key:
+                self.places[key] = replace(place, parent=new)
+        for key, known in list(self.known.items()):
+            if name_key(known.location) == old_key:
+                self.known[key] = replace(known, location=new)
+        for key, storyline in list(self.storylines.items()):
+            if old_key in {name_key(entry) for entry in storyline.locations}:
+                self.storylines[key] = replace(
+                    storyline,
+                    locations=tuple(
+                        new if name_key(entry) == old_key else entry
+                        for entry in storyline.locations
+                    ),
+                )
+        encounter = self.encounter
+        if encounter is not None and name_key(encounter.location) == old_key:
+            encounter.location = new
 
     def pcs(self) -> list[Character]:
         """Every player character in play, in the order they joined. Hirelings are not player

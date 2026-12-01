@@ -222,7 +222,7 @@ def test_the_orientation_names_the_peoples_and_a_places_majority(
     )
     assert "Peoples of this world: Dragonborn —" in text
     assert "Mossbell Hollow is mostly gnomes." in text
-    assert "Nim (Gnome;" in text
+    assert f"Nim [{_state(app, campaign_id).named('Nim').ref}] (Gnome;" in text
 
 
 def test_the_statblock_names_an_npcs_people(client_factory: Callable[[], TestClient], app: FastAPI):

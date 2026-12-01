@@ -29,6 +29,7 @@ from cygnusloom.services.inventory import (
     carry_item,
     carry_listed,
     character_named,
+    item_handle,
     tracks_inventory,
     used_slots,
 )
@@ -88,6 +89,7 @@ def place_object(
         campaign_id,
         ObjectPlaced(
             place=found.name,
+            ref=state.refs.claim("object", name or contents),
             contents=contents,
             currency=currency,
             item=item,
@@ -102,6 +104,7 @@ def place_object(
     db.commit()
     return {
         "id": event_id,
+        "ref": str(getattr(load_state(db, campaign_id).objects.get(event_id), "ref", "")),
         "place": found.name,
         "name": name,
         "contents": contents,
@@ -225,12 +228,16 @@ def take_object(
         ObjectTaken(object_id=obj.id, name=taker.name, contents=obj.contents, cause=cause),
     )
     db.commit()
-    return {
+    result: dict[str, Any] = {
         "object": _label(obj),
         "character": taker.name,
         "currency": obj.currency,
         "item": item,
     }
+    if item:
+        # An item taken is carried from here on, so the result names the handle it now has.
+        result["ref"] = item_handle(db, campaign_id, taker.name, item)
+    return result
 
 
 def _label(obj: WorldObject) -> str:

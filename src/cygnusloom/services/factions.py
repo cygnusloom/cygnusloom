@@ -117,6 +117,7 @@ def create_faction(
         FactionAdded(
             faction_id=faction_id,
             name=faction_name,
+            ref=state.refs.claim("faction", faction_name),
             description=bounded_text(description, "description", MAX_TEXT),
             trait=_optional(trait, "trait", MAX_NAME),
             tally=tally_id,
@@ -316,6 +317,7 @@ def _qualities(value: object) -> list[str]:
 
 def _asset_view(faction: Faction, asset: FactionAsset) -> dict[str, Any]:
     return {
+        "ref": asset.ref,
         "id": asset.id,
         "kind": asset.kind,
         "name": asset.name,
@@ -370,6 +372,7 @@ def add_faction_asset(
             asset_id=asset_id,
             asset_kind=definition.id,
             name=asset_name,
+            ref=state.refs.claim("asset", asset_name),
             category=definition.category,
             hp_max=definition.hp,
             hp=definition.hp,
@@ -568,6 +571,7 @@ def _view(
         else faction.points
     )
     return {
+        "ref": faction.ref,
         "id": faction.id,
         "name": faction.name,
         "description": faction.description,

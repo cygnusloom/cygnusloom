@@ -37,6 +37,7 @@ from .factories import (
     Rolls,
     character_named,
     close_opening,
+    handle_of,
     rules_for,
     tools_for,
 )
@@ -311,7 +312,12 @@ def test_no_change_tool_runs_after_a_refusal(
         id="call-2",
         name="cast_spell",
         arguments=json.dumps(
-            {"name": "Wren", "spell": "Sleep", "targets": ["Grub"], "center": "Grub"}
+            {
+                "name": handle_of(app, campaign_id, "Wren"),
+                "spell": "Sleep",
+                "targets": [handle_of(app, campaign_id, "Grub")],
+                "center": handle_of(app, campaign_id, "Grub"),
+            }
         ),
     )
     run = asyncio.run(run_tool(rules_for("dnd-srd-2024").tool_calls, request, None, ctx))
@@ -319,7 +325,11 @@ def test_no_change_tool_runs_after_a_refusal(
     assert "refused this turn" in json.loads(run.output)["error"]
     assert character_named(app, campaign_id, "Wren").counters["slot_1"] == before
 
-    lookup = ToolRequest(id="call-3", name="get_statblock", arguments=json.dumps({"name": "Wren"}))
+    lookup = ToolRequest(
+        id="call-3",
+        name="get_statblock",
+        arguments=json.dumps({"ref": handle_of(app, campaign_id, "Wren")}),
+    )
     run = asyncio.run(run_tool(rules_for("dnd-srd-2024").tool_calls, lookup, None, ctx))
     assert isinstance(run, ToolRun)
     assert json.loads(run.output)["name"] == "Wren"

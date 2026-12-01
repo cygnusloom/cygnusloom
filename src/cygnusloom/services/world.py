@@ -74,6 +74,7 @@ from cygnusloom.services import (
     encounters,
     morale,
     reactions,
+    refs,
     spell_targets,
 )
 from cygnusloom.services import attacks as attack_modifiers
@@ -84,6 +85,7 @@ from cygnusloom.services import counters as counters_service
 from cygnusloom.services import crafting as crafting_service
 from cygnusloom.services import experience as experience_service
 from cygnusloom.services import factions as factions_service
+from cygnusloom.services import find as find_service
 from cygnusloom.services import harm as harm_service
 from cygnusloom.services import improvements as improvements_service
 from cygnusloom.services import inventory as inventory_service
@@ -121,6 +123,7 @@ from cygnusloom.services.events import (
     PARTY_SIDE,
     PC_KIND,
     ActionRefused,
+    CharacterRenamed,
     CharacterRevived,
     CharacterSaved,
     CheckMade,
@@ -142,6 +145,7 @@ from cygnusloom.services.events import (
     ItemAmmoChanged,
     ItemRemoved,
     ItemUsesSet,
+    LocationRenamed,
     MarkSet,
     MaxChanged,
     ModuleUsed,
@@ -297,6 +301,11 @@ def _finish_reaction_save(pending: Mapping[str, Any], total: int) -> dict[str, A
 _REFUSAL_SAFE_TOOLS = frozenset(
     {"ooc", "speak", "set_music", "finish_state_step", "load_tool", "roll_dice", "refuse_action"}
 )
+
+
+def _with_article(phrase: str) -> str:
+    """A noun phrase with its article, so a refusal reads "spend an action" rather than "a action"."""
+    return f"{'an' if phrase[:1].lower() in 'aeiou' else 'a'} {phrase}"
 
 
 def _turn_tool_names(messages: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -3845,7 +3854,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                     state,
                     character.name,
                     player_control=player_control,
-                    action=f"spend a {resource.replace('_', ' ')}",
+                    action=f"spend {_with_article(resource.replace('_', ' '))}",
                 )
                 if error is not None:
                     raise InvalidInput(error)
@@ -4454,6 +4463,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     def _project_view(self, db: Any, name: str) -> dict[str, Any]:
         project = load_state(db, self.campaign_id).projects[name_key(name)]
         return {
+            "ref": project.ref,
             "name": project.name,
             "kind": project.kind,
             "kind_label": project.kind_label or project.kind,
@@ -4472,6 +4482,93 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         """The options chosen once for the campaign, such as its experience track."""
         with session_scope(self.engine) as db:
             return dict(load_state(db, self.campaign_id).options)
+
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The display name or content id a handle names, for a tool that takes a handle.
+
+        A campaign kind resolves in state; a content kind resolves in the rule set. `feature` is a
+        union: a rule set's features and the ones a character invented, which carry a `custom-`
+        prefix and so can never collide.
+        """
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+        found = refs.resolve(state, ref, kind, content=self._findable_content())
+        name = getattr(found, "name", "")
+        if name:
+            return name
+        return getattr(found, "id", "") or ref
+
+    def find(
+        self,
+        kind: str,
+        query: str = "",
+        max_price: float | None = None,
+    ) -> dict[str, Any]:
+        """Rows of one kind that match a query, each with the ref a tool argument needs.
+
+        An empty query lists the kind, so this doubles as the index of what exists. A miss names
+        the tool that would create the thing, so the GM never has to invent a ref.
+        """
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+        return find_service.find(
+            state,
+            kind,
+            query,
+            content=self._findable_content(),
+            max_price=max_price,
+        )
+
+    def _findable_content(self) -> dict[str, Any]:
+        """The content tables `find` can search, by kind."""
+        raw = self.items
+        if hasattr(raw, "marketplace"):
+            marketplace = raw.marketplace
+            items = {entry.id: entry for entry in (marketplace.items if marketplace else ())}
+        elif isinstance(raw, Mapping):
+            items = dict(raw)
+        else:
+            items = {}
+        return {
+            "item": items,
+            "monster": dict(self.monsters),
+            "condition": dict(self.conditions),
+            "feature": dict(self.character.features),
+            "move": dict(self.moves),
+        }
+
+    def rename(self, ref: str, name: str) -> dict[str, Any]:
+        """Change a character's or a place's display name, keeping its handle.
+
+        Players refer to characters and places by name, so a name has to stay unique and has to be
+        fixable. The handle is what keeps every earlier tool call pointing at the same entity.
+        """
+        wanted = name.strip()
+        if not wanted:
+            raise InvalidInput("a name is required")
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            found = state.by_ref(ref.strip())
+            if found is None or found.kind_of not in {"character", "place"}:
+                raise InvalidInput(
+                    f"there is no character or place with ref {ref!r}; "
+                    "use find to get one"
+                )
+            existing = state.named(wanted)
+            if existing is not None and existing is not found:
+                what = "location" if existing.kind_of == "place" else "character"
+                raise InvalidInput(
+                    f"the name {wanted!r} is already used by the {what} {existing.name!r}; "
+                    "choose another name"
+                )
+            event = CharacterRenamed if found.kind_of == "character" else LocationRenamed
+            record(
+                db,
+                self.campaign_id,
+                event(ref=found.ref, before=found.name, after=wanted),
+            )
+            db.commit()
+        return {"ref": found.ref, "name": wanted, "before": found.name, "kind": found.kind_of}
 
     def lookup_move(self, move: str) -> dict[str, Any]:
         """A move's full definition, so the GM can see when it triggers and what its bands do."""

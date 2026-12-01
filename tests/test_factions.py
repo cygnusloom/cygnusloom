@@ -229,8 +229,8 @@ def test_the_world_state_lists_factions_with_traits_and_points(
     text = world_state_text(state, rules.campaign, tallies=rules.tallies)
 
     assert (
-        "Factions: Ember College (Fire): 0 College Cup; "
-        "Tide College (Water): 5 College Cup." in text
+        "Factions: Ember College [ember-college] (Fire): 0 College Cup; "
+        "Tide College [tide-college] (Water): 5 College Cup." in text
     )
 
 

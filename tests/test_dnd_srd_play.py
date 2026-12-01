@@ -41,6 +41,7 @@ from .factories import (
     close_opening,
     create_campaign_direct,
     create_character_direct,
+    handle_of,
     rules_for,
     signed_in_client,
     tools_for,
@@ -453,7 +454,7 @@ def test_a_player_attack_prompts_for_the_players_own_d20(
         arguments=json.dumps(
             {
                 "prompt": "Roll your greatsword attack against the goblin.",
-                "target": "Foe",
+                "target": handle_of(client.app, campaign_id, "Foe"),
                 "weapon": "Greatsword",
             }
         ),

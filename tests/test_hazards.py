@@ -12,6 +12,7 @@ import pytest
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import CharacterSaved, ConditionAdded, Harmed
 from cygnusloom.services.tools import Ask, RollAnswer, ToolRequest, run_tool
+from tests.factories import handle_for
 from tests.test_combat import Rolls
 from tests.test_wwn_combat import (
     FOE,
@@ -117,7 +118,7 @@ def test_a_trap_catches_the_player_character_through_their_own_save(client_facto
         name="player_roll_save",
         arguments=json.dumps(
             {
-                "character": PC,
+                "character": handle_for(tools, PC),
                 "save": "evasion",
                 "cause": "a hidden pit trap",
                 "prompt": "Roll an Evasion save against the pit.",

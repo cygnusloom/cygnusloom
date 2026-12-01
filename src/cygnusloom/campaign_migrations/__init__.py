@@ -31,15 +31,17 @@ from cygnusloom.services.events import (
     EVENT_TYPES,
     CampaignConverted,
     CampaignState,
+    invalidate_state_cache,
     load_state,
     record,
 )
 
-from . import v3, v4
+from . import v3, v4, v5
 
 STEPS: Mapping[int, ModuleType] = {
     v3.FROM_MAJOR: v3,
     v4.FROM_MAJOR: v4,
+    v5.FROM_MAJOR: v5,
 }
 
 
@@ -116,6 +118,9 @@ def convert_campaign(
                     f"for event kind {row.kind!r}"
                 )
         db.flush()
+        # A rewritten row keeps its id and seq, so the fold cache cannot tell it changed and would
+        # hand back the 5.x state. Drop it before the replay that validates the conversion.
+        invalidate_state_cache(campaign_id, db.get_bind())
 
         try:
             state = load_state(db, campaign_id)

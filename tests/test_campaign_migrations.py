@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI
@@ -15,7 +16,7 @@ from cygnusloom.db.models import Campaign, Event
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.services import campaign_files
 from cygnusloom.services.events import NoteAdded, NoteUpdated, is_hidden, record
-from tests.conftest import csrf_token, make_app
+from tests.conftest import content_library, csrf_token, make_app
 from tests.factories import (
     WWN_STATS,
     campaign_ready_fast,
@@ -23,6 +24,7 @@ from tests.factories import (
     create_campaign_direct,
     create_character_direct,
     db,
+    handle_of,
     pinned_stats,
     signed_in_client,
 )
@@ -691,7 +693,7 @@ def test_conversion_starts_a_waiting_player_turn(tmp_path, settings: Settings, c
     from tests.test_encounters import _call, _encounter, _encounter_with
 
     client, campaign_id = _encounter_with(client_factory, columns=10, rows=10)
-    _call(client.app, campaign_id, "remove_participant", {"name": "Pip"})
+    _call(client.app, campaign_id, "remove_participant", {"ref": handle_of(client.app, campaign_id, "Pip")})
     assert _encounter(client.app, campaign_id).encounter.acting is None
     document = _v4_document(client, campaign_id)
 
@@ -702,3 +704,38 @@ def test_conversion_starts_a_waiting_player_turn(tmp_path, settings: Settings, c
     assert _encounter(target.app, new_id).encounter.acting == "Ada"
     kinds = [row.kind for row in _events(target.app, new_id)]
     assert kinds[-2:] == ["encounter.turn_begun", "campaign.converted"]
+
+
+def _row(seq: int, kind: str, **payload: Any) -> Event:
+    return Event(
+        campaign_id=1,
+        seq=seq,
+        kind=kind,
+        channel="log",
+        payload=json.dumps(payload),
+        created_at=datetime.now(UTC),
+    )
+
+
+def test_the_conversion_stamps_a_handle_on_every_creation_payload(app: FastAPI) -> None:
+    """A 5.x log has only display names, so the 5->6 step writes the handle the campaign keeps."""
+    rows = [
+        _row(1, "location.added", name="The Old Mill", description="A mill."),
+        _row(2, "npc.added", name="Brin Gallowcap", location="The Old Mill"),
+    ]
+    campaign = Campaign(id=1, owner_id=1, name="x", rule_set="rolltest", world_template="testland")
+    campaign_migrations.v5.rewrite(rows, content_library(), campaign)
+
+    assert [json.loads(row.payload)["ref"] for row in rows] == ["the-old-mill", "brin-gallowcap"]
+
+
+def test_the_conversion_hands_out_handles_in_log_order() -> None:
+    """Two things that would slug the same name get the same handles the live engine gives."""
+    rows = [
+        _row(1, "location.added", name="Old Mill", description="A mill."),
+        _row(2, "faction.added", name="Old Mill"),
+    ]
+    campaign = Campaign(id=1, owner_id=1, name="x", rule_set="rolltest", world_template="testland")
+    campaign_migrations.v5.rewrite(rows, content_library(), campaign)
+
+    assert [json.loads(row.payload)["ref"] for row in rows] == ["old-mill", "old-mill-2"]

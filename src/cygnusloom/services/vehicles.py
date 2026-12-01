@@ -39,6 +39,7 @@ def _find(state: Any, name: str) -> Vehicle | None:
 
 def vehicle_view(vehicle: Vehicle) -> dict[str, Any]:
     return {
+        "ref": vehicle.ref,
         "id": vehicle.id,
         "name": vehicle.name,
         "definition": vehicle.definition,
@@ -77,12 +78,14 @@ def create_vehicle(
 ) -> dict[str, Any]:
     definition = _definition(definition_name, definitions)
     display = name.strip() or definition.name
+    state = load_state(db, campaign_id)
     record(
         db,
         campaign_id,
         VehicleAdded(
             id=alias_key(display),
             name=display,
+            ref=state.refs.claim("vehicle", display),
             definition=definition.id,
             description=definition.description,
             speed=definition.speed,

@@ -33,6 +33,8 @@ from tests.factories import (
     create_campaign,
     create_character,
     db,
+    handle_for,
+    handle_of,
     open_campaign,
     send_message,
     signed_in_client,
@@ -180,7 +182,7 @@ def test_academia_move_prompts_for_the_players_own_dice(
             {
                 "prompt": "Roll to cast your spell.",
                 "move": "cast_a_spell",
-                "character": NAME,
+                "character": handle_for(tools, NAME),
             }
         ),
     )
@@ -212,7 +214,7 @@ def test_a_seven_to_nine_spell_asks_the_player_to_choose(
                         "arguments": {
                             "prompt": "Roll to cast your spell.",
                             "move": "cast_a_spell",
-                            "character": NAME,
+                            "character": handle_of(app, campaign_id, NAME),
                         },
                     }
                 ]

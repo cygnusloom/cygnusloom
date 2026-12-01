@@ -8,6 +8,7 @@ from sqlmodel import Session
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import load_state
 from cygnusloom.services.market import listed_item
+from tests.factories import handle_for
 from tests.test_attack_modifiers import _run, _struck
 from tests.test_campaigns import _create_character
 from tests.test_character_creation import (
@@ -108,5 +109,9 @@ def test_the_tool_path_resolves_a_carried_weapons_dice(client_factory):
     tools.give_item(PC, "Cutlass", damage="1d8")
     _foe(tools, "Bo")
     take_turn(tools, PC)
-    ask = _run(tools, "player_attack", {"target": "Bo", "weapon": "Cutlass", "prompt": "Roll."})
+    ask = _run(
+        tools,
+        "player_attack",
+        {"target": handle_for(tools, "Bo"), "weapon": "Cutlass", "prompt": "Roll."},
+    )
     assert (ask.text, ask.dice) == ("Roll.", "1d8")

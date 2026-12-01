@@ -28,8 +28,8 @@ from tests.test_library_strictness import _core, _ruleset, _write
 KEPT_PYTHON = {
     "create_location",
     "lookup_rule",
-    "list_lookups",
     "refuse_action",
+    "rename",
     "speak",
     "ooc",
 }
@@ -477,6 +477,10 @@ class _ArmorWorld:
     def __init__(self) -> None:
         self.calls: list[tuple[str, int]] = []
 
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The stub has no campaign, so a handle is already the name it would resolve to."""
+        return ref
+
     def set_armor(self, name: str, armor: int) -> dict[str, Any]:
         self.calls.append((name, armor))
         return {"character": name, "armor": armor}
@@ -495,6 +499,10 @@ class _SpellWorld:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str]] = []
+
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The stub has no campaign, so a handle is already the name it would resolve to."""
+        return ref
 
     def give_spell_item(
         self, name: str, spell: str, description: str, *, role: str
@@ -520,6 +528,10 @@ class _MonsterWorld:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+
+    def resolve_ref(self, ref: str, kind: str) -> str:
+        """The stub has no campaign, so a handle is already the name it would resolve to."""
+        return ref
 
     def create_monster(
         self,

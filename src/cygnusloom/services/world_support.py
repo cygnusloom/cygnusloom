@@ -175,6 +175,18 @@ IN_DUNGEON = "in_dungeon"
 MOVE_MODES = (OVERLAND, IN_SETTLEMENT, IN_DUNGEON)
 
 
+def _made(db: Session, campaign_id: int, table: str, name: str) -> str:
+    """The handle the log gave the entity just made under this name.
+
+    A create answers with the handle of the thing it made, so the GM never has to guess one when
+    it acts on that thing next. The fold assigns handles, so this reads the log back rather than
+    deriving the handle a second time; `record` has already flushed the row, so the state this
+    loads includes it even before the caller commits.
+    """
+    made = getattr(load_state(db, campaign_id), table).get(name)
+    return str(getattr(made, "ref", ""))
+
+
 def seed_campaign(
     db: Session,
     campaign_id: int,
@@ -202,6 +214,9 @@ def seed_campaign(
         requested = world.start.season if world.start is not None else None
         season = wilderness_service.start_season_for(wilderness, requested)
         record(db, campaign_id, SeasonSet(season=season))
+    # The handles a seed is given are claimed here rather than derived later, so a campaign
+    # that adds a thing of its own with a seeded name cannot take one from it.
+    state = load_state(db, campaign_id)
     # A place can be declared before the place it is inside, so every name is known first.
     names = {spot.id: spot.name for spot in world.locations}
     for spot in world.locations:
@@ -221,6 +236,7 @@ def seed_campaign(
                 routes={key: dict(route) for key, route in spot.routes.items()},
                 location_id=spot.id,
                 majority_species=spot.majority_species,
+                ref=state.refs.claim("place", spot.name),
             ),
         )
     for region in world.regions:
@@ -235,6 +251,7 @@ def seed_campaign(
                 pattern=region.pattern,
                 ink=region.ink,
                 label=region.label,
+                ref=state.refs.claim("region", region.name),
             ),
         )
     for road in world.roads:
@@ -246,6 +263,7 @@ def seed_campaign(
                 road_kind=road.kind,
                 points=[[x, y] for x, y in road.points],
                 discovered=road.discovered,
+                ref=state.refs.claim("road", road.name),
             ),
         )
     for npc in world.npcs:
@@ -274,6 +292,7 @@ def seed_campaign(
         )
         if base is not None:
             event = _with_statblock(event, base)
+        event = replace(event, ref=state.refs.claim("character", event.name))
         record(db, campaign_id, event)
         if base is None and not event.story_only:
             _initialize_generated_defense(
@@ -638,6 +657,7 @@ def create_player_character(
             name=name,
             pronouns=pronouns,
             player_id=player_id,
+            ref=load_state(db, campaign_id).refs.claim("character", name),
             **fields,
         ),
     )
@@ -699,7 +719,12 @@ def create_player_character(
             campaign_id,
             OpeningStarted(player_id=player_id),
         )
-    return {"created": "pc", "name": name, "location": None}
+    return {
+        "created": "pc",
+        "ref": _made(db, campaign_id, "characters", name),
+        "name": name,
+        "location": None,
+    }
 
 
 def create_party_hireling(
@@ -783,6 +808,7 @@ def create_party_hireling(
             name=event.name,
             employer=boss.name,
             wage=wage,
+            ref=state.refs.claim("character", event.name),
             location=event.location,
             description=event.description,
             personality=event.personality,
@@ -853,6 +879,7 @@ def create_party_hireling(
         record(db, campaign_id, ArmorSet(name=name, armor=min(armor, cap)))
     return {
         "created": "hireling",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "employer": boss.name,
         "wage": wage,
@@ -922,11 +949,13 @@ def create_location(
             summary=summary_text,
             majority_species=majority_species,
             site_type=site_type or None,
+            ref=state.refs.claim("place", name),
         ),
     )
     db.commit()
     result: dict[str, Any] = {
         "created": "location",
+        "ref": _made(db, campaign_id, "places", name),
         "name": name,
         "discovered": discovered,
     }
@@ -1031,9 +1060,11 @@ def create_region(
             pattern=chosen_pattern,
             ink=chosen_ink,
             label=chosen_label,
+            ref=state.refs.claim("region", name),
         ),
     )
     db.commit()
+    result["ref"] = _made(db, campaign_id, "regions", name)
     return result
 
 
@@ -1225,11 +1256,13 @@ def create_road(
             road_kind=road_kind,
             points=[[x, y] for x, y in corners],
             discovered=discovered,
+            ref=state.refs.claim("road", name),
         ),
     )
     db.commit()
     return {
         "created": "road",
+        "ref": _made(db, campaign_id, "roads", name),
         "name": name,
         "kind": road_kind,
         "discovered": discovered,
@@ -1423,9 +1456,11 @@ def create_npc(
     )
     if base is not None:
         event = _with_statblock(event, base)
+    event = replace(event, ref=state.refs.claim("character", event.name))
     record(db, campaign_id, event)
     result = {
         "created": "npc",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "location": event.location,
         "personality": event.personality,
@@ -1509,6 +1544,7 @@ def hire_hireling(
             name=event.name,
             employer=boss.name,
             wage=wage,
+            ref=state.refs.claim("character", event.name),
             location=event.location,
             description=event.description,
             personality=event.personality,
@@ -1754,11 +1790,13 @@ def create_monster(
         rules=list(rules) if rules is not None else (list(base.rules) if base else []),
         skills=dict(base.skills) if base else {},
         large_group=(detachment if detachment is not None else bool(base and base.large_group)),
+        ref=state.refs.claim("character", name),
     )
     record(db, campaign_id, event)
     db.commit()
     return {
         "created": "monster",
+        "ref": _made(db, campaign_id, "characters", event.name),
         "name": event.name,
         "location": event.location,
         "template": base.id if base else None,
@@ -2537,7 +2575,10 @@ def add_note(
         # A note may label a topic that is not yet a place or character. Keep the written label
         # rather than throwing the fact away; page links only appear when the name matches later.
         subject_name = entry.name if entry is not None else label
-    note_id = record(db, campaign_id, NoteAdded(text=text, subject=subject_name))
+    handle = state.refs.claim("note", subject_name or text[:24])
+    note_id = record(
+        db, campaign_id, NoteAdded(text=text, subject=subject_name, ref=handle)
+    )
     db.commit()
     return {
         "noted": True,
@@ -2675,6 +2716,7 @@ def _storyline_text(value: object, label: str, limit: int) -> str:
 def _storyline_payload(state: CampaignState, storyline: Storyline) -> dict[str, Any]:
     focused = state.focused_storyline()
     return {
+        "ref": storyline.ref,
         "id": storyline.id,
         "name": storyline.name,
         "summary": storyline.summary,
@@ -2729,6 +2771,7 @@ def create_storyline(
         campaign_id,
         StorylineCreated(
             name=name,
+            ref=state.refs.claim("storyline", name),
             summary=summary,
             plot=_storyline_text(plot, "plot", MAX_TEXT) if plot is not None else "",
             characters=_storyline_links(characters, "characters") or [],
@@ -2748,6 +2791,7 @@ def create_storyline(
     db.commit()
     return {
         "created": "storyline",
+        "ref": load_state(db, campaign_id).storylines[storyline_id].ref,
         "id": storyline_id,
         "name": name,
         "active": True,
@@ -3299,12 +3343,12 @@ def _ensure_free_name(state: CampaignState, name: str) -> None:
     if isinstance(existing, Place):
         raise InvalidInput(
             f"the name {name!r} is already used by the location {existing.name!r}; "
-            "use update_location to change it, or choose another name"
+            "use rename to change it, or choose another name"
         )
     if isinstance(existing, Character):
         raise InvalidInput(
             f"the name {name!r} is already used by the character {existing.name!r}; "
-            "use update_npc to change it, or choose another name"
+            "use rename to change it, or choose another name"
         )
 
 

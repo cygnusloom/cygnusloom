@@ -42,7 +42,9 @@ def _tools(app: FastAPI, campaign_id: int) -> world.WorldTools:
 
 
 def _seeded_names() -> set[str]:
-    return {region.name.lower() for region in LIBRARY.setting_template("twin-lakes").regions}
+    """The handles a seeded region gets: its name, slugged."""
+
+    return {region.name for region in LIBRARY.setting_template("twin-lakes").regions}
 
 
 def test_bundled_twin_lakes_regions_are_seeded(
@@ -50,11 +52,12 @@ def test_bundled_twin_lakes_regions_are_seeded(
 ):
     campaign_id = _twin_lakes(client_factory)
     regions = _state(app, campaign_id).regions
-    assert set(regions) == _seeded_names()
+    # Keys are handles, which a name shared with a place can suffix, so the names are what compare.
+    assert {region.name for region in regions.values()} == _seeded_names()
     assert len(regions) == 12
     assert all(isinstance(region, Region) for region in regions.values())
     assert all(region.terrain in CAIRN.world_terrain for region in regions.values())
-    assert regions["west lake"].terrain == "lake"
+    assert regions["west-lake"].terrain == "lake"
     assert regions["east lake"].terrain == "lake"
 
 
@@ -129,6 +132,7 @@ def test_gm_creates_a_region_and_it_is_saved_for_the_campaign(
     result = _tools(app, campaign_id).create_region("Dark Mere", "lake", SQUARE_OFF_THE_MAP)
     assert result == {
         "created": "region",
+        "ref": "dark-mere",
         "name": "Dark Mere",
         "terrain": "lake",
         "discovered": False,
@@ -167,7 +171,12 @@ def test_a_place_needs_ground_for_the_buffer_around_it(
     with pytest.raises(InvalidInput, match="is not on the map's terrain"):
         tools.create_location(name="Shore Hut", description="A hut.", x=23.8, y=22.0)
     created = tools.create_location(name="Mere Hut", description="A hut.", x=22.0, y=22.0)
-    assert created == {"created": "location", "name": "Mere Hut", "discovered": False}
+    assert created == {
+        "created": "location",
+        "ref": "mere-hut",
+        "name": "Mere Hut",
+        "discovered": False,
+    }
 
 
 def test_region_names_are_unique(client_factory: Callable[[], TestClient], app: FastAPI):
@@ -256,7 +265,7 @@ def test_region_shapes_must_be_valid_polygons(client_factory: Callable[[], TestC
     bow_tie = [[0, 0], [2, 2], [2, 0], [0, 2]]
     with pytest.raises(InvalidInput, match="the region"):
         tools.create_region("Bow", "lake", bow_tie)
-    assert _state(app, campaign_id).regions.keys() == _seeded_names()
+    assert {region.name for region in _state(app, campaign_id).regions.values()} == _seeded_names()
 
 
 def test_force_must_be_true_or_false(client_factory: Callable[[], TestClient], app: FastAPI):

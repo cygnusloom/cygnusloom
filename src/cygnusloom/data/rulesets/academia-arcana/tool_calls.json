@@ -12,7 +12,9 @@
           "description": "The move to read."
         }
       },
-      "required": ["move"]
+      "required": [
+        "move"
+      ]
     }
   },
   {
@@ -32,7 +34,8 @@
         },
         "character": {
           "type": "string",
-          "description": "The name of the player character who rolls."
+          "ref_kind": "character",
+          "description": "The player character who rolls. Its ref, from find or the world state."
         },
         "modifier": {
           "type": "integer",
@@ -48,7 +51,11 @@
           "description": "The spell being cast, when the move is a spell."
         }
       },
-      "required": ["prompt", "move", "character"]
+      "required": [
+        "prompt",
+        "move",
+        "character"
+      ]
     },
     "player_input": {
       "param": "roll",
@@ -65,7 +72,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "counter": {
           "type": "string",
@@ -77,7 +85,11 @@
           "description": "How much to add (positive) or remove (negative)."
         }
       },
-      "required": ["character", "counter", "change"]
+      "required": [
+        "character",
+        "counter",
+        "change"
+      ]
     }
   },
   {
@@ -88,7 +100,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "option": {
           "type": "string",
@@ -102,11 +115,15 @@
         },
         "feature": {
           "type": "string",
+          "ref_kind": "feature",
           "enum_from": "features",
-          "description": "The feature to learn, for the spell, subject, or talent option."
+          "description": "The feature to learn, for the spell, subject, or talent option. Its ref, from find or the world state."
         }
       },
-      "required": ["character", "option"]
+      "required": [
+        "character",
+        "option"
+      ]
     }
   },
   {
@@ -121,7 +138,9 @@
           "description": "Which period ends."
         }
       },
-      "required": ["period"]
+      "required": [
+        "period"
+      ]
     }
   },
   {
@@ -132,7 +151,8 @@
       "properties": {
         "character": {
           "type": "string",
-          "description": "The name of the player character."
+          "ref_kind": "character",
+          "description": "The player character. Its ref, from find or the world state."
         },
         "relation": {
           "type": "string",
@@ -148,7 +168,12 @@
           "description": "true to make them this relation, false to end it."
         }
       },
-      "required": ["character", "relation", "other", "added"]
+      "required": [
+        "character",
+        "relation",
+        "other",
+        "added"
+      ]
     }
   },
   {
@@ -175,13 +200,6 @@
     "id": "abandon_project",
     "extends": "core:tool_call/abandon_project",
     "description": "Give up a class challenge or research effort."
-  },
-  {
-    "type": "tool_call",
-    "id": "list_projects",
-    "extends": "core:tool_call/list_projects",
-    "lookup": true,
-    "description": "List every class challenge and research effort with its progress, notes, and whether it is complete or abandoned."
   },
   {
     "type": "tool_call",
@@ -218,21 +236,6 @@
     "extends": "core:tool_call/rest_history",
     "patch": {
       "description": "Look up the party's recent rests and each character's last full rest."
-    }
-  },
-  {
-    "type": "tool_call",
-    "id": "search_marketplace",
-    "extends": "core:tool_call/search_marketplace",
-    "patch": {
-      "description": "Find goods for sale by words in their name, category, or description. Every word in the query must appear. Each item gives its price in silver, size, and description. Use these prices when a character buys with buy_item.",
-      "parameters": {
-        "properties": {
-          "query": {
-            "description": "Words to look for, such as 'parchment', 'reagents', or 'lantern'."
-          }
-        }
-      }
     }
   },
   {
@@ -303,11 +306,6 @@
   {
     "type": "tool_call",
     "id": "dismiss_hireling",
-    "disabled": true
-  },
-  {
-    "type": "tool_call",
-    "id": "search_monster",
     "disabled": true
   }
 ]

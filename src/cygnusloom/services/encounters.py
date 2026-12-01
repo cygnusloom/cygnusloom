@@ -10,7 +10,6 @@ import heapq
 import random
 import re
 from collections.abc import Callable, Mapping, Sequence
-from difflib import get_close_matches
 from typing import Any
 
 from sqlmodel import Session
@@ -141,10 +140,9 @@ def _map_named(state: CampaignState, name: str) -> EncounterMap:
         # Local maps are commonly authored with a suffix, while the GM often names the place.
         entry = state.maps.get(name_key(f"{name} local map"))
     if entry is None:
-        names = [encounter_map.name for encounter_map in state.maps.values()]
-        hint = get_close_matches(name, names, n=3, cutoff=0.6)
-        extra = f"; did you mean {', '.join(repr(option) for option in hint)}?" if hint else ""
-        raise InvalidInput(f"there is no encounter map named {name!r}{extra}")
+        refs = sorted(encounter_map.ref for encounter_map in state.maps.values())
+        shown = ", ".join(refs) if refs else "no map has been created yet"
+        raise InvalidInput(f"there is no map with ref {name!r}; the map refs are {shown}")
     return entry
 
 
@@ -440,6 +438,7 @@ def create_map(
     description = bounded_text(description, "description", MAX_MAP_TEXT)
     event = MapCreated(
         name=name,
+        ref=state.refs.claim("map", name),
         location=place.name,
         columns=columns,
         rows=rows,
@@ -456,6 +455,8 @@ def create_map(
     db.commit()
     result: dict[str, Any] = {
         "created": "encounter map",
+        # The GM addresses this map by its handle from here on, so the create answers with it.
+        "ref": str(getattr(load_state(db, campaign_id).maps.get(name), "ref", "")),
         "name": name,
         "location": place.name,
         "columns": columns,

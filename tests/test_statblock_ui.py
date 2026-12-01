@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from cygnusloom.services.events import CharacterDied, record
-from tests.factories import signed_in_client
+from tests.factories import handle_of, signed_in_client
 from tests.test_campaigns import _campaign_id, _place_pc
 from tests.test_combat import FULL_STATS, PC, YARD, _fight_client, _foe
 from tests.test_encounter_marks import MAP, TOWN
@@ -101,19 +101,19 @@ def test_the_local_map_roster_links_people_but_not_props(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _cairn_call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 3, "row": 4},
     )
     _cairn_call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Wooden Crate", "column": 6, "row": 3},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Wooden Crate", "column": 6, "row": 3},
     )
 
     page = client.get(f"/campaigns/{campaign_id}").text

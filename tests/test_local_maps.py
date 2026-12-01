@@ -17,7 +17,7 @@ from cygnusloom.services import encounters, views
 from cygnusloom.services.campaigns import campaign_transcript
 from cygnusloom.services.events import CellMark, name_key
 from tests.conftest import content_library
-from tests.factories import open_campaign
+from tests.factories import handle_of, open_campaign
 from tests.test_encounter_marks import (
     MAP,
     TOWN,
@@ -38,7 +38,7 @@ def _create_local_map(client: TestClient, campaign_id: int, template: str = "tav
         "create_local_map",
         {
             "name": MAP,
-            "location": TOWN,
+            "location": handle_of(client.app, campaign_id, TOWN),
             "description": "The common room, with its tables and hearth.",
             "template": template,
         },
@@ -72,7 +72,7 @@ def test_a_local_map_can_paint_regions_and_place_tokens_in_one_call(
         "create_local_map",
         {
             "name": MAP,
-            "location": TOWN,
+            "location": handle_of(client.app, campaign_id, TOWN),
             "description": "The common room.",
             "template": "tavern",
             "regions": [
@@ -118,13 +118,13 @@ def test_a_token_marks_where_an_npc_stands_and_carries_into_the_encounter(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     placed = _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 3, "row": 4},
     )
     assert placed["placed"] == "Pip"
     assert placed["columns"] == 14
@@ -134,8 +134,8 @@ def test_a_token_marks_where_an_npc_stands_and_carries_into_the_encounter(
     state = open_campaign(client.app, campaign_id)
     assert state.maps[name_key(MAP)].tokens[name_key("Pip")] == (3, 4)
 
-    _call(client.app, campaign_id, "start_encounter", {"map": MAP})
-    _call(client.app, campaign_id, "add_participant", {"name": "Pip"})
+    _call(client.app, campaign_id, "start_encounter", {"map": handle_of(client.app, campaign_id, MAP)})
+    _call(client.app, campaign_id, "add_participant", {"ref": handle_of(client.app, campaign_id, "Pip")})
     state = open_campaign(client.app, campaign_id)
     assert state.encounter is not None
     assert state.encounter.cells[name_key("Pip")] == (3, 4)
@@ -151,14 +151,14 @@ def test_moving_a_token_reports_the_cell_it_left(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 3, "row": 4},
     )
     assert "moved_from" not in first
     moved = _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 5, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 5, "row": 4},
     )
     assert moved["column"] == 5
     assert moved["moved_from"] == {"column": 3, "row": 4}
@@ -166,7 +166,7 @@ def test_moving_a_token_reports_the_cell_it_left(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 5, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 5, "row": 4},
     )
     assert "moved_from" not in stayed
 
@@ -181,13 +181,13 @@ def test_token_movement_appears_in_the_player_transcript(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 3, "row": 4},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 5, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 5, "row": 4},
     )
 
     page = client.get(f"/campaigns/{campaign_id}").text
@@ -209,20 +209,20 @@ def test_an_npc_token_movement_is_left_to_the_narration(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Nib", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Nib", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     assert created["created"] == "npc"
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Nib", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Nib", "column": 3, "row": 4},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Nib", "column": 5, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Nib", "column": 5, "row": 4},
     )
 
     page = client.get(f"/campaigns/{campaign_id}").text
@@ -232,7 +232,7 @@ def test_an_npc_token_movement_is_left_to_the_narration(
     state = open_campaign(client.app, campaign_id)
     assert state.maps[name_key(MAP)].tokens[name_key("Nib")] == (5, 4)
 
-    _call(client.app, campaign_id, "remove_map_token", {"map": MAP, "name": "Nib"})
+    _call(client.app, campaign_id, "remove_map_token", {"map": handle_of(client.app, campaign_id, MAP), "name": "Nib"})
     state = open_campaign(client.app, campaign_id)
     assert name_key("Nib") not in state.maps[name_key(MAP)].tokens
     lines = [
@@ -258,14 +258,14 @@ def test_an_npc_move_is_left_to_the_narration(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Nib", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Nib", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     assert created["created"] == "npc"
     moved = _call(
         client.app,
         campaign_id,
         "move_actor",
-        {"name": "Nib", "location": "Far Ledge", "mode": "in_settlement"},
+        {"name": handle_of(client.app, campaign_id, "Nib"), "location": handle_of(client.app, campaign_id, "Far Ledge"), "mode": "in_settlement"},
     )
     assert moved.get("location") == "Far Ledge", moved
 
@@ -318,7 +318,7 @@ def test_a_local_map_can_be_named_by_its_place_without_the_suffix(
         "create_local_map",
         {
             "name": map_name,
-            "location": TOWN,
+            "location": handle_of(client.app, campaign_id, TOWN),
             "description": "A room with a map named with its suffix.",
             "template": "tavern",
         },
@@ -328,7 +328,7 @@ def test_a_local_map_can_be_named_by_its_place_without_the_suffix(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "A token", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, map_name), "name": "A token", "column": 3, "row": 4},
     )
 
     assert placed["map"] == map_name
@@ -344,15 +344,15 @@ def test_a_map_token_can_be_removed(client_factory: Callable[[], TestClient]):
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 3, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 3, "row": 4},
     )
-    removed = _call(client.app, campaign_id, "remove_map_token", {"map": MAP, "name": "Pip"})
+    removed = _call(client.app, campaign_id, "remove_map_token", {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip"})
     assert removed["removed"] == "Pip"
     state = open_campaign(client.app, campaign_id)
     assert name_key("Pip") not in state.maps[name_key(MAP)].tokens
@@ -368,13 +368,13 @@ def test_the_local_map_view_shows_the_characters_in_the_room(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 2, "row": 1},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
     state = open_campaign(client.app, campaign_id)
     player = state.pc()
@@ -402,7 +402,7 @@ def test_the_local_map_view_shows_the_characters_in_the_room(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Ada", "column": 5, "row": 5},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Ada", "column": 5, "row": 5},
     )
     state = open_campaign(client.app, campaign_id)
     view = encounters.local_map_view(
@@ -429,19 +429,19 @@ def test_a_token_left_at_another_place_is_not_shown_on_the_map(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 2, "row": 1},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
     _call(
         client.app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": "Pip", "location": "Spore Bridge"},
+        {"mode": "in_settlement", "name": handle_of(client.app, campaign_id, "Pip"), "location": handle_of(client.app, campaign_id, "Spore Bridge")},
     )
     state = open_campaign(client.app, campaign_id)
     player = state.pc()
@@ -472,7 +472,7 @@ def test_a_character_inside_a_place_can_be_placed_on_its_map(
         {
             "name": "The Drowsy Cap",
             "description": "A tavern under the oak.",
-            "parent": TOWN,
+            "parent": handle_of(client.app, campaign_id, TOWN),
         },
     )
     _call(
@@ -481,7 +481,7 @@ def test_a_character_inside_a_place_can_be_placed_on_its_map(
         "create_npc",
         {
             "name": "Pip",
-            "location": "The Drowsy Cap",
+            "location": handle_of(client.app, campaign_id, "The Drowsy Cap"),
             "description": "A scruffy courier.",
         },
     )
@@ -489,7 +489,7 @@ def test_a_character_inside_a_place_can_be_placed_on_its_map(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 4, "row": 4},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 4, "row": 4},
     )
     assert placed["placed"] == "Pip"
     state = open_campaign(client.app, campaign_id)
@@ -517,7 +517,7 @@ def test_moving_to_a_place_with_a_local_map_places_the_character(
         client.app,
         campaign_id,
         "move_actor",
-        {"name": "Ada", "location": TOWN, "mode": "in_settlement"},
+        {"name": handle_of(client.app, campaign_id, "Ada"), "location": handle_of(client.app, campaign_id, TOWN), "mode": "in_settlement"},
     )
     assert "error" not in moved, moved
     assert moved["map_positions"][0]["name"] == "Ada"
@@ -552,7 +552,11 @@ def test_a_parent_map_does_not_list_people_from_a_child_places_map(
         client.app,
         campaign_id,
         "create_location",
-        {"name": "The Drowsy Cap", "description": "A tavern under the oak.", "parent": TOWN},
+        {
+            "name": "The Drowsy Cap",
+            "description": "A tavern under the oak.",
+            "parent": handle_of(client.app, campaign_id, TOWN),
+        },
     )
     _call(
         client.app,
@@ -560,7 +564,7 @@ def test_a_parent_map_does_not_list_people_from_a_child_places_map(
         "create_local_map",
         {
             "name": "The Drowsy Cap local map",
-            "location": "The Drowsy Cap",
+            "location": handle_of(client.app, campaign_id, "The Drowsy Cap"),
             "description": "The tavern's common room.",
             "template": "tavern",
         },
@@ -569,19 +573,23 @@ def test_a_parent_map_does_not_list_people_from_a_child_places_map(
         client.app,
         campaign_id,
         "create_location",
-        {"name": "The Cold Hearth", "description": "A cold, empty room.", "parent": TOWN},
+        {
+            "name": "The Cold Hearth",
+            "description": "A cold, empty room.",
+            "parent": handle_of(client.app, campaign_id, TOWN),
+        },
     )
     _call(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": "The Drowsy Cap", "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, "The Drowsy Cap"), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Tam", "location": "The Cold Hearth", "description": "A quiet resident."},
+        {"name": "Tam", "location": handle_of(client.app, campaign_id, "The Cold Hearth"), "description": "A quiet resident."},
     )
     state = open_campaign(client.app, campaign_id)
     player = state.pc()
@@ -611,7 +619,7 @@ def test_a_prop_token_keeps_its_cell_without_a_character(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Wooden Crate", "column": 6, "row": 3},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Wooden Crate", "column": 6, "row": 3},
     )
     state = open_campaign(client.app, campaign_id)
     player = state.pc()
@@ -641,13 +649,13 @@ def test_the_gm_orientation_lists_local_map_positions_and_unplaced_characters(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 2, "row": 1},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
     rules = LIBRARY.rule_sets["cairn2e"]
     text = views.world_state_text(
@@ -672,17 +680,17 @@ def test_get_statblock_reports_a_local_map_position(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 2, "row": 1},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
-    pip = _call(client.app, campaign_id, "get_statblock", {"name": "Pip"})
+    pip = _call(client.app, campaign_id, "get_statblock", {"ref": handle_of(client.app, campaign_id, "Pip")})
     assert pip["position"] == {"map": MAP, "column": 2, "row": 1}
-    ada = _call(client.app, campaign_id, "get_statblock", {"name": "Ada"})
+    ada = _call(client.app, campaign_id, "get_statblock", {"ref": handle_of(client.app, campaign_id, "Ada")})
     assert "position" not in ada
 
 
@@ -696,13 +704,13 @@ def test_the_local_map_roster_marks_placed_and_unplaced_characters(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
     _call(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": MAP, "name": "Pip", "column": 2, "row": 1},
+        {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
     page = client.get(f"/campaigns/{campaign_id}").text
     assert "column 3, row 2" in page
@@ -716,7 +724,7 @@ def test_create_map_validates_palette_ambient_and_colours(
     _place_pc(client, campaign_id, TOWN)
     base = {
         "name": MAP,
-        "location": TOWN,
+        "location": handle_of(client.app, campaign_id, TOWN),
         "description": "A hall.",
         "template": "tavern",
     }
@@ -745,9 +753,9 @@ def test_update_local_map_renames_restyles_and_moves_a_map(
         campaign_id,
         "update_local_map",
         {
-            "map": MAP,
+            "map": handle_of(client.app, campaign_id, MAP),
             "new_name": "Moon Hall",
-            "location": "Far Shore",
+            "location": handle_of(client.app, campaign_id, "Far Shore"),
             "palette": "sea",
             "ambient": "dusk",
             "background": "wood",
@@ -779,31 +787,31 @@ def test_extending_left_and_up_shifts_marks_tokens_and_encounter_cells(
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "columns": 10, "rows": 10, "description": "Open."},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "columns": 10, "rows": 10, "description": "Open."},
     )
     _call(
         app,
         campaign_id,
         "set_map_cells",
-        {"map": MAP, "cells": [{"column": 1, "row": 1, "terrain": "mud", "label": "Corner"}]},
+        {"map": handle_of(app, campaign_id, MAP), "cells": [{"column": 1, "row": 1, "terrain": "mud", "label": "Corner"}]},
     )
-    _call(app, campaign_id, "place_map_token", {"map": MAP, "name": "Ada", "column": 2, "row": 2})
+    _call(app, campaign_id, "place_map_token", {"map": handle_of(app, campaign_id, MAP), "name": "Ada", "column": 2, "row": 2})
     _call(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": TOWN, "description": "A scruffy courier."},
+        {"name": "Pip", "location": handle_of(app, campaign_id, TOWN), "description": "A scruffy courier."},
     )
-    _call(app, campaign_id, "place_map_token", {"map": MAP, "name": "Pip", "column": 3, "row": 3})
-    _call(app, campaign_id, "start_encounter", {"map": MAP})
-    _call(app, campaign_id, "add_participant", {"name": "Ada"})
-    _call(app, campaign_id, "add_participant", {"name": "Pip"})
+    _call(app, campaign_id, "place_map_token", {"map": handle_of(app, campaign_id, MAP), "name": "Pip", "column": 3, "row": 3})
+    _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, MAP)})
+    _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada")})
+    _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Pip")})
 
     updated = _call(
         app,
         campaign_id,
         "update_local_map",
-        {"map": MAP, "extend_left": 2, "extend_up": 3},
+        {"map": handle_of(app, campaign_id, MAP), "extend_left": 2, "extend_up": 3},
     )
     assert updated["columns"] == 12
     assert updated["rows"] == 13
@@ -829,12 +837,12 @@ def test_extending_right_and_down_keeps_cells_where_they_are(
     app = client.app
     _place_pc(client, campaign_id, TOWN)
     _create_local_map(client, campaign_id)
-    _call(app, campaign_id, "place_map_token", {"map": MAP, "name": "Ada", "column": 2, "row": 2})
+    _call(app, campaign_id, "place_map_token", {"map": handle_of(app, campaign_id, MAP), "name": "Ada", "column": 2, "row": 2})
     updated = _call(
         app,
         campaign_id,
         "update_local_map",
-        {"map": MAP, "extend_right": 3, "extend_down": 1},
+        {"map": handle_of(app, campaign_id, MAP), "extend_right": 3, "extend_down": 1},
     )
     assert (updated["columns"], updated["rows"]) == (17, 11)
     entry = _map(app, campaign_id)
@@ -851,16 +859,16 @@ def test_shrinking_reports_the_marks_and_tokens_it_drops(
         app,
         campaign_id,
         "create_encounter_map",
-        {"name": MAP, "location": TOWN, "columns": 10, "rows": 10, "description": "Open."},
+        {"name": MAP, "location": handle_of(app, campaign_id, TOWN), "columns": 10, "rows": 10, "description": "Open."},
     )
     _call(
         app,
         campaign_id,
         "set_map_cells",
-        {"map": MAP, "cells": [{"column": 9, "row": 9, "terrain": "mud"}]},
+        {"map": handle_of(app, campaign_id, MAP), "cells": [{"column": 9, "row": 9, "terrain": "mud"}]},
     )
-    _call(app, campaign_id, "place_map_token", {"map": MAP, "name": "Ada", "column": 8, "row": 8})
-    updated = _call(app, campaign_id, "update_local_map", {"map": MAP, "columns": 5, "rows": 5})
+    _call(app, campaign_id, "place_map_token", {"map": handle_of(app, campaign_id, MAP), "name": "Ada", "column": 8, "row": 8})
+    updated = _call(app, campaign_id, "update_local_map", {"map": handle_of(app, campaign_id, MAP), "columns": 5, "rows": 5})
     assert updated["dropped_marks"] == 1
     assert updated["dropped_tokens"] == 1
     entry = _map(app, campaign_id)
@@ -879,7 +887,7 @@ def test_the_local_map_panel_shows_the_palette_ambient_and_pattern(
         campaign_id,
         "set_map_cells",
         {
-            "map": MAP,
+            "map": handle_of(client.app, campaign_id, MAP),
             "cells": [
                 {
                     "column": 5,
