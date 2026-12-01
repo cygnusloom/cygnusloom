@@ -1188,8 +1188,7 @@
         },
         "name": {
           "type": "string",
-          "description": "Its ref, from find or the world state.",
-          "ref_kind": "place"
+          "description": "A short name to take the object by, such as 'sealed crate'. The result returns the object's ref."
         },
         "contents": {
           "type": "string",

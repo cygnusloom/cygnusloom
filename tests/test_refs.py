@@ -18,6 +18,7 @@ from cygnusloom.services.events import (
     name_key,
 )
 
+from .conftest import content_library
 from .factories import (
     campaign_ready_fast,
     close_opening,
@@ -66,6 +67,50 @@ def test_a_renamed_place_follows_the_characters_standing_in_it(
     assert "Renamed Place" in [entry.name for entry in after.places.values()]
     if pc.location == place.name:
         assert after.pcs()[0].location == "Renamed Place"
+
+
+def test_a_maker_tool_takes_a_name_it_has_not_been_given_yet(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """A tool that creates a campaign thing is given the new thing's name, so that argument
+    cannot be a handle: nothing holds it yet.
+
+    Marking one by mistake makes the tool impossible to call. `place_object`'s object name was
+    marked as a place ref for a while, so every live call was refused with the list of places
+    until the GM happened to name an object after one of them.
+    """
+    makers = (
+        "create_location",
+        "create_npc",
+        "create_region",
+        "create_road",
+        "create_site",
+        "create_storyline",
+        "create_local_map",
+        "create_encounter_map",
+        "place_object",
+    )
+    seen = 0
+    for rule_set in content_library().rule_sets.values():
+        for name in makers:
+            tool = rule_set.tool_calls.get(name)
+            if tool is None:
+                continue
+            seen += 1
+            prop = tool.parameters["properties"].get("name")
+            assert prop is not None, f"{name} takes the new thing's name"
+            assert not prop.get("ref_kind"), f"{name}.name must stay a free name"
+    assert seen, "no maker tool was checked"
+
+
+def test_a_place_object_takes_the_place_by_handle(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    """The object's name is free text and the place it goes in is a handle, in the same call."""
+    tool = rules_for("dnd-srd-2024").tool_calls["place_object"]
+    properties = tool.parameters["properties"]
+    assert properties["place"]["ref_kind"] == "place"
+    assert not properties["name"].get("ref_kind")
 
 
 def test_a_rename_refuses_a_name_another_entity_holds(
