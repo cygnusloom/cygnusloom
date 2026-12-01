@@ -16,8 +16,6 @@ from tests.factories import campaign_ready_fast, db, rules_for, tools_for
 from tests.test_hordes import _campaign
 
 RULE_SET = "hordes"
-# A rule set that opts out of the default road kinds, so its world draws no roads.
-ROADLESS = "roadless"
 # A road that bends through the map's middle, in kilometers from the center.
 ROAD = [[-4.0, 0.0], [0.0, 0.5], [4.0, 1.0]]
 BASIN = [[-10.0, -8.0], [10.0, -8.0], [10.0, 8.0], [-10.0, 8.0]]
@@ -32,11 +30,14 @@ def test_a_world_with_no_roads_says_the_road_is_narrated(client_factory):
     """A rule set that draws no roads cannot be given one, and telling the GM only that the kinds
     are "none" made it try trail, road, and path in turn across three live sessions.
 
-    Every rule set is given the default road kinds, so a world draws none only by opting out of
-    them, which is what the roadless fixture does."""
+    Roads are a rule set capability, so such a world is not offered the road tools at all; the
+    refusal is what a direct call gets."""
     _client, campaign_id = campaign_ready_fast(client_factory)
-    tools = tools_for(_client.app, campaign_id, rule_set=ROADLESS)
-    assert not rules_for(ROADLESS).roads, "the roadless rule set draws no roads"
+    tools = tools_for(_client.app, campaign_id)
+    assert not rules_for().roads, "the neutral rule set draws no roads"
+    # Roads are a rule set capability, so a shipped world that draws none is not offered the tools.
+    assert "create_road" not in rules_for("dnd-srd-2024").tool_calls
+    assert "create_road" in rules_for(RULE_SET).tool_calls
 
     with pytest.raises(InvalidInput) as refused:
         tools.create_road("The Old Road", "trail", ROAD)

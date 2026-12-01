@@ -785,10 +785,11 @@ The three changes, in the order they paid:
   descriptions state the four-hundred-character bound they are refused at.
 
 Two calls in that same run went to `create_road` in a rule set that defined no road kinds, so the
-call could never succeed. Only `hordes` defined any, though `create_road` is a core tool and the
-core map prompt tells the GM to lay one; the default road kinds — highway, street, track — now come
-from the defaults layer like the terrain, a rule set keeping its own words where it defines the
-same id, and a world opts out by disabling them.
+call could never succeed, and the core map prompt was telling the GM to make it. Only `hordes` draws
+roads, so roads are a rule set capability: core authors the tools and the paragraph that describes
+them, both ask for `roads`, and a rule set opts in by declaring it and defining its kinds. A world
+that draws none is never told about a road and is never offered the tool, which is one refusal
+fewer rather than one refusal better explained.
 
 What is left is planning, not vocabulary: three `create_location` calls in one turn landed outside
 the region the GM had just drawn, and the prompt's copy of the rule is already exact. Those cost a

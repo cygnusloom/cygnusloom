@@ -55,7 +55,13 @@
     "type": "prompt",
     "id": "world_map",
     "step": "state",
-    "text": "The world map is ground and the roads across it. When the story establishes a stretch of country, a lake, a district, or another kind of ground the map does not show, draw it with create_region, and when a new place needs ground around it, draw that ground first. When the story establishes a road, street, rail line, or trail between places, lay it with create_road along the same corners those places were given, so a road actually reaches them. Roads follow the ground the story has already set: a road runs through country that is on the map, not through a gap. Use the road kinds map_options lists, name a road as the fiction names it, and set discovered only when people know it. Do not redraw ground or a road the map already shows; update_region or update_road changes it."
+    "text": "The world map is the ground the story crosses. When the story establishes a stretch of country, a lake, a district, or another kind of ground the map does not show, draw it with create_region, and when a new place needs ground around it, draw that ground first. Do not redraw ground the map already shows; update_region changes it."  },
+  {
+    "type": "prompt",
+    "id": "world_map_roads",
+    "step": "state",
+    "requires": ["roads"],
+    "text": "When the story establishes a road, street, rail line, or trail between places, lay it with create_road along the same corners those places were given, so a road actually reaches them. A road follows the ground the story has already set: it runs through country that is on the map, not through a gap. Use the road kinds map_options lists, name a road as the fiction names it, and set discovered only when people know it. Do not redraw a road the map already shows; update_road changes it."
   },
   {
     "type": "prompt",

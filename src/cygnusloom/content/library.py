@@ -2566,7 +2566,9 @@ TURN_BASED_TOOL_IDS = frozenset(
 )
 # A capability path a `requires` or `enabled_by` entry may name. A dotted path under `social`
 # asks for one social system, such as "social.conditions"; `combat.encounters` and
-# `combat.moves` separate turn-based combat from a conversation of moves.
+# `combat.moves` separate turn-based combat from a conversation of moves. `roads` is separate
+# from `travel`: a rule set can narrate a journey without drawing a road on the world map, and
+# only a world whose map has road kinds can lay one.
 CAPABILITY_PATHS = frozenset(
     {
         "magic",
@@ -2577,6 +2579,7 @@ CAPABILITY_PATHS = frozenset(
         "combat.encounters",
         "combat.moves",
         "social",
+        "roads",
         *(f"social.{name}" for name in SOCIAL_CAPABILITIES),
     }
 )
@@ -2602,6 +2605,9 @@ class Capabilities:
     combat_mode: str = "encounters"
     # The social systems the rule set defines, from SOCIAL_CAPABILITIES.
     social: tuple[str, ...] = ()
+    # Whether the world map draws roads. Laying one needs road kinds in the rule set's own
+    # data, so the road tools are offered only where this is set.
+    roads: bool = False
 
     def supports(self, path: str) -> bool:
         """Whether the capability at `path` is present and not "none"."""
@@ -2621,6 +2627,8 @@ class Capabilities:
             return self.combat and self.combat_mode == "moves"
         if path == "social":
             return bool(self.social)
+        if path == "roads":
+            return self.roads
         if path.startswith("social."):
             return path.removeprefix("social.") in self.social
         return False
@@ -2643,6 +2651,8 @@ class Capabilities:
             return (self.combat and self.combat_mode == "moves") in values
         if path == "social":
             return any(value in self.social for value in values)
+        if path == "roads":
+            return self.roads in values
         return False
 
 
@@ -3327,7 +3337,7 @@ def _load_capabilities(value: object, label: str) -> Capabilities:
         raise ContentError(f"{label}: 'capabilities' must be an object")
     check_keys(
         value,
-        {"magic", "travel", "wilderness", "dungeon", "combat", "combat_mode", "social"},
+        {"magic", "travel", "wilderness", "dungeon", "combat", "combat_mode", "social", "roads"},
         f"{label}: capabilities",
     )
     magic = value.get("magic", "none")
@@ -3343,10 +3353,12 @@ def _load_capabilities(value: object, label: str) -> Capabilities:
     wilderness = value.get("wilderness", False)
     dungeon = value.get("dungeon", False)
     combat = value.get("combat", False)
+    roads = value.get("roads", False)
     for key, setting in (
         ("wilderness", wilderness),
         ("dungeon", dungeon),
         ("combat", combat),
+        ("roads", roads),
     ):
         if not isinstance(setting, bool):
             raise ContentError(f"{label}: capabilities {key!r} must be true or false")
@@ -3376,6 +3388,7 @@ def _load_capabilities(value: object, label: str) -> Capabilities:
         combat=combat,
         combat_mode=combat_mode,
         social=tuple(raw_social),
+        roads=roads,
     )
 
 
@@ -3406,6 +3419,7 @@ def _infer_capabilities(
         travel = "watches"
     wilderness = any(d.type == "wilderness" for d in defs)
     dungeon = any(d.type == "rule_data" and d.id == "dungeon" for d in defs)
+    roads = any(d.type == "road" for d in defs)
     combat_definition = next((d for d in defs if d.type == "combat"), None)
     combat = combat_definition is not None
     combat_mode = "encounters"
@@ -3418,6 +3432,7 @@ def _infer_capabilities(
         # Core authors the shared combat and travel tools before any rule set contributes
         # those definitions, so its inferred model must allow them.
         combat = True
+        roads = True
         if travel == "none":
             travel = "terrain"
     else:
@@ -3445,6 +3460,7 @@ def _infer_capabilities(
         combat=combat,
         combat_mode=combat_mode,
         social=tuple(social),
+        roads=roads,
     )
 
 
@@ -4814,7 +4830,7 @@ def _rule_set_table_genres(definitions: Sequence[Definition], template: str) -> 
 # loader.
 META_KEYS = frozenset({"extends", "patch", "remove", "disabled"})
 # The definition types the optional defaults layer understands.
-DEFAULT_DEFINITION_TYPES = frozenset({"clock", "rest", "world_terrain", "prompt", "tool_call", "road"})
+DEFAULT_DEFINITION_TYPES = frozenset({"clock", "rest", "world_terrain", "prompt", "tool_call"})
 
 
 def _strip_meta(data: Mapping[str, Any], kind: str = "") -> dict[str, Any]:

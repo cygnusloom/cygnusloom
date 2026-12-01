@@ -142,21 +142,40 @@ def test_find_states_the_kinds_it_accepts_on_the_wire(rule_set_id: str) -> None:
 
 
 @pytest.mark.parametrize("rule_set_id", RULE_SETS)
-def test_every_ruleset_can_lay_a_road(rule_set_id: str) -> None:
-    """A road's kind comes from the rule set's own roads, and the core map prompt tells the GM to
-    lay one whenever the story opens a road between places. A rule set with no road kinds therefore
-    offers a call that can only be refused: live play spent two of them in one turn, inventing a
-    kind for each. The defaults layer holds the kinds every world can use."""
+def test_only_a_ruleset_that_asks_for_roads_is_offered_them(rule_set_id: str) -> None:
+    """A road's kind comes from the rule set's own roads, so a rule set with none can only refuse
+    the call: live play spent two of them in one turn, inventing a kind for each. Roads are
+    therefore a capability, not a default — core authors the tools and a rule set opts in by
+    declaring `roads` and defining its kinds."""
     rule_set = bundled_library().rule_sets[rule_set_id]
+    road_tools = {"create_road", "update_road"}
+    offered = road_tools & set(rule_set.tool_calls)
+    if not rule_set.capabilities.roads:
+        assert offered == set(), rule_set_id
+        assert not rule_set.roads, rule_set_id
+        return
+    assert offered == road_tools, rule_set_id
     assert rule_set.roads, rule_set_id
-    assert {"create_road", "update_road"} <= set(rule_set.tool_calls), rule_set_id
 
 
-def test_a_ruleset_keeps_the_road_kinds_it_defines() -> None:
-    """A default supplies a kind the rule set does not define; the rule set's own words win."""
+def test_hordes_is_the_ruleset_that_draws_roads() -> None:
     hordes = bundled_library().rule_sets["hordes"]
+    assert hordes.capabilities.roads
     assert list(hordes.roads) == ["highway", "street", "track", "rail"]
-    assert hordes.roads["track"].rule.startswith("A dirt track, fire road")
+
+
+def test_the_road_prompt_is_shown_only_where_roads_are() -> None:
+    """A prompt that tells the GM to lay a road with create_road must not reach a rule set that is
+    not offered the tool. Hordes words its own roads prompt and turns off the core paragraph, so
+    what every road-drawing rule set shares is the sentence, not the fragment id."""
+    for rule_set_id in RULE_SETS:
+        rule_set = bundled_library().rule_sets[rule_set_id]
+        prompts = {fragment.id for fragment in rule_set.prompt_fragments}
+        assert "world_map" in prompts, rule_set_id
+        mentions = any("create_road" in fragment.text for fragment in rule_set.prompt_fragments)
+        assert mentions == rule_set.capabilities.roads, rule_set_id
+        if not rule_set.capabilities.roads:
+            assert "world_map_roads" not in prompts, rule_set_id
 
 
 @pytest.mark.parametrize("rule_set_id", RULE_SETS)
