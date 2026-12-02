@@ -5,9 +5,12 @@
   //
   // The clipboard API needs a secure page. A server on plain HTTP falls back to the older
   // execCommand copy, and if even that is refused the value is selected so it can be copied
-  // from the keyboard.
+  // from the keyboard. An embedded browser can leave the clipboard promise pending (it asks
+  // its host window for permission and never hears back), so the write gets a short deadline
+  // instead of leaving the button looking broken.
   const labels = new WeakMap();
   const timers = new WeakMap();
+  const COPY_DEADLINE_MS = 500;
 
   const select = (node) => {
     const range = document.createRange();
@@ -34,6 +37,27 @@
     }
   };
 
+  const clipboardWrite = async (text) => {
+    if (!navigator.clipboard?.writeText) return false;
+    let deadline;
+    try {
+      await Promise.race([
+        navigator.clipboard.writeText(text),
+        new Promise((_, reject) => {
+          deadline = setTimeout(
+            () => reject(new Error("the clipboard did not answer")),
+            COPY_DEADLINE_MS,
+          );
+        }),
+      ]);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(deadline);
+    }
+  };
+
   const say = (button, text) => {
     if (!labels.has(button)) labels.set(button, button.textContent);
     button.textContent = text;
@@ -52,13 +76,7 @@
     const button = event.target.closest("[data-copy]");
     if (!button) return;
     const text = button.dataset.copy || "";
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    } catch {
-      copied = legacyCopy(text);
-    }
+    const copied = (await clipboardWrite(text)) || legacyCopy(text);
     if (copied) {
       say(button, "Copied");
       return;
