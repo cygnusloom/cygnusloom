@@ -269,7 +269,13 @@ def search_accounts(request: Request) -> Response:
 def user_page(request: Request, user_id: int) -> Response:
     admin = admin_user(request)
     detail = service.user_detail(request.app.state.engine, user_id)
-    return render(request, "admin/user.html", admin=admin, detail=detail)
+    return render(
+        request,
+        "admin/user.html",
+        admin=admin,
+        detail=detail,
+        actors=service.actor_accounts(request.app.state.engine, detail.audit),
+    )
 
 
 @router.post("/users/{user_id}/disabled")
@@ -312,11 +318,10 @@ async def delete_user(request: Request, user_id: int) -> Response:
     form = await request.form()
     try:
         detail = service.user_detail(request.app.state.engine, user_id)
-        expected = detail.user.email or detail.user.subject
     except NotFound as exc:
         return _error(request, "/admin/users", exc)
-    if form_text(form, "confirm").strip() != expected:
-        _flash(request, "Type the account email exactly to confirm deletion.", "error")
+    if form_text(form, "confirm").strip() != str(detail.user.id):
+        _flash(request, "Type the account ID exactly to confirm deletion.", "error")
         return _back(f"/admin/users/{user_id}")
     try:
         service.delete_user(request.app.state.engine, admin, user_id, ip=client_ip(request))
@@ -747,4 +752,5 @@ def audit(request: Request) -> Response:
         total=total,
         pages=_pages(total),
         page=page,
+        actors=service.actor_accounts(request.app.state.engine, rows),
     )

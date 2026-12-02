@@ -187,6 +187,9 @@ def test_account_page_changes_the_display_name(client: TestClient):
 
 def test_account_display_name_rejects_an_email_address(client: TestClient):
     register(client)
+    with Session(client.app.state.engine) as db:
+        stored = db.exec(select(User).where(User.email == "ada@example.com")).one().display_name
+    assert stored and "@" not in stored and stored != "ada"
     token = csrf_token(client, "/account")
     response = client.post(
         "/account/display-name",
@@ -196,7 +199,7 @@ def test_account_display_name_rejects_an_email_address(client: TestClient):
     assert response.status_code == 200
     assert "not an email address" in response.text
     page = client.get("/account")
-    assert 'value="ada"' in page.text
+    assert f'value="{stored}"' in page.text
 
 
 def test_oidc_login_only_keeps_safe_relative_next(settings: Settings):

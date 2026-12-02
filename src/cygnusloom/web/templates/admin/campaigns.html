@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "admin/_macros.html" import account_line, account_name %}
 {% block title %}Campaigns · Administration{% endblock %}
 {% block content %}
   {% include "admin/nav.html" %}
@@ -12,6 +13,7 @@
       <button type="submit">Search</button>
     </form>
     {% if rows %}
+      <div class="table-wrap">
       <table>
         <thead>
           <tr><th>Campaign</th><th>Owner</th><th>Model</th><th>World / rules</th><th>Events</th><th>Last activity</th></tr>
@@ -20,7 +22,10 @@
           {% for row in rows %}
             <tr>
               <td><a href="/admin/campaigns/{{ row.campaign.id }}">{{ row.campaign.name }}</a></td>
-              <td>{{ row.owner_email }}</td>
+              <td>
+                <a href="/admin/users/{{ row.owner.id }}">{{ account_name(row.owner) }}</a>
+                <div>{{ account_line(row.owner) }}</div>
+              </td>
               <td>{{ row.campaign.model }}</td>
               <td>{{ row.campaign.world_template }} / {{ row.campaign.rule_set }}</td>
               <td>{{ row.event_count }}</td>
@@ -29,6 +34,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       <p class="pager">
         {% if page > 1 %}<a href="/admin/campaigns?q={{ query|urlencode }}&page={{ page - 1 }}">Previous</a>{% endif %}
         <span>Page {{ page }} of {{ pages }}</span>

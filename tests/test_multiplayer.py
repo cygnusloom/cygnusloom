@@ -111,12 +111,16 @@ def test_a_share_link_joins_the_campaign_and_lists_it_for_the_player(
     assert joined.status_code == 303
     list_page = guest.get("/campaigns")
     assert "Shared by" in list_page.text
-    assert OWNER.split("@")[0] in list_page.text
+    owner_name = _account(owner.app, OWNER).display_name
+    guest_name = _account(guest.app, GUEST).display_name
+    assert owner_name and "@" not in owner_name
+    assert guest_name and "@" not in guest_name
+    assert owner_name in list_page.text
     assert OWNER not in list_page.text
     assert GUEST not in list_page.text
 
     members = list_members(owner.app.state.engine, campaign_id)
-    assert [m.display_name for m in members] == [OWNER.split("@")[0], GUEST.split("@")[0]]
+    assert [m.display_name for m in members] == [owner_name, guest_name]
 
 
 def test_character_events_store_the_account_id_not_a_display_name(
@@ -258,7 +262,9 @@ def test_each_player_creates_their_own_character_and_any_player_advances_the_sto
     # The GM's prompt names every player and attributes the message to its account.
     flat = json.dumps(fake.calls[-1])
     assert "Several players share this campaign" in flat
-    assert "Brenna (guest)" in flat
+    guest_name = _account(app, GUEST).display_name
+    assert guest_name and "@" not in guest_name
+    assert f"Brenna ({guest_name})" in flat
     assert GUEST not in flat
 
     # The owner can then move the story forward too, in the same campaign.
@@ -411,11 +417,21 @@ def test_an_encounter_turn_belongs_to_the_characters_owner(
             "description": "Open ground.",
         },
     )
-    assert _call(app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, "Hollow Yard")})["started"] == (
-        "encounter"
+    assert _call(
+        app, campaign_id, "start_encounter", {"map": handle_of(app, campaign_id, "Hollow Yard")}
+    )["started"] == ("encounter")
+    assert (
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada")})[
+            "added"
+        ]
+        == "Ada"
     )
-    assert _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Ada")})["added"] == "Ada"
-    assert _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Brenna")})["added"] == "Brenna"
+    assert (
+        _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Brenna")})[
+            "added"
+        ]
+        == "Brenna"
+    )
 
     with db(app) as session:
         encounters.begin_turn(session, campaign_id, "Ada")

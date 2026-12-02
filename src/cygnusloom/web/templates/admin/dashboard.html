@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "admin/_macros.html" import account_line, account_name %}
 {% block title %}Administration{% endblock %}
 {% block content %}
   {% include "admin/nav.html" %}
@@ -19,18 +20,23 @@
     <section class="card">
       <h2>Recent accounts</h2>
       {% if data.recent_users %}
+        <div class="table-wrap">
         <table>
           <thead><tr><th>Account</th><th>Roles</th><th>Created</th></tr></thead>
           <tbody>
             {% for row in data.recent_users %}
               <tr>
-                <td><a href="/admin/users/{{ row.id }}">{{ row.email or row.subject }}</a></td>
+                <td>
+                  <a href="/admin/users/{{ row.id }}">{{ account_name(row) }}</a>
+                  <div>{{ account_line(row) }}</div>
+                </td>
                 <td>{% for role in row.roles|roles %}<span class="tag">{{ role }}</span>{% endfor %}</td>
                 <td>{{ row.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% else %}
         <p class="muted">No accounts yet.</p>
       {% endif %}
@@ -39,18 +45,23 @@
     <section class="card">
       <h2>Recent campaigns</h2>
       {% if data.recent_campaigns %}
+        <div class="table-wrap">
         <table>
           <thead><tr><th>Campaign</th><th>Owner</th><th>Events</th></tr></thead>
           <tbody>
             {% for row in data.recent_campaigns %}
               <tr>
                 <td><a href="/admin/campaigns/{{ row.campaign.id }}">{{ row.campaign.name }}</a></td>
-                <td>{{ row.owner_email }}</td>
+                <td>
+                  <a href="/admin/users/{{ row.owner.id }}">{{ account_name(row.owner) }}</a>
+                  <div>{{ account_line(row.owner) }}</div>
+                </td>
                 <td>{{ row.event_count }}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% else %}
         <p class="muted">No campaigns yet.</p>
       {% endif %}
@@ -60,6 +71,7 @@
   <section class="card">
     <h2>Campaigns by model</h2>
     {% if data.campaigns_by_model %}
+      <div class="table-wrap">
       <table>
         <thead><tr><th>Model</th><th>Campaigns</th></tr></thead>
         <tbody>
@@ -68,6 +80,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="muted">No campaigns yet.</p>
     {% endif %}

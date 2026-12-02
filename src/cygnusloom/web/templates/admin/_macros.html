@@ -1,0 +1,30 @@
+{# Shared account labels for the admin pages. Display names are what players choose; an
+   email address is private, may be missing, and two accounts can share one. The account ID is
+   the only unique identifier, so it stays visible wherever an account is named. #}
+
+{% macro account_name(user) -%}
+  {{- user.display_name or ("Account #" ~ user.id) -}}
+{%- endmacro %}
+
+{% macro account_link(user) -%}
+  <a href="/admin/users/{{ user.id }}">{{ account_name(user) }}</a>
+{%- endmacro %}
+
+{% macro account_address(user) -%}
+  {{- user.email or user.subject or "no email" -}}
+{%- endmacro %}
+
+{% macro account_line(user) -%}
+  <span class="muted">Account #{{ user.id }} · {{ account_address(user) }}</span>
+{%- endmacro %}
+
+{% macro audit_actor(entry, actors) -%}
+  {%- set actor = actors.get(entry.actor_id) -%}
+  {%- if actor -%}
+    {{ account_link(actor) }}
+    <div>{{ account_line(actor) }}</div>
+  {%- else -%}
+    {{ entry.actor_email or ("Account #" ~ entry.actor_id) }}
+    <div class="muted">Account #{{ entry.actor_id }} · no longer exists</div>
+  {%- endif -%}
+{%- endmacro %}
