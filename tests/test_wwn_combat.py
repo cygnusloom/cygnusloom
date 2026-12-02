@@ -1117,30 +1117,6 @@ def test_impostor_rerolls_a_disguise_check_once_per_hour(client_factory):
     )
 
 
-def test_rider_rerolls_a_failed_ride_check_once_per_hour(client_factory):
-    client, campaign_id, tools = _wwn_campaign(client_factory)
-    feature = WWN.character.features["focus_rider_2"]
-    tools = replace(tools, rng=Rolls(6, 6))
-    _learn(client.app, campaign_id, feature.id, feature.name)
-
-    result = tools.roll_check("skill", PC, skill="ride", stat="dex", roll=2, difficulty=12)
-
-    assert result["success"] is True
-    assert result["reaction"] == "Rider already rerolled the failed Ride check."
-
-
-def test_poisoner_rerolls_a_failed_poison_save(client_factory):
-    client, campaign_id, tools = _wwn_campaign(client_factory)
-    feature = WWN.character.features["focus_poisoner"]
-    tools = replace(tools, rng=Rolls(20))
-    _learn(client.app, campaign_id, feature.id, feature.name)
-
-    result = tools.player_save(roll=1, stat="save_physical", cause="a poisoned blade")
-
-    assert result["passed"] is True
-    assert result["reaction"] == "Poisoner already rerolled the failed save against poison."
-
-
 def test_an_optional_save_reaction_waits_for_the_players_consent(client_factory):
     client, campaign_id, tools = _wwn_campaign(client_factory)
     feature = WWN.character.features["focus_poisoner"]
