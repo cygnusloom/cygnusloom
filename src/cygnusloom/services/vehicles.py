@@ -20,7 +20,7 @@ from cygnusloom.services.events import (
     load_state,
     record,
 )
-from cygnusloom.services.state import Vehicle, VehicleFault, alias_key
+from cygnusloom.services.state import Place, Vehicle, VehicleFault, alias_key
 
 # What a leg over each kind of ground costs the vehicle itself.
 ROAD_WEAR = {"clear": 0, "rough": 1, "blocked": 2}
@@ -31,6 +31,17 @@ DRIVE_WEAR = {10: 0, 7: 1, 6: 2}
 WAYSIDE_KM = 2.0
 # How near a road's own line must come to a place for the road to be said to reach it.
 ROAD_REACH_KM = 1.5
+# How far park_vehicle may move a vehicle. Shoving, towing, or rolling it a short way is a park;
+# covering ground is a drive, and a drive pays for its fuel and wear.
+PARK_KM = 2.0
+
+
+def vehicle_label(name: str) -> str:
+    """A vehicle's name with a definite article, without doubling one it already has, so
+    'The Wagon' stays 'the Wagon' and 'Camper' becomes 'the Camper'."""
+    if name[:4].casefold() == "the ":
+        return "the " + name[4:]
+    return f"the {name}"
 
 
 def _definition(name: str, definitions: Mapping[str, VehicleDefinition]) -> VehicleDefinition:
@@ -58,6 +69,27 @@ def find_vehicle(state: Any, name: str) -> Vehicle:
     if vehicle is None:
         raise InvalidInput(f"there is no vehicle named {name!r}")
     return vehicle
+
+
+def _ground_chain(state: Any, name: str | None) -> list[str]:
+    """A place's key and the keys of every place it sits inside, nearest first."""
+    chain: list[str] = []
+    place = state.places.get(alias_key(name)) if name else None
+    while isinstance(place, Place):
+        key = alias_key(place.name)
+        if key in chain:
+            break
+        chain.append(key)
+        place = state.places.get(alias_key(place.parent)) if place.parent else None
+    return chain
+
+
+def same_ground(state: Any, left: str | None, right: str | None) -> bool:
+    """Whether two places are the same place or one is inside the other, so a car parked at a
+    depot counts as being with a party standing in the depot office."""
+    if not left or not right:
+        return False
+    return bool(set(_ground_chain(state, left)) & set(_ground_chain(state, right)))
 
 
 def leg_distance_km(state: Any, origin: str | None, destination: str) -> float | None:
@@ -277,7 +309,8 @@ def repair_fault(
     if found is None:
         known = ", ".join(f.name for f in vehicle.faults) or "none"
         raise InvalidInput(
-            f"the {vehicle.name} has no fault called {fault!r}; its faults are: {known}"
+            f"{vehicle_label(vehicle.name)} has no fault called {fault!r}; its faults are: "
+            f"{known}"
         )
     record(
         db,

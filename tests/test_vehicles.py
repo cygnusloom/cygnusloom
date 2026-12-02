@@ -133,6 +133,56 @@ def test_a_leg_the_tank_cannot_pay_for_is_refused_before_anything_moves(client_f
     assert next(iter(state.characters.values())).location == "Mercy Bend"
 
 
+def test_a_car_left_behind_cannot_be_driven_from_somewhere_else(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("The Overlook", "A pull-off above the river.", discovered=True, x=3, y=3)
+    tools.move_actor("Ada", location="The Overlook")
+
+    with pytest.raises(InvalidInput, match="is at Mercy Bend"):
+        tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+    forced = tools.drive_vehicle("the Camper", "Ada", "Coldwater", force=True)
+    assert forced["spent"]["location"] == "Coldwater"
+
+
+def test_a_car_brought_over_rejoins_the_party(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("The Overlook", "A pull-off above the river.", discovered=True, x=1, y=1)
+    tools.move_actor("Ada", location="The Overlook")
+
+    parked = tools.park_vehicle("the Camper", "The Overlook", cause="A tractor drags it up the track")
+
+    assert parked["location"] == "The Overlook"
+    assert parked["spent"]["condition"] == 6
+    result = tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+    assert result["origin"] == "The Overlook"
+
+
+def test_a_park_cannot_cover_a_leg_that_should_be_driven(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("Coldwater Siding", "A siding up the road.", discovered=True, x=9, y=0)
+
+    with pytest.raises(InvalidInput, match="only shoves or tows it a short way"):
+        tools.park_vehicle("the Camper", "Coldwater Siding")
+
+    forced = tools.park_vehicle("the Camper", "Coldwater Siding", cause="Winched onto a flatbed", force=True)
+    assert forced["location"] == "Coldwater Siding"
+
+
+def test_a_car_inside_the_place_the_party_stands_in_counts_as_present(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("The Depot Office", "A back office.", discovered=True, parent="Mercy Bend")
+    tools.move_actor("Ada", location="The Depot Office")
+
+    result = tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+    assert result["spent"]["location"] == "Coldwater"
+
+
 def test_a_broken_down_vehicle_cannot_be_driven(client_factory):
     _client, campaign_id, tools = _campaign(client_factory)
     _camper(tools)
@@ -218,6 +268,18 @@ def test_the_vehicle_panel_shows_a_recorded_fault(client_factory):
 
     assert "vehicle-faults" in page
     assert "Failing starter" in page
+
+
+def test_the_vehicle_panel_says_when_it_is_broken_down(client_factory):
+    client, campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.damage_vehicle(
+        "the Camper", 6, cause="A wall in the dark", fault="failing starter"
+    )
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+
+    assert "broken down" in page
     assert "will not move" in page
     assert "blocking" in page
 

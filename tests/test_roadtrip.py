@@ -173,6 +173,7 @@ def test_the_front_can_move_to_the_place_behind(client_factory):
         state = load_state(session, campaign_id)
     threat = next(threat for threat in state.threats.values() if threat.name == "the front")
     assert threat.location == "Coldwater"
+    assert threat.notes == ["rolls on at Coldwater."]
     page = client.get(f"/campaigns/{campaign_id}")
     assert "map-marker threat" in page.text
 

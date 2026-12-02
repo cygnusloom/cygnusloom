@@ -290,6 +290,37 @@ def test_a_routine_turn_updates_the_journal_in_its_own_call(
     ]
 
 
+def test_a_journal_step_cannot_call_a_world_tool(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client, campaign_id = _campaign_id(client_factory)
+    recorder = _recording_provider()
+    app.state.providers = lambda model_id: (recorder, model_id)
+    script = _script(
+        {
+            "text": "Ada waits in the yard.",
+            "journal": [
+                [
+                    {
+                        "name": "create_location",
+                        "arguments": {"name": "Ghost Town", "description": "A town."},
+                    },
+                    {
+                        "name": "append_journal",
+                        "arguments": {"text": "Day 1: Ada waits in the yard."},
+                    },
+                ]
+            ],
+        }
+    )
+
+    assert _send(client, campaign_id, script).status_code == 303
+
+    state = _journal_state(app, campaign_id)
+    assert "ghost town" not in state.places
+    assert state.journal == "Day 1: Ada waits in the yard."
+
+
 def test_a_discovery_within_a_day_updates_the_journal_too(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
