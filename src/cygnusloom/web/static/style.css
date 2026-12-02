@@ -143,6 +143,13 @@ button.secondary:hover, button.secondary:focus-visible,
   font-size: 1.15rem; line-height: 1;
 }
 .flash-close:hover, .flash-close:focus-visible { color: var(--text); border-color: var(--border); }
+/* A value somebody must retype to confirm carries a copy button beside it: names and
+   identifiers are long enough to mistype, and copying keeps the check without the retyping. */
+.confirm-value { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.4rem; max-width: 100%; }
+.confirm-value strong { overflow-wrap: anywhere; }
+button.copy-button { flex: none; padding: 0 0.4rem; background: none; color: var(--muted); font-size: 0.8rem; font-weight: 400; line-height: 1.6; }
+button.copy-button:hover, button.copy-button:focus-visible { color: var(--accent); border-color: var(--accent); }
+button.copy-button[data-copy-state="copied"] { color: var(--accent); border-color: var(--accent); }
 .muted { color: var(--muted); }
 .play-tabs {
   display: flex;

@@ -6,6 +6,12 @@
   {% endfor %}
 {%- endmacro %}
 
+{# A type-to-confirm prompt names something long enough to mistype. The copy button beside
+   the value puts it on the clipboard, so confirming still takes a deliberate action. #}
+{% macro confirm_value(text) -%}
+  <span class="confirm-value"><strong>{{ text }}</strong><button type="button" class="copy-button" data-copy="{{ text }}" title="Copy {{ text }}">Copy</button></span>
+{%- endmacro %}
+
 {# Pattern ids must be unique per page: every board on a campaign page defines its own copy, so prefix them. Tiles are large and irregular so the texture does not read as wallpaper. #}
 {% macro terrain_patterns(patterns, prefix) -%}
   <defs>
