@@ -411,6 +411,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     housekeeping: HousekeepingRules | None = None
     # The peoples the GM may give to NPCs and places, from the world or else the rule set.
     species: Sequence[Species] = field(default_factory=tuple)
+    # Whether the campaign chose a starting party, so a rolled opening hire stays varied.
+    starting_party: bool = False
 
     def roll_tables(self, tables: list[str]) -> dict[str, Any]:
         with session_scope(self.engine) as db:

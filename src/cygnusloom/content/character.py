@@ -782,6 +782,10 @@ class Field:
     flavor: bool = False
     # The option a form starts on when no value is stored. Empty means the player must choose.
     default: str = ""
+    # A campaign option that matters only while the campaign opens, such as the starting
+    # scenario or the starting party. It is chosen when the campaign is created and shown in
+    # the opening, then left out of the world state and the settings page.
+    starting: bool = False
     # The campaign option that says how many companions travel with the player from the first
     # scene. Its table's values are counts, so the engine can tell the GM how many are missing
     # until the party has them.
@@ -3034,6 +3038,9 @@ def _field(definition: Definition, tables: Mapping[str, object], kind: str, temp
         options = tables.get(table, ()) if table is not None else ()
         if default not in {option.value for option in options}:
             raise ContentError(f"{label}: 'default' is not one of its table's options")
+    starting = definition.data.get("starting", False)
+    if not isinstance(starting, bool):
+        raise ContentError(f"{label}: 'starting' must be true or false")
     starting_party = definition.data.get("starting_party", False)
     if not isinstance(starting_party, bool):
         raise ContentError(f"{label}: 'starting_party' must be true or false")
@@ -3053,6 +3060,7 @@ def _field(definition: Definition, tables: Mapping[str, object], kind: str, temp
         knows=knows,
         flavor=flavor,
         default=default,
+        starting=starting,
         starting_party=starting_party,
     )
 
@@ -4988,14 +4996,26 @@ def resolve(
     )
 
 
-def random_character(spec: CharacterSpec, rng: random.Random, tries: int = 24) -> dict[str, Any]:
+def random_character(
+    spec: CharacterSpec,
+    rng: random.Random,
+    tries: int = 24,
+    *,
+    avoid: Mapping[str, Collection[str]] | None = None,
+    prefer: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """Character options for a sheet nobody chose: a template of each kind picked at random, and
     a starting kit picked at random for each template that offers one. Everything else, from
     stats to features and picks, `resolve` rolls or fills in.
 
     A kind is offered only the templates that fit the kinds already rolled, the way the creation
-    form offers them, and a combination the rule set rules out is rolled again. A rule set with
-    no templates has nothing to roll, so its sheet is stats alone."""
+    form offers them, and a combination the rule set rules out is rolled again. `avoid` maps a
+    kind to template ids a party already has, so a rolled companion does not repeat a playbook
+    while another fitting one exists. `prefer` names the template to use for a kind when it fits,
+    such as the playbook a hireling's description calls them. A rule set with no templates has
+    nothing to roll, so its sheet is stats alone."""
+    avoid = avoid or {}
+    prefer = prefer or {}
     for _ in range(tries):
         chosen: dict[str, str] = {}
         for kind in spec.kinds():
@@ -5008,6 +5028,12 @@ def random_character(spec: CharacterSpec, rng: random.Random, tries: int = 24) -
                     for other, allowed in template.compatible_with.items()
                 )
             ]
+            varied = [template for template in offered if template.id not in avoid.get(kind, ())]
+            if varied:
+                offered = varied
+            wanted = [template for template in offered if template.id == prefer.get(kind)]
+            if wanted:
+                offered = wanted
             if offered:
                 chosen[kind] = rng.choice(offered).id
         if not chosen:
@@ -5039,6 +5065,10 @@ def random_character(spec: CharacterSpec, rng: random.Random, tries: int = 24) -
         except CharacterError:
             continue
         return options
+    if prefer:
+        # A template named in a description can clash with another kind's template, so give the
+        # party-aware random roll a turn before giving up on a sheet.
+        return random_character(spec, rng, tries=tries, avoid=avoid)
     return {}
 
 

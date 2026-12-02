@@ -174,6 +174,7 @@
     "type": "prompt",
     "id": "first_winter_opening",
     "unwritten_only": true,
+    "opening_only": true,
     "step": "state",
     "supersedes": ["setting_forge"],
     "text": "Open in the first winter after the dead rose. Roll the setting tables with roll_creative(role=\"setting\") for the cause, region, season, settlement, faction, threat, and omen, then record them with record_settings. Build the starting situation the campaign scenario names in the next instruction, and end the opening on a concrete pressure that cannot wait. Do not explain the cause or name a published setting; the origin stays unwritten."
@@ -181,8 +182,16 @@
   {
     "type": "prompt",
     "id": "scenario_start",
+    "opening_only": true,
     "step": "state",
     "text": "The campaign scenario, shown in the world state, says only where play begins. Holed Up opens with the party in a small base they already hold: build it, give it one fragile improvement and a few days of stores, and open on something that cannot wait. On the Go opens with the party living out of a small camper: create it with create_vehicle using the rv, give it the party's stores packed into it, and park it where they sleep. The camper runs and can leave in the first scene; if the opening needs something failing, give it a fault that costs fuel or condition without blocking travel (a flat tyre, a clogged fuel line, a slipping clutch) and record it rather than only describing it. Never open the road game with a failing starter, a dead battery, or a bent axle: a blocked vehicle is a locked door, not a road. Before play begins, lay the road ahead: a highway or county road from the camp through a stop within a day's drive, a landmark or settlement a long leg beyond it, and a far destination the party has only heard of. Give each a map position on the road, put the near stop on the map, and leave the far ones undiscovered. Open on a road pressure that cannot wait, with the next stop named. The scenario is a starting point, not a rule: after the opening the story may leave the base or the road behind, and the GM never enforces it."
+  },
+  {
+    "type": "prompt",
+    "id": "starting_party",
+    "opening_only": true,
+    "step": "state",
+    "text": "Build the starting party the campaign chose. Hire each missing companion with hire_hireling during the opening, before the opening reply: put the player character at a place first, hire at wage zero, give each a name from the name table, and tie their history to the player character and the opening. Make the crew rounded: compare the player character's playbook and trained skills with every companion already hired, and give each new companion a role the party lacks, such as fighter, mechanic or driver, medic, talker, or sneak. Do not repeat a playbook or a trained skill another party member already has unless there are more companions than roles. Leave the character options out to roll a sheet; the engine steers that roll away from the playbooks the party already has, and the result's describe_as line says what the rolled sheet is. Describe the companion from that line, not from the role you meant to fill. If the sheet still does not fit, dismiss that hireling with dismiss_hireling and hire again with character options for the gap."
   },
   {
     "type": "prompt",

@@ -3,9 +3,10 @@
     "type": "campaign_field",
     "id": "party_size",
     "name": "Starting companions",
-    "description": "How many other survivors travel with you. The GM brings them in as hirelings rolled like any other: a name from the table, a playbook, a kit, and a history tied to yours, in the opening or, if you raise this later, as soon as the story allows. Zero starts you alone, and you can always add hirelings by hand.",
+    "description": "How many other survivors travel with you from the first scene. The GM brings them in during the opening as hirelings rolled like any other: a name from the table, a playbook, a kit, and a history tied to yours. Zero starts you alone, and you can always add hirelings by hand later.",
     "table": "party_size",
     "default": "3",
+    "starting": true,
     "starting_party": true
   },
   {

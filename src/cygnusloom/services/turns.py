@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Engine, select
 
+from cygnusloom.content.character import starting_party_size
 from cygnusloom.content.library import (
     MAP_AMBIENTS,
     MAP_PALETTES,
@@ -243,6 +244,10 @@ JOURNAL_ROUNDS = 3
 # A state-step reply that leaves out part of the turn checklist is asked for again this many
 # times. The turn is never blocked on it: after the retries the story goes on.
 CHECKLIST_RETRIES = 2
+# The opening reply waits until the campaign's starting companions exist. A state reply that
+# would start it without them is asked for again this many times; after that the opening goes on
+# with fewer, and the warning names how many were missing.
+STARTING_PARTY_RETRIES = 3
 # Once the prompt reaches this share of the context window, older history is summarized.
 COMPRESS_AT = 0.7
 # After a summary, the newest messages worth up to this share of the window stay verbatim.
@@ -792,6 +797,7 @@ def _tool_context(
         roads=rule_set.roads,
         map_style=rule_set.map_style,
         housekeeping=rule_set.housekeeping,
+        starting_party=rule_set.campaign.starting_party() is not None,
     )
 
     async def check_new_location(name: str) -> None:
@@ -933,7 +939,7 @@ def _multiplayer(state: CampaignState) -> bool:
     return len(state.pcs()) > 1
 
 
-def _world_text(run: _Run, state: CampaignState) -> str:
+def _world_text(run: _Run, state: CampaignState, *, opening: bool = False) -> str:
     rule_set = run.rule_set
     return world_state_text(
         state,
@@ -956,6 +962,7 @@ def _world_text(run: _Run, state: CampaignState) -> str:
         character=rule_set.character,
         monsters=rule_set.monsters,
         species=run.ctx.world.species,
+        opening=opening,
     )
 
 
@@ -982,14 +989,14 @@ def _narration_messages(
     placeholder). The narration keeps recent results because it must narrate their outcomes;
     the journal reads the log instead."""
     state = _state(run.engine, run.campaign_id)
-    instruction = narrate_instruction(run.rule_set, run.world, run.has_source)
+    instruction = narrate_instruction(run.rule_set, run.world, run.has_source, opening=turn.opening)
     scene = system_parts(
         run.rule_set.id,
         {**run.rule_set.rules, **run.unattached_rules},
         run.rule_set.important,
         state.summary,
         state.through,
-        _world_text(run, state),
+        _world_text(run, state, opening=turn.opening),
         present_rules_text(state, run.ctx.rules),
         run.setting,
         rule_info_mode=run.rule_info_mode,
@@ -1270,7 +1277,7 @@ def _state_messages(run: _Run, turn: Turn, state_message: dict[str, Any]) -> lis
     messages.extend(
         {"role": "system", "content": part.content}
         for part in turn.context
-        if part.source == "Checklist retry" and part.role == "system"
+        if part.source in ("Checklist retry", "Starting party retry") and part.role == "system"
     )
     recent = _recent_log(run.engine, run.campaign_id, turn.opener)
     if recent:
@@ -1686,7 +1693,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
     state = _state(run.engine, run.campaign_id)
     rule_set = run.rule_set
     summary, watermark = state.summary, state.through
-    world_text = _world_text(run, state)
+    world_text = _world_text(run, state, opening=turn.opening)
     message = run.opening if turn.opening else turn.text
     history = [
         m
@@ -1694,7 +1701,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
         if watermark < m.id < turn.opener
     ]
     present_text = present_rules_text(state, run.ctx.rules)
-    state_text = state_instruction(run.rule_set, run.world, run.has_source)
+    state_text = state_instruction(run.rule_set, run.world, run.has_source, opening=turn.opening)
     modules_text = modules_service.module_state_text(
         getattr(run.ctx.world, "modules", {}),
         run.campaign,
@@ -1846,7 +1853,7 @@ async def _write_journal(
     log = _turn_log(run.engine, run.campaign_id, state.journal_through or turn.opener)
     _record(run.engine, run.campaign_id, JournalStarted())
     instruction = journal_instruction(state.clock.day, state.journal)
-    narrate = narrate_instruction(run.rule_set, run.world, run.has_source)
+    narrate = narrate_instruction(run.rule_set, run.world, run.has_source, opening=turn.opening)
     view: list[dict[str, Any]] = [
         *(
             m
@@ -1955,7 +1962,7 @@ def _review_view(
     the narrator's rewrite note, and replaces the latter with a review note naming the fault the
     rewrite was meant to fix. Earlier reviews' prose is left out: the review judges this narration
     against the record, not a review of an earlier version."""
-    instruction = narrate_instruction(run.rule_set, run.world, run.has_source)
+    instruction = narrate_instruction(run.rule_set, run.world, run.has_source, opening=turn.opening)
     view = [
         message
         for message in _narration_messages(
@@ -2441,13 +2448,53 @@ def _record_state_finished(
         messages,
         context,
         "Narrate instruction",
-        narrate_instruction(run.rule_set, run.world, run.has_source),
+        narrate_instruction(run.rule_set, run.world, run.has_source, opening=turn.opening),
     )
     _record(
         run.engine,
         run.campaign_id,
         StateStepMade(requests=[], messages=messages, context=_dicts(context)),
     )
+
+
+def _starting_party_gap(run: _Run, turn: Turn) -> tuple[int, int] | None:
+    """How many starting companions the opening wants and how many it has, or None when this
+    turn is not an opening or the party is already complete."""
+    if not turn.opening or run.rule_set.campaign.starting_party() is None:
+        return None
+    state = _state(run.engine, run.campaign_id)
+    wanted = starting_party_size(run.rule_set.campaign, state.options)
+    present = sum(
+        1 for member in state.characters.values() if member.hireling and not member.out_of_play
+    )
+    return (wanted, present) if present < wanted else None
+
+
+def _starting_party_retry(gap: tuple[int, int]) -> str:
+    """The note that asks the opening's state step to create the companions the campaign chose."""
+    wanted, present = gap
+    missing = wanted - present
+    noun = "companion" if missing == 1 else "companions"
+    return (
+        f"The opening is not finished: {present} of {wanted} starting companions have been "
+        f"created, so {missing} {noun} are missing. Hire each missing companion now with "
+        "hire_hireling, before the opening reply. Put the player character at a place first if "
+        "they are not at one, then hire at wage zero, with a name from the name table and a "
+        "history tied to the player character and the opening. Build a rounded crew: read the "
+        "player character's playbook and trained skills and every companion already hired, and "
+        "give each new companion a role the party lacks (fighter, mechanic or driver, medic, "
+        "talker, sneak). Do not repeat a playbook or a trained skill another party member has "
+        "unless there are more companions than roles; the engine steers a rolled sheet away "
+        "from the party's playbooks, and the result's describe_as line says what it is, so "
+        "describe the companion from that line. If the sheet still does not fit, dismiss that "
+        "hireling with dismiss_hireling and hire again with character options for the gap. "
+        "Then finish the state step again."
+    )
+
+
+def _retry_count(turn: Turn, source: str) -> int:
+    """How many times this turn has already been asked to fix the thing `source` names."""
+    return sum(1 for part in turn.context if part.source == source)
 
 
 async def _finish_checklist(
@@ -2486,45 +2533,79 @@ async def _finish_checklist(
         return
     keys = _checklist_for(run, turn)[1]
     report, missing = _read_checklist_report(request, keys)
-    retry = _checklist_retry(missing) if missing else ""
+    gap = _starting_party_gap(run, turn)
+    checklist_retry = (
+        _checklist_retry(missing)
+        if missing and _retry_count(turn, "Checklist retry") < CHECKLIST_RETRIES
+        else ""
+    )
+    party_retry = (
+        _starting_party_retry(gap)
+        if gap is not None and _retry_count(turn, "Starting party retry") < STARTING_PARTY_RETRIES
+        else ""
+    )
+    errors = [note for note in (checklist_retry, party_retry) if note]
     messages: list[dict[str, Any]] = [
         {
             "role": "tool",
             "tool_call_id": request.id,
-            "content": json.dumps({"error": retry}) if missing else json.dumps({"finished": True}),
+            "content": (
+                json.dumps({"error": "\n\n".join(errors)})
+                if errors
+                else json.dumps({"finished": True})
+            ),
         }
     ]
+    if checklist_retry:
+        label = "incomplete checklist"
+    elif party_retry:
+        label = "starting party missing"
+    elif missing:
+        label = "incomplete checklist"
+    else:
+        label = "turn checklist"
     context = [
         ContextPart(
             "assistant",
-            f"GM state step (round {round_no}), "
-            + ("incomplete checklist" if missing else "turn checklist"),
+            f"GM state step (round {round_no}), {label}",
             _format_checklist_report(report),
         )
     ]
-    if not missing:
+    if not errors:
+        if missing:
+            logger.warning("state step ended without checklist items: %s", ", ".join(missing))
+            context.append(
+                ContextPart(
+                    "system",
+                    "Checklist incomplete",
+                    "Missing: " + ", ".join(missing) + ".",
+                )
+            )
+        if gap is not None:
+            wanted, present = gap
+            logger.warning(
+                "opening ended with %d of %d starting companions created", present, wanted
+            )
+            context.append(
+                ContextPart(
+                    "system",
+                    "Starting party incomplete",
+                    f"Created {present} of {wanted} starting companions.",
+                )
+            )
         _record_state_finished(run, turn, messages, context)
         for entry in _flush(run):
             yield entry
         return
-    retries = sum(1 for part in turn.context if part.source == "Checklist retry")
-    if retries < CHECKLIST_RETRIES:
-        context.append(ContextPart("system", "Checklist retry", retry))
-        _record(
-            run.engine,
-            run.campaign_id,
-            StateStepMade(requests=[], messages=messages, context=_dicts(context), final=False),
-        )
-    else:
-        logger.warning("state step ended without checklist items: %s", ", ".join(missing))
-        context.append(
-            ContextPart(
-                "system",
-                "Checklist incomplete",
-                "Missing: " + ", ".join(missing) + ".",
-            )
-        )
-        _record_state_finished(run, turn, messages, context)
+    if checklist_retry:
+        context.append(ContextPart("system", "Checklist retry", checklist_retry))
+    if party_retry:
+        context.append(ContextPart("system", "Starting party retry", party_retry))
+    _record(
+        run.engine,
+        run.campaign_id,
+        StateStepMade(requests=[], messages=messages, context=_dicts(context), final=False),
+    )
     for entry in _flush(run):
         yield entry
 
@@ -2559,14 +2640,16 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
     """Run the reply until it is recorded or paused. Log entries are yielded as the steps that
     recorded them finish. A pause is recorded before the player hears of it."""
     map_line = _map_option_line(run)
-    state_message = {
-        "role": "system",
-        "content": state_instruction(run.rule_set, run.world, run.has_source)
-        + (f"\n\n{map_line}" if map_line else ""),
-    }
     while True:
         state = _state(run.engine, run.campaign_id)
         turn = _turn(state)
+        state_message = {
+            "role": "system",
+            "content": state_instruction(
+                run.rule_set, run.world, run.has_source, opening=turn.opening
+            )
+            + (f"\n\n{map_line}" if map_line else ""),
+        }
         # A queued line starts as soon as its intent is recorded, and a resumed reply starts
         # whatever the log still has waiting.
         run.speech.ensure_started(state, turn)
@@ -2597,6 +2680,7 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
                 async for event in _finish_checklist(run, turn, request):
                     yield event
                 continue
+            party_retry = ""
             if request.name == LOAD_TOOL:
                 group = _loaded_group(request)
                 if group in TOOL_GROUPS:
@@ -2613,7 +2697,18 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
                         None,
                     )
             else:
-                result = await run_tool(run.tool_calls, request, ctx=run.ctx)
+                if request.name == OOC_TOOL and turn.opening:
+                    gap = _starting_party_gap(run, turn)
+                    if (
+                        gap is not None
+                        and _retry_count(turn, "Starting party retry") < STARTING_PARTY_RETRIES
+                    ):
+                        party_retry = _starting_party_retry(gap)
+                result = (
+                    ToolRun(json.dumps({"error": party_retry}), None)
+                    if party_retry
+                    else await run_tool(run.tool_calls, request, ctx=run.ctx)
+                )
             if isinstance(result, Ask):
                 _record(
                     run.engine,
@@ -2625,6 +2720,19 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
                 yield Prompt(result.text, result.dice, result.details)
                 return
             _record(run.engine, run.campaign_id, _tool_ran(turn.rounds, request, result))
+            if party_retry:
+                _record(
+                    run.engine,
+                    run.campaign_id,
+                    StateStepMade(
+                        requests=[],
+                        messages=[],
+                        context=_dicts(
+                            [ContextPart("system", "Starting party retry", party_retry)]
+                        ),
+                        final=False,
+                    ),
+                )
             for entry in _flush(run):
                 yield entry
             continue
@@ -2728,7 +2836,9 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
                     messages,
                     context,
                     "Narrate instruction",
-                    narrate_instruction(run.rule_set, run.world, run.has_source),
+                    narrate_instruction(
+                        run.rule_set, run.world, run.has_source, opening=turn.opening
+                    ),
                 )
                 event_id = _record(
                     run.engine,
@@ -2768,19 +2878,37 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
             yield event
         step = replied[0]
         if not step.tool_requests:
-            retries = sum(1 for part in turn.context if part.source == "Checklist retry")
-            if checklist_required and retries < CHECKLIST_RETRIES:
-                retry = _checklist_retry(_checklist_for(run, turn)[1])
+            checklist_retry = (
+                _checklist_retry(_checklist_for(run, turn)[1])
+                if checklist_required and _retry_count(turn, "Checklist retry") < CHECKLIST_RETRIES
+                else ""
+            )
+            gap = _starting_party_gap(run, turn)
+            party_retry = (
+                _starting_party_retry(gap)
+                if gap is not None
+                and _retry_count(turn, "Starting party retry") < STARTING_PARTY_RETRIES
+                else ""
+            )
+            if checklist_retry or party_retry:
                 context: list[ContextPart] = []
                 if step.text.strip():
                     context.append(
                         ContextPart(
                             "assistant",
-                            f"GM state step (round {round_no}), incomplete checklist",
+                            f"GM state step (round {round_no}), "
+                            + (
+                                "incomplete checklist"
+                                if checklist_retry
+                                else "not shown to the narration"
+                            ),
                             step.text,
                         )
                     )
-                context.append(ContextPart("system", "Checklist retry", retry))
+                if checklist_retry:
+                    context.append(ContextPart("system", "Checklist retry", checklist_retry))
+                if party_retry:
+                    context.append(ContextPart("system", "Starting party retry", party_retry))
                 _record(
                     run.engine,
                     run.campaign_id,

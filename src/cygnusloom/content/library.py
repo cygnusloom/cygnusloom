@@ -2266,12 +2266,14 @@ class PromptFragment:
     """A rule-set sentence group for the GM prompt, such as how armor absorbs a blow. `step` is
     "state" for the state step, "narration" for the narration step, or "all" for both.
     `unwritten_only` marks a fragment only for a world with no authored setting, so the GM
-    invents the setting rather than borrowing one."""
+    invents the setting rather than borrowing one. `opening_only` marks a fragment that matters
+    only while the campaign opens, such as the starting scenario's setup."""
 
     id: str
     text: str
     step: str = "state"
     unwritten_only: bool = False
+    opening_only: bool = False
     # Capability paths that must be truthy for the fragment to be offered.
     requires: tuple[str, ...] = ()
     # Capability paths and the values that enable the fragment.
@@ -4657,6 +4659,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "knows",
             "flavor",
             "default",
+            "starting",
             "starting_party",
         }
     ),
@@ -7691,6 +7694,7 @@ def _load_prompts(
                 "text",
                 "step",
                 "unwritten_only",
+                "opening_only",
                 "requires",
                 "enabled_by",
                 "supersedes",
@@ -7708,6 +7712,7 @@ def _load_prompts(
                 text=required_text(d.data, "text", label),
                 step=step,
                 unwritten_only=_flag(d.data, "unwritten_only", label),
+                opening_only=_flag(d.data, "opening_only", label),
                 requires=requires,
                 enabled_by=enabled_by,
                 supersedes=supersedes_by_id.get(d.id, ()),

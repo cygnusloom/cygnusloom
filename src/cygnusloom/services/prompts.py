@@ -559,32 +559,41 @@ def opening_prompt(template: WorldTemplate | None) -> str:
 
 
 def _prompt_fragments(
-    rule_set: RuleSet, world: WorldTemplate | None, has_source: bool = False
+    rule_set: RuleSet,
+    world: WorldTemplate | None,
+    has_source: bool = False,
+    opening: bool = False,
 ) -> list[PromptFragment]:
     """The ruleset's prompt fragments for this campaign, in order. A world with a setting (or an
     unknown world) never gets the setting-forge instructions. A campaign created from an uploaded
-    source document counts as having a setting, because the source settles the world."""
+    source document counts as having a setting, because the source settles the world. `opening`
+    keeps the fragments meant only for the campaign's opening."""
     has_setting = world is None or world.has_setting
     return [
         fragment
         for fragment in rule_set.prompt_fragments
         if not (fragment.unwritten_only and (has_setting or has_source))
+        and not (fragment.opening_only and not opening)
     ]
 
 
 def narrate_instruction(
-    rule_set: RuleSet, world: WorldTemplate | None = None, has_source: bool = False
+    rule_set: RuleSet,
+    world: WorldTemplate | None = None,
+    has_source: bool = False,
+    opening: bool = False,
 ) -> str:
     """The narration step's prompt, naming the ruleset's penalty item among what to narrate and
     adding the fragments meant for narration. `has_source` leaves out the instructions for a
-    world the GM would otherwise invent, since an uploaded source supplies the setting."""
+    world the GM would otherwise invent, since an uploaded source supplies the setting. `opening`
+    keeps the opening-only fragments."""
     penalty = f"{rule_set.inventory.penalty_name}, " if rule_set.inventory else ""
     return " ".join(
         [
             NARRATE_INSTRUCTION.format(penalty_clause=penalty),
             *(
                 fragment.text
-                for fragment in _prompt_fragments(rule_set, world, has_source)
+                for fragment in _prompt_fragments(rule_set, world, has_source, opening)
                 if fragment.step in ("narration", "all")
             ),
         ]
@@ -592,17 +601,20 @@ def narrate_instruction(
 
 
 def state_instruction(
-    rule_set: RuleSet, world: WorldTemplate | None = None, has_source: bool = False
+    rule_set: RuleSet,
+    world: WorldTemplate | None = None,
+    has_source: bool = False,
+    opening: bool = False,
 ) -> str:
     """The state step's prompt: the generic loop text, then the ruleset's state prompt fragments
     in order. The closing line is left out when the rule set has no turn checklist. `has_source`
     leaves out the instructions for a world the GM would otherwise invent, since an uploaded
-    source supplies the setting."""
+    source supplies the setting. `opening` keeps the opening-only fragments."""
     parts = [
         STATE_INSTRUCTION,
         *(
             fragment.text
-            for fragment in _prompt_fragments(rule_set, world, has_source)
+            for fragment in _prompt_fragments(rule_set, world, has_source, opening)
             if fragment.step in ("state", "all")
         ),
     ]

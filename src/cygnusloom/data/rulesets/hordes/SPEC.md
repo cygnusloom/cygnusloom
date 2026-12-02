@@ -1154,11 +1154,16 @@ Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
 `["generic", "apocalypse"]` and tones `["grim", "mystery", "adventure"]`.
 
 The starting companions option (`party.json`) marks its `campaign_field` with
-`"starting_party": true`, so the engine knows the count is a party. The companions
-are ordinary hirelings: the GM creates each one with `hire_hireling` in the opening,
-leaving the character options out so the engine rolls a playbook, stats, skills, and
-the playbook's kit. The world state counts the companions still missing until the
-party has them, and the creation page says how many the opening will bring.
+`"starting"` and `"starting_party": true`, so the engine knows the count is a party
+and settles it only in the opening; the settings page hides it once the campaign has
+opened. The companions are ordinary hirelings: the GM creates each one with
+`hire_hireling` in the opening, leaving the character options out so the engine rolls
+a playbook, stats, skills, and the playbook's kit. The engine prefers a playbook named
+in the hireling's description and, during the opening, steers the roll away from
+playbooks the party already has, so the crew stays rounded; the result's `describe_as`
+line names the rolled role. The world state counts the companions still missing until
+the party has them, the opening is not written until they exist, and the creation page
+says how many the opening will bring.
 
 ## Content inventory
 

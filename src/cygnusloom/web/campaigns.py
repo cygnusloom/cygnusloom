@@ -1659,8 +1659,18 @@ async def change_campaign_settings(request: Request, campaign_id: int) -> Respon
             allow_respec = "1" in raw_respec
         if rule_set is not None:
             campaign_options = campaign_spec(library, campaign)
-            if any(f"campaign-{field.id}" in form for field in campaign_options.offered_fields()):
-                options = campaign_submission_from_form(campaign_options, form)
+            state = campaign_world(engine, user.id, campaign_id).state
+            include_starting = not state.opened
+            if any(
+                f"campaign-{field.id}" in form
+                for field in campaign_options.offered_fields()
+                if include_starting or not (field.starting or field.starting_party)
+            ):
+                options = campaign_submission_from_form(
+                    campaign_options,
+                    form,
+                    base=None if include_starting else state.options,
+                )
         update_campaign_settings(
             engine,
             request.app.state.catalog.model_ids(),
@@ -2810,7 +2820,11 @@ def _campaign_page(
         ),
         "start_level": start_level,
         "follow_owner_level": follow_owner_level,
-        "campaign_options": campaign_view(options, world.state.options),
+        "campaign_options": campaign_view(
+            options,
+            world.state.options,
+            include_starting=not world.state.opened,
+        ),
         "campaign_setting": campaign.setting,
         "available_table_genres": library.available_table_genres,
         "selected_table_genres": _campaign_genres(campaign, rule_set),
