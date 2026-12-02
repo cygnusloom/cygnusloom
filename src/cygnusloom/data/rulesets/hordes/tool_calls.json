@@ -310,7 +310,7 @@
   {
     "type": "tool_call",
     "id": "threat_move",
-    "description": "Record a threat's move, and apply its harm to a character when the move reaches one.",
+    "description": "Record a threat's move, move it to a place when one is named, and apply its harm to a character when the move reaches one.",
     "parameters": {
       "properties": {
         "threat": {
@@ -326,6 +326,11 @@
           "type": "string",
           "ref_kind": "character",
           "description": "The character the move reaches, if any. Its ref, from the world state or find."
+        },
+        "location": {
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Where the threat moves to, when it takes a place. Its ref, from find or the world state."
         },
         "harm": {
           "type": "integer",
@@ -886,6 +891,27 @@
         "vehicle",
         "character",
         "destination"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "overrun_location",
+    "description": "Mark a place behind the party as lost to the horde or another disaster, so the map greys it and strikes it through. The party must have left it first. The place stays in the record and in the places list as lost, but no longer stretches the world map.",
+    "parameters": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "ref_kind": "place",
+          "description": "The place that falls. Its ref, from find or the world state."
+        },
+        "cause": {
+          "type": "string",
+          "description": "What takes it, such as the horde, a fire, or a rival crew."
+        }
+      },
+      "required": [
+        "name"
       ]
     }
   },

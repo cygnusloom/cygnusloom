@@ -1308,5 +1308,1252 @@
         "result": "A lay-by already occupied by people who were there first"
       }
     ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-detour",
+    "name": "Detour",
+    "dice": "1d10",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A handwritten sign offers fuel down a side road, and the gauge says the crew cannot ignore it"
+      ],
+      [
+        "2",
+        "A mayday on the CB names a town three kilometres off the highway and then goes quiet"
+      ],
+      [
+        "3",
+        "Smoke from a farmstead that is not on the map"
+      ],
+      [
+        "4",
+        "A refrigerated truck on its side with the engine still running"
+      ],
+      [
+        "5",
+        "A child's shoe on the centre line, placed upright and pointing down a gravel road"
+      ],
+      [
+        "6",
+        "A drive-in with one screen still lit by a projector running on a generator"
+      ],
+      [
+        "7",
+        "A fresh gap in a road-crew barricade, wide enough for one car, with a lantern beyond"
+      ],
+      [
+        "8",
+        "A church bell rings twice from a village the crew meant to pass"
+      ],
+      [
+        "9",
+        "A wrecked bus with its door open and fresh footprints leading away"
+      ],
+      [
+        "10",
+        "A county road sign with a note taped to it: fuel and water, two km, no charge"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-road-event",
+    "name": "Highway Event",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A car on the shoulder with a flat tyre and no one around"
+      ],
+      [
+        "2",
+        "A herd of cattle crossing the road at a walk, unbothered by the engine"
+      ],
+      [
+        "3",
+        "A police cruiser parked across the median with its lights dead and its door open"
+      ],
+      [
+        "4",
+        "A convoy of three cars passing the other way, everyone armed and no one waving"
+      ],
+      [
+        "5",
+        "A rain of paper from an overpass, pages of a phone book"
+      ],
+      [
+        "6",
+        "A toll booth with the barrier down and a jar of coins on the sill"
+      ],
+      [
+        "7",
+        "A hitchhiker with a clean coat and a sign that says anywhere"
+      ],
+      [
+        "8",
+        "A column of smoke from a field, too small for a building fire"
+      ],
+      [
+        "9",
+        "A state trooper's spike strip half pulled across the lane"
+      ],
+      [
+        "10",
+        "A funeral procession of cars, lights on, heading the other way"
+      ],
+      [
+        "11",
+        "A truckload of chickens loose on the road, and the dead drawn to the noise"
+      ],
+      [
+        "12",
+        "A road crew's flashing sign still blinking: END ROAD WORK"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-car-trouble",
+    "name": "Car Trouble",
+    "dice": "1d10",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A tyre goes soft on one side, and the spare is not where the crew thought"
+      ],
+      [
+        "2",
+        "The radiator boils over and the temperature gauge climbs into the red"
+      ],
+      [
+        "3",
+        "The battery dies at a stop, and no one has jumper cables"
+      ],
+      [
+        "4",
+        "The brakes go spongy on a downhill grade"
+      ],
+      [
+        "5",
+        "The alternator whines and the headlights dim"
+      ],
+      [
+        "6",
+        "A fuel line cracks and the smell of petrol fills the car"
+      ],
+      [
+        "7",
+        "The exhaust comes loose and drags, loud enough to wake the dead"
+      ],
+      [
+        "8",
+        "A wheel bearing starts grinding, and the noise gets worse with speed"
+      ],
+      [
+        "9",
+        "The windscreen takes a crack from a thrown stone or a bullet"
+      ],
+      [
+        "10",
+        "The starter turns over slowly, then not at all"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-horde-sign",
+    "name": "Horde Sign",
+    "dice": "1d8",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "The road behind is dust and birds lifting, nothing else visible yet"
+      ],
+      [
+        "2",
+        "A river of abandoned cars, all pointed the same way"
+      ],
+      [
+        "3",
+        "A town that has gone silent since the crew last heard from it"
+      ],
+      [
+        "4",
+        "A smell on the wind, sweet and wrong, from the direction of home"
+      ],
+      [
+        "5",
+        "A refugee wave walking toward the crew with everything they own"
+      ],
+      [
+        "6",
+        "A radio warning that names a road the crew has already passed"
+      ],
+      [
+        "7",
+        "A single dead one on the shoulder, walking away from something"
+      ],
+      [
+        "8",
+        "The mirrors show headlights in a line that is too straight to be traffic"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-break",
+    "name": "Break",
+    "dice": "1d8",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A high pass with cell service and no one to call"
+      ],
+      [
+        "2",
+        "A meadow by a stream, with the car's radiator ticking as it cools"
+      ],
+      [
+        "3",
+        "A closed diner with a working jukebox and one clean booth"
+      ],
+      [
+        "4",
+        "A laundromat with water and a dryer that turns"
+      ],
+      [
+        "5",
+        "A quarry overlook where the whole valley is visible"
+      ],
+      [
+        "6",
+        "A farm pond with a dock that holds two people"
+      ],
+      [
+        "7",
+        "A church hall with a stove and a table long enough for everyone"
+      ],
+      [
+        "8",
+        "A scenic pull-off with a view and a picnic table someone has repaired"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-night-camp",
+    "name": "Night Camp",
+    "dice": "2d6",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "2",
+        "The dead walk the ridge in a line, all one way"
+      ],
+      [
+        "3",
+        "Dogs bark at the same hour and stop together"
+      ],
+      [
+        "4",
+        "The car's clock resets to midnight as the engine cools"
+      ],
+      [
+        "5",
+        "A light crosses the field at walking pace and never arrives"
+      ],
+      [
+        "6",
+        "The night is too warm for the season"
+      ],
+      [
+        "7",
+        "Something is dragged across the road beyond the headlights"
+      ],
+      [
+        "8",
+        "A radio station appears that was not there in daylight"
+      ],
+      [
+        "9",
+        "Birds lift from the trees and fly away from the road"
+      ],
+      [
+        "10",
+        "The fire will not catch, no matter how dry the wood"
+      ],
+      [
+        "11",
+        "The horde is heard from two directions at once"
+      ],
+      [
+        "12",
+        "A single car horn sounds in the distance and is not repeated"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-radio",
+    "name": "Road Radio",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A numbers station reading pairs of digits on the hour"
+      ],
+      [
+        "2",
+        "A woman reading names of the dead, alphabetically"
+      ],
+      [
+        "3",
+        "A looped order to stay indoors, recorded before the fall"
+      ],
+      [
+        "4",
+        "A reward offered for a blue pickup last seen on this highway"
+      ],
+      [
+        "5",
+        "A full album, uninterrupted, with no DJ"
+      ],
+      [
+        "6",
+        "A child asking if anyone can hear them"
+      ],
+      [
+        "7",
+        "A coded burst that a ham recognizes as a weather fax"
+      ],
+      [
+        "8",
+        "A preacher reading a phone book"
+      ],
+      [
+        "9",
+        "Overlapping trucker voices arguing about a bridge"
+      ],
+      [
+        "10",
+        "A calm route to a safe town, with the directions subtly wrong"
+      ],
+      [
+        "11",
+        "The sound of an engine idling, and nothing else"
+      ],
+      [
+        "12",
+        "A voice that uses the crew's names and asks them to keep driving"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-traveller",
+    "name": "Traveller",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A tow-truck driver who works for fuel only"
+      ],
+      [
+        "2",
+        "A highway patrol officer alone at a checkpoint, still in uniform"
+      ],
+      [
+        "3",
+        "A mechanic who talks to cars more than people"
+      ],
+      [
+        "4",
+        "A family living at a rest stop, moving one spot closer to the exit daily"
+      ],
+      [
+        "5",
+        "A radio engineer who will not leave the transmitter"
+      ],
+      [
+        "6",
+        "A teenage spotter with a bicycle and a fuel map"
+      ],
+      [
+        "7",
+        "A nurse running a clinic from a wheel-less ambulance"
+      ],
+      [
+        "8",
+        "A trucker selling road knowledge by the kilometre"
+      ],
+      [
+        "9",
+        "A preacher who writes on a clipboard instead of speaking"
+      ],
+      [
+        "10",
+        "A couple selling hot food from a school bus"
+      ],
+      [
+        "11",
+        "A groundskeeper who buries everyone who comes through"
+      ],
+      [
+        "12",
+        "A bus driver who will not leave while any passenger is aboard"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-weather",
+    "name": "Road Weather",
+    "dice": "2d6",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "2",
+        "Clear and cold; the road is gritted and the sky is hard"
+      ],
+      [
+        "3",
+        "Freezing fog that hides the shoulder and the signs"
+      ],
+      [
+        "4",
+        "Sleet that turns the windscreen into a smear"
+      ],
+      [
+        "5",
+        "Snow that fills the tyre tracks as the car makes them"
+      ],
+      [
+        "6",
+        "A thaw that turns the shoulder to mud and the fields to water"
+      ],
+      [
+        "7",
+        "Wind that rocks the car and carries the smell of smoke"
+      ],
+      [
+        "8",
+        "Rain so heavy the wipers cannot keep up"
+      ],
+      [
+        "9",
+        "Hail that dimples the roof and sends everyone under a bridge"
+      ],
+      [
+        "10",
+        "A storm front with lightning walking across the plain"
+      ],
+      [
+        "11",
+        "Heat that makes the engine run rough and everyone short-tempered"
+      ],
+      [
+        "12",
+        "Ash falling like grey snow from a fire over the ridge"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-find",
+    "name": "Road Find",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A full jerrycan in a ditch, cap taped shut"
+      ],
+      [
+        "2",
+        "A toolbox with every size the car needs except the one that matters"
+      ],
+      [
+        "3",
+        "A case of bottled water under a tarpaulin"
+      ],
+      [
+        "4",
+        "A road atlas with three routes marked in different hands"
+      ],
+      [
+        "5",
+        "A first-aid kit, opened once and restocked badly"
+      ],
+      [
+        "6",
+        "A box of matches and a carton of cigarettes"
+      ],
+      [
+        "7",
+        "A working phone with no signal and a battery at 12 percent"
+      ],
+      [
+        "8",
+        "A bag of dog food and no dog"
+      ],
+      [
+        "9",
+        "A spare tyre that fits the car, almost"
+      ],
+      [
+        "10",
+        "A hand-cranked radio and a list of frequencies"
+      ],
+      [
+        "11",
+        "A hunting knife in a sheath, still sharp"
+      ],
+      [
+        "12",
+        "A tin of coffee and a note that says: for the next crew"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-roadblock",
+    "name": "Roadblock",
+    "dice": "1d8",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A wall of burned cars across both lanes"
+      ],
+      [
+        "2",
+        "A felled tree with wire strung through the branches"
+      ],
+      [
+        "3",
+        "A toll barrier reinforced with sheet metal and a sign demanding payment"
+      ],
+      [
+        "4",
+        "A mudslide that has taken half the road with it"
+      ],
+      [
+        "5",
+        "A military checkpoint with sandbags, a humvee, and no soldiers visible"
+      ],
+      [
+        "6",
+        "A cattle truck jack-knifed across the carriageway"
+      ],
+      [
+        "7",
+        "A line of concrete barriers with a single gap just wide enough for a car"
+      ],
+      [
+        "8",
+        "A road crew's barricade, complete with a detour arrow painted over with a cross"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-bridge",
+    "name": "Bridge",
+    "dice": "1d6",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "An old truss bridge with missing planks and a weight limit sign"
+      ],
+      [
+        "2",
+        "A concrete overpass with a crack wide enough to see the river through"
+      ],
+      [
+        "3",
+        "A rail bridge with the ties still in place and no guard rail"
+      ],
+      [
+        "4",
+        "A flooded low-water crossing with the depth gauge underwater"
+      ],
+      [
+        "5",
+        "A suspension bridge with one cable down and a sway that feels wrong"
+      ],
+      [
+        "6",
+        "A bridge held by a crew who charge a toll in fuel"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-shortcut",
+    "name": "Shortcut",
+    "dice": "1d8",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A fire road through the hills that saves an hour and costs a tyre"
+      ],
+      [
+        "2",
+        "A rail line that runs straight to the next town"
+      ],
+      [
+        "3",
+        "A frozen lake with tracks across it and a dark patch in the middle"
+      ],
+      [
+        "4",
+        "A private drive through farmland, gate open"
+      ],
+      [
+        "5",
+        "A storm drain that runs under the town"
+      ],
+      [
+        "6",
+        "A logging road that ends at a washout"
+      ],
+      [
+        "7",
+        "A service tunnel with the lights still on"
+      ],
+      [
+        "8",
+        "A dry riverbed that has not been driven since the fall"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-wreck",
+    "name": "Wreck",
+    "dice": "1d10",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A family car on its roof with the child seats empty"
+      ],
+      [
+        "2",
+        "A fuel tanker on its side, the cab crushed, the tank intact"
+      ],
+      [
+        "3",
+        "A bus full of luggage and no people"
+      ],
+      [
+        "4",
+        "A police cruiser with the shotgun rack empty"
+      ],
+      [
+        "5",
+        "A delivery van with the back doors open and parcels in the road"
+      ],
+      [
+        "6",
+        "A motorcycle on its side and a helmet ten metres away"
+      ],
+      [
+        "7",
+        "A snowplough with the blade down and the engine cold"
+      ],
+      [
+        "8",
+        "A limousine with the partition up and the back seat clean"
+      ],
+      [
+        "9",
+        "A military truck with the cargo bed swept clean"
+      ],
+      [
+        "10",
+        "A hearse with the coffin still in the back"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-moral-dilemma",
+    "name": "Moral Dilemma",
+    "dice": "1d8",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A family with fuel and room for only one of them in the car"
+      ],
+      [
+        "2",
+        "A wounded stranger asking for a ride to a town the crew meant to avoid"
+      ],
+      [
+        "3",
+        "Medicine the crew needs and a survivor who needs it more"
+      ],
+      [
+        "4",
+        "A car with sleeping people blocking the only bridge"
+      ],
+      [
+        "5",
+        "A dying man asking the crew to take his rifle and leave his water"
+      ],
+      [
+        "6",
+        "A child left with a note asking whoever finds them to keep them"
+      ],
+      [
+        "7",
+        "A crew that robbed someone last week, now stranded and asking for help"
+      ],
+      [
+        "8",
+        "A checkpoint offering safe passage for a name"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-crew-tension",
+    "name": "Crew Tension",
+    "dice": "1d8",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "Two people disagree about stopping, and both have been right before"
+      ],
+      [
+        "2",
+        "Someone is eating more than their share"
+      ],
+      [
+        "3",
+        "The driver will not give up the wheel"
+      ],
+      [
+        "4",
+        "A spare part was left behind on purpose"
+      ],
+      [
+        "5",
+        "One wants to take in every survivor; another counts fuel"
+      ],
+      [
+        "6",
+        "A promise to someone outside the car is costing the people inside it"
+      ],
+      [
+        "7",
+        "Two people keep volunteering for the same watch"
+      ],
+      [
+        "8",
+        "A joke landed wrong and no one has apologized"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-memory",
+    "name": "Road Memory",
+    "dice": "1d10",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "The first time the driver got behind a wheel"
+      ],
+      [
+        "2",
+        "A holiday dinner someone still quotes"
+      ],
+      [
+        "3",
+        "The last road trip before the fall, ordinary and unremembered at the time"
+      ],
+      [
+        "4",
+        "A song everyone knows and no one will start"
+      ],
+      [
+        "5",
+        "The night the crew met, told two ways"
+      ],
+      [
+        "6",
+        "A job someone walked out of"
+      ],
+      [
+        "7",
+        "The first car anyone owned and the rust hole never fixed"
+      ],
+      [
+        "8",
+        "A meal that was better than it should have been"
+      ],
+      [
+        "9",
+        "The last phone call before the networks died"
+      ],
+      [
+        "10",
+        "The moment the crew stopped being strangers"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-dream",
+    "name": "Road Dream",
+    "dice": "1d12",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "The same town over and over, with the same person on the porch"
+      ],
+      [
+        "2",
+        "The back seat of a childhood car and no driver"
+      ],
+      [
+        "3",
+        "A fuel gauge reading full over an emptying tank"
+      ],
+      [
+        "4",
+        "The horde standing still in a field, all facing the car"
+      ],
+      [
+        "5",
+        "A conversation with the dead while changing a tyre"
+      ],
+      [
+        "6",
+        "A map with one road left, ending at water"
+      ],
+      [
+        "7",
+        "The car parked in a garage that no longer exists"
+      ],
+      [
+        "8",
+        "A song the dreamer can hum on waking"
+      ],
+      [
+        "9",
+        "A house with the lights on and the door open"
+      ],
+      [
+        "10",
+        "The crew years older around a table"
+      ],
+      [
+        "11",
+        "A road sign in a language understood only in sleep"
+      ],
+      [
+        "12",
+        "Hands on the wheel that are not the dreamer's, driving home"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-supply",
+    "name": "Road Supply",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "Fuel: a sealed can, enough for half a tank"
+      ],
+      [
+        "2",
+        "Food: cans with the labels gone and the dates worn off"
+      ],
+      [
+        "3",
+        "Water: a case of bottles, one of them leaking"
+      ],
+      [
+        "4",
+        "Medicine: antibiotics, half a course"
+      ],
+      [
+        "5",
+        "Parts: a fan belt that almost fits"
+      ],
+      [
+        "6",
+        "Tools: a socket set with the 10 mm missing"
+      ],
+      [
+        "7",
+        "Ammunition: a box that matches one of the crew's guns"
+      ],
+      [
+        "8",
+        "Warmth: blankets and a working heater"
+      ],
+      [
+        "9",
+        "Light: batteries and a torch that works"
+      ],
+      [
+        "10",
+        "Information: a map or a frequency worth more than fuel"
+      ],
+      [
+        "11",
+        "A favour: someone who owes the crew"
+      ],
+      [
+        "12",
+        "Nothing: the cache has been emptied and resealed"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-encounter",
+    "name": "Road Encounter",
+    "dice": "1d20",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1-2",
+        "A horde crossing the road ahead, not yet aware"
+      ],
+      [
+        "3-4",
+        "A rival crew with a car and a claim on this stretch"
+      ],
+      [
+        "5-6",
+        "A stranded family with a working car and no fuel"
+      ],
+      [
+        "7-8",
+        "A patrol that wants to know where the crew is going"
+      ],
+      [
+        "9-10",
+        "A trader with a route and a guard"
+      ],
+      [
+        "11-12",
+        "A wounded survivor walking the wrong way"
+      ],
+      [
+        "13-14",
+        "A dog pack shadowing the car"
+      ],
+      [
+        "15-16",
+        "A single dead one in the road, and then more"
+      ],
+      [
+        "17-18",
+        "A checkpoint with a queue and a price"
+      ],
+      [
+        "19-20",
+        "Someone the crew thought was dead"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-fault-sign",
+    "name": "Fault Sign",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A new rattle from under the bonnet that stops when the car is still"
+      ],
+      [
+        "2",
+        "A burning smell that comes and goes with the heater"
+      ],
+      [
+        "3",
+        "The temperature gauge climbing on every hill"
+      ],
+      [
+        "4",
+        "A puddle under the car that was not there when it parked"
+      ],
+      [
+        "5",
+        "The steering pulling to one side on braking"
+      ],
+      [
+        "6",
+        "A tyre that loses pressure overnight"
+      ],
+      [
+        "7",
+        "A grinding noise when the wheel is turned hard"
+      ],
+      [
+        "8",
+        "The lights dimming when the engine idles"
+      ],
+      [
+        "9",
+        "A clunk from the suspension on every bump"
+      ],
+      [
+        "10",
+        "The exhaust note changing and the cabin filling with fumes"
+      ],
+      [
+        "11",
+        "A dashboard light that comes on and stays on"
+      ],
+      [
+        "12",
+        "The engine turning over slower each morning"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-refugee",
+    "name": "Refugee",
+    "dice": "1d10",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A family with a stroller and no vehicle"
+      ],
+      [
+        "2",
+        "A church group walking together, singing quietly"
+      ],
+      [
+        "3",
+        "A busload of people with one driver and no fuel"
+      ],
+      [
+        "4",
+        "A pair of teenagers with a dog and a hand-drawn map"
+      ],
+      [
+        "5",
+        "An old man pushing a shopping trolley of tools"
+      ],
+      [
+        "6",
+        "A nurse and three patients in a station wagon"
+      ],
+      [
+        "7",
+        "A group of coworkers who left the city together"
+      ],
+      [
+        "8",
+        "A woman carrying a child and a rifle"
+      ],
+      [
+        "9",
+        "A line of people following a truck that has stopped"
+      ],
+      [
+        "10",
+        "A man alone, walking away from the horde and refusing to say why"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-sign",
+    "name": "Road Sign",
+    "dice": "1d12",
+    "genres": [
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "A STOP sign turned around and painted with one word: WATER"
+      ],
+      [
+        "2",
+        "A mile marker with a fresh date and an arrow pointing back"
+      ],
+      [
+        "3",
+        "A town sign painted over with DEAD END"
+      ],
+      [
+        "4",
+        "A detour arrow turned toward a washed-out bridge"
+      ],
+      [
+        "5",
+        "A cardboard sign in a truck-stop window: FUEL $30 A CAN, NO GUNS"
+      ],
+      [
+        "6",
+        "A curve warning with fresh flowers tied to the post"
+      ],
+      [
+        "7",
+        "A county line sign with a tally of days scratched into it"
+      ],
+      [
+        "8",
+        "A billboard with one storage unit number circled"
+      ],
+      [
+        "9",
+        "A chalk arrow pointing to a culvert, with a smile beside it"
+      ],
+      [
+        "10",
+        "A driveway sign: FAMILY INSIDE. TURN AROUND. PLEASE."
+      ],
+      [
+        "11",
+        "A road-closed barrier with a gap and a note: USE THE FIELD"
+      ],
+      [
+        "12",
+        "A speed-limit sign with the number crossed out and RUN written under it"
+      ]
+    ]
+  },
+  {
+    "type": "dice_table",
+    "id": "roadtrip-ending",
+    "name": "Road Ending",
+    "dice": "1d12",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "rows": [
+      [
+        "1",
+        "The car dies within sight of the destination"
+      ],
+      [
+        "2",
+        "The crew reaches safety and disagrees about what safety means"
+      ],
+      [
+        "3",
+        "Someone stays behind, and the crew lets them"
+      ],
+      [
+        "4",
+        "The horde turns away from the road for no reason anyone learns"
+      ],
+      [
+        "5",
+        "The coast, and a boat, or the wreck of one"
+      ],
+      [
+        "6",
+        "A radio voice turns out to be someone the crew buried"
+      ],
+      [
+        "7",
+        "A barrier, a town, and a list of names"
+      ],
+      [
+        "8",
+        "No fuel, a working pump, and no key"
+      ],
+      [
+        "9",
+        "Someone walks away in the night and leaves a note"
+      ],
+      [
+        "10",
+        "The promised place is already full"
+      ],
+      [
+        "11",
+        "The car is traded for a seat in a convoy heading elsewhere"
+      ],
+      [
+        "12",
+        "The crew becomes the people running the next checkpoint"
+      ]
+    ]
   }
 ]

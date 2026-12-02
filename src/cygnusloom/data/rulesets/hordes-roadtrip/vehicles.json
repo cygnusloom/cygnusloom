@@ -1,0 +1,17 @@
+[
+  {
+    "type": "vehicle",
+    "id": "bicycle",
+    "remove": true
+  },
+  {
+    "type": "vehicle",
+    "id": "motorcycle",
+    "remove": true
+  },
+  {
+    "type": "vehicle",
+    "id": "boat",
+    "remove": true
+  }
+]

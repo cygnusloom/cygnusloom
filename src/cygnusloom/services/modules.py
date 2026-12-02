@@ -57,10 +57,14 @@ def available_modules(
     default_tones: Sequence[str] = TONES,
     category: str = "",
     tone: str = "",
+    rule_sets: Sequence[str] | None = None,
 ) -> tuple[ModuleTemplate, ...]:
-    """The mini modules this campaign may draw on, filtered by its categories and tones."""
+    """The mini modules this campaign may draw on, filtered by its categories and tones.
+    `rule_sets` is the campaign rule set and the rule sets it derives from; a variant
+    accepts seeds built for its base."""
     categories = _campaign_selection(campaign.table_genres, default_genres, TABLE_GENRES)
     tones = _campaign_selection(campaign.table_tones, default_tones, TONES)
+    family = set(rule_sets or (campaign.rule_set,))
     if category and category not in TABLE_GENRES:
         raise InvalidInput(f"there is no creative category named {category!r}")
     if tone and tone not in TONES:
@@ -69,12 +73,12 @@ def available_modules(
     for module in modules.values():
         if module.kind != "mini":
             continue
-        if module.rule_set is not None and module.rule_set != campaign.rule_set:
+        if module.rule_set is not None and module.rule_set not in family:
             continue
         if (
             module.rule_set is None
             and module.recommended_rule_sets
-            and campaign.rule_set not in module.recommended_rule_sets
+            and family.isdisjoint(module.recommended_rule_sets)
         ):
             continue
         if module.id in state.used_modules and not module.repeatable:
@@ -127,6 +131,7 @@ def module_state_text(
     *,
     default_genres: Sequence[str] = TABLE_GENRES,
     default_tones: Sequence[str] = TONES,
+    rule_sets: Sequence[str] | None = None,
 ) -> str:
     """The campaign module's private notes plus the mini-module availability note."""
     blocks: list[str] = []
@@ -139,6 +144,7 @@ def module_state_text(
         state,
         default_genres=default_genres,
         default_tones=default_tones,
+        rule_sets=rule_sets,
     )
     if available:
         blocks.append(

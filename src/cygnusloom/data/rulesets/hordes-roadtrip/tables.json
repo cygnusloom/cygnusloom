@@ -1,0 +1,143 @@
+[
+  {
+    "type": "table",
+    "id": "road_why",
+    "name": "Why the Road",
+    "options": [
+      {
+        "name": "The Promise",
+        "description": "You told someone you would get them somewhere safe, and you meant it."
+      },
+      {
+        "name": "The Coast",
+        "description": "There is a place at the end of the road you half believe in."
+      },
+      {
+        "name": "The Cure",
+        "description": "Someone you love needs medicine that still exists somewhere."
+      },
+      {
+        "name": "The Debt",
+        "description": "You owe a crew, a person, or a town, and the road is how you pay."
+      },
+      {
+        "name": "The Door",
+        "description": "You are looking for a way out of the country, the state, or the life."
+      },
+      {
+        "name": "The Family",
+        "description": "The people in this car are the only family you have left."
+      },
+      {
+        "name": "The Reckoning",
+        "description": "Someone did something unforgivable, and you know where they went."
+      },
+      {
+        "name": "The Work",
+        "description": "You keep moving because stopping means thinking."
+      },
+      {
+        "name": "The Witness",
+        "description": "Someone has to remember what happened here and carry it out."
+      },
+      {
+        "name": "The Start",
+        "description": "You want a place to build something that outlasts the winter."
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "id": "road_left",
+    "name": "What You Left",
+    "options": [
+      {
+        "name": "The House",
+        "description": "A house with the door still locked and your name on the mail."
+      },
+      {
+        "name": "The Shop",
+        "description": "A business you built, now a shelter for someone else."
+      },
+      {
+        "name": "The Crew",
+        "description": "People who stayed when you drove away."
+      },
+      {
+        "name": "The Kid",
+        "description": "A child you could not take with you."
+      },
+      {
+        "name": "The Dog",
+        "description": "A dog that would not get in the car."
+      },
+      {
+        "name": "The Uniform",
+        "description": "A job that gave you orders and a place to belong."
+      },
+      {
+        "name": "The Partner",
+        "description": "Someone who chose to stay behind."
+      },
+      {
+        "name": "The Cache",
+        "description": "Supplies buried in a place you will never see again."
+      },
+      {
+        "name": "The Name",
+        "description": "The person you were before the road, who no longer fits."
+      },
+      {
+        "name": "The Grave",
+        "description": "Someone you buried and cannot visit again."
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "id": "road_rule",
+    "name": "Crew Rule",
+    "options": [
+      {
+        "name": "Nobody drives alone",
+        "description": "Two sets of eyes on the road, always."
+      },
+      {
+        "name": "Fuel before feelings",
+        "description": "The car eats first; arguments wait."
+      },
+      {
+        "name": "No names on the radio",
+        "description": "Nobody says where they are or who they are."
+      },
+      {
+        "name": "Doors locked, engine ready",
+        "description": "Stop only where you can leave in a hurry."
+      },
+      {
+        "name": "We vote, then we move",
+        "description": "The crew decides, and nobody sulks at the wheel."
+      },
+      {
+        "name": "No one gets left behind twice",
+        "description": "A promise made after a hard lesson."
+      },
+      {
+        "name": "Take the map, leave the sign",
+        "description": "Mark the road for whoever comes next."
+      },
+      {
+        "name": "Everything has a place",
+        "description": "The car's load is a promise to the crew."
+      },
+      {
+        "name": "Eat together, sleep in shifts",
+        "description": "A hot meal and a watch are non-negotiable."
+      },
+      {
+        "name": "Tell the truth at the next stop",
+        "description": "Secrets are spent fuel; they get told."
+      }
+    ]
+  }
+]

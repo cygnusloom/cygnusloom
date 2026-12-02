@@ -199,7 +199,7 @@
       <span class="map-region-label" style="left: {{ region.label_left }}%; top: {{ region.label_top }}%">{{ region.name }}</span>
     {% endfor %}
     {% for marker in view.markers %}
-      <span class="map-marker{% if marker.here %} here{% endif %}" style="left: {{ marker.left }}%; top: {{ marker.top }}%" role="img" aria-label="{{ marker.name }}" data-tip="{{ marker.name }}{% if marker.here %} (you){% endif %}"><img src="{{ place_icon_path(marker.icon) }}" alt=""><span class="map-marker-name" data-name="{{ marker.name }}" aria-hidden="true">{{ marker.name }}</span></span>
+      <span class="map-marker{% if marker.here %} here{% endif %}{% if marker.lost %} lost{% endif %}" style="left: {{ marker.left }}%; top: {{ marker.top }}%" role="img" aria-label="{{ marker.name }}" data-tip="{{ marker.name }}{% if marker.here %} (you){% endif %}{% if marker.lost %} (lost){% endif %}"><img src="{{ place_icon_path(marker.icon) }}" alt=""><span class="map-marker-name" data-name="{{ marker.name }}" aria-hidden="true">{{ marker.name }}</span></span>
     {% endfor %}
     {# The player's own token is always drawn, even when their place has no position of its own:
        the map is centered on the party. It sits off the place token's corner so neither the
@@ -415,7 +415,7 @@
 {%- endmacro %}
 
 {% macro vehicle_grid(panel, compact=false) -%}
-  <div class="vehicle-silhouette{% if compact %} compact{% endif %}" style="--vehicle-columns: {{ panel.columns }}" role="img" aria-label="{{ panel.name }} laid out from the front, {{ panel.columns }} tiles wide">
+  <div class="vehicle-silhouette" style="--vehicle-columns: {{ panel.columns }}" role="img" aria-label="{{ panel.name }} laid out from the front, {{ panel.columns }} tiles wide">
     {% for row in panel.rows %}
       {% for cell in row %}
         {% if cell is none %}
@@ -449,15 +449,16 @@
       <img class="vehicle-icon" src="{{ icon_path(panel.icon or 'truck') }}" alt="">
       <div class="vehicle-title">
         <strong class="vehicle-name">{{ panel.name }}</strong>
-        <p class="vehicle-where muted">{{ panel.speed }}{% if panel.location %} · {{ panel.location }}{% endif %}{% if panel.here and not compact %} · with the party{% endif %}</p>
+        <p class="vehicle-where muted">{{ panel.speed }}{% if panel.handling %} · handling {{ panel.handling }}{% endif %}{% if panel.location %} · {{ panel.location }}{% endif %}{% if panel.here and not compact %} · with the party{% endif %}</p>
       </div>
     </header>
-    <p class="vehicle-stats muted">Condition {{ panel.condition }}/{{ panel.condition_max }} · Fuel {{ panel.fuel }}/{{ panel.fuel_capacity }} · Seats {{ panel.seats }} · Cargo {{ panel.cargo }}</p>
+    {% if panel.description and not compact %}<p class="vehicle-description muted">{{ panel.description }}</p>{% endif %}
+    <p class="vehicle-stats muted">Condition {{ panel.condition }}/{{ panel.condition_max }} · Fuel {{ panel.fuel }}/{{ panel.fuel_capacity }} · Armor {{ panel.armor }}{% if panel.handling %} · Handling {{ panel.handling }}{% endif %} · Seats {{ panel.seats }} · Cargo {{ panel.cargo }} · Noise {{ panel.noise }}</p>
     {% if panel.faults %}
     <ul class="vehicle-faults" aria-label="Faults">
       {% for fault in panel.faults %}
       <li{% if fault.blocks_travel %} class="blocking"{% endif %} title="{{ fault.detail }}">
-        <strong>{{ fault.name }}</strong>{% if fault.effect %}<span class="muted">{{ fault.effect }}</span>{% endif %}
+        <strong>{{ fault.name }}</strong>{% if fault.effect %}<span class="muted">{{ fault.effect }}</span>{% endif %}{% if fault.part and not compact %}<span class="vehicle-repair muted">repair: {{ fault.part }}</span>{% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -484,12 +485,17 @@
     </div>
     {% if not compact %}
     <div class="vehicle-details">
+      {% if panel.notes %}
+      <div class="vehicle-notes">
+        {% for note in panel.notes %}<p class="muted">{{ note }}</p>{% endfor %}
+      </div>
+      {% endif %}
       {% if panel.fittings %}
       <ul class="vehicle-fittings">
         {% for fitting in panel.fittings %}
         <li>
           <strong>{{ fitting.name }}</strong>
-          <span class="muted">{% if fitting.slot %}{{ fitting.slot | capitalize }} {{ fitting.slots }} slot{% if fitting.slots > 1 %}s{% endif %}{% endif %}{% if fitting.completed %} · complete{% else %} · {{ fitting.progress }} / {{ fitting.target }}{% endif %}{% if fitting.adds_slots %}{% for kind, count in fitting.adds_slots.items() %} · adds {{ count }} {{ kind }}{% endfor %}{% endif %}{% if fitting.adds_fuel %} · adds {{ fitting.adds_fuel }} fuel capacity{% endif %}</span>
+          <span class="muted">{% if fitting.slot %}{{ fitting.slot | capitalize }} {{ fitting.slots }} slot{% if fitting.slots > 1 %}s{% endif %}{% endif %}{% if fitting.completed %} · complete{% else %} · {{ fitting.progress }} / {{ fitting.target }}{% endif %}{% if fitting.condition is not none and fitting.condition < 6 %} · condition {{ fitting.condition }}{% endif %}{% if fitting.adds_slots %}{% for kind, count in fitting.adds_slots.items() %} · adds {{ count }} {{ kind }}{% endfor %}{% endif %}{% if fitting.adds_fuel %} · adds {{ fitting.adds_fuel }} fuel capacity{% endif %}</span>
           {% if fitting.description %}<p class="muted">{{ fitting.description }}</p>{% endif %}
           {% if fitting.custom %}<p class="muted">Invented for this vehicle.</p>{% endif %}
         </li>
@@ -499,6 +505,8 @@
       <p class="muted vehicle-empty">No fittings yet. Empty slots are where they go.</p>
       {% endif %}
     </div>
+    {% else %}
+    <a class="vehicle-more" href="#view-vehicle" data-view-target="vehicle">Full vehicle page</a>
     {% endif %}
   </article>
 {%- endmacro %}
@@ -507,9 +515,9 @@
   {% if panels %}
   <div class="vehicle-views{% if compact %} compact{% endif %}" data-vehicle-set="{{ set_id }}">
     {% if panels|length > 1 %}
-    <div class="vehicle-select" role="tablist" aria-label="Vehicles">
+    <div class="vehicle-select" role="group" aria-label="Vehicles">
       {% for panel in panels %}
-      <button type="button" class="chip{% if loop.first %} chosen{% endif %}" role="tab" data-vehicle-show="{{ panel.ref }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ panel.name }}</button>
+      <button type="button" class="chip{% if loop.first %} chosen{% endif %}" data-vehicle-show="{{ panel.ref }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ panel.name }}</button>
       {% endfor %}
     </div>
     {% endif %}

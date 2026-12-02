@@ -82,5 +82,105 @@
     "wear_per_leg": 1,
     "noise": 1,
     "part": "a bearing and grease"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "blown-head-gasket",
+    "name": "Blown head gasket",
+    "description": "The coolant and the oil have met, and the engine steams through every gap. It will not run again until the gasket is replaced.",
+    "blocks_travel": true,
+    "part": "a head gasket set, a torque wrench and fresh coolant"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "snapped-timing-belt",
+    "name": "Snapped timing belt",
+    "description": "The belt let go and the valves stopped in the wrong places. The engine turns over without catching, and it will not move until it is timed and rebuilt.",
+    "blocks_travel": true,
+    "part": "a timing belt kit, a socket set and a repair manual"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "cracked-cylinder-head",
+    "name": "Cracked cylinder head",
+    "description": "A crack across the head drinks coolant and blows steam. The engine will not hold temperature for a single leg.",
+    "blocks_travel": true,
+    "part": "a replacement head, a machine shop and a gasket set"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "worn-brake-pads",
+    "name": "Worn brake pads",
+    "description": "The pads are down to the backing plates. Every hard stop grinds metal and takes a little more of the discs.",
+    "wear_per_leg": 1,
+    "part": "a set of brake pads and a caliper tool"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "leaking-radiator",
+    "name": "Leaking radiator",
+    "description": "A seam in the radiator weeps coolant and the gauge climbs on every grade. The engine runs hot and loud.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "a radiator patch, hose clamps and coolant"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "fouled-spark-plugs",
+    "name": "Fouled spark plugs",
+    "description": "The plugs are sooted and the engine stumbles, drinking fuel to make up for the misfire.",
+    "fuel_per_leg": 1,
+    "noise": 1,
+    "part": "a set of spark plugs and a plug wrench"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "clogged-air-filter",
+    "name": "Clogged air filter",
+    "description": "The engine is breathing through a mat of dust. It runs rich, burns fuel, and has no power on a hill.",
+    "fuel_per_leg": 1,
+    "part": "an air filter and a screwdriver"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "worn-suspension",
+    "name": "Worn suspension",
+    "description": "The shocks are gone and every pothole reaches the frame. The car rattles itself apart a little more each leg.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "shock absorbers, bushings and a spring compressor"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "leaking-fuel-tank",
+    "name": "Leaking fuel tank",
+    "description": "A patch of the tank has rusted through. The car leaves a thin line of fuel wherever it parks and drinks more every leg.",
+    "fuel_per_leg": 1,
+    "part": "tank sealer, a patch kit and hose clamps"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "failing-alternator",
+    "name": "Failing alternator",
+    "description": "The alternator whines and the lights dim at idle. The battery is doing work it was never meant to do, and the belt complains.",
+    "noise": 1,
+    "part": "a replacement alternator, a fan belt and a socket set"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "seized-parking-brake",
+    "name": "Seized parking brake",
+    "description": "One rear wheel drags because the parking brake never fully released. The drum heats and the car pulls to one side.",
+    "wear_per_leg": 1,
+    "noise": 1,
+    "part": "a new cable, penetrating oil and a wrench"
+  },
+  {
+    "type": "vehicle_fault",
+    "id": "cracked-windshield",
+    "name": "Cracked windshield",
+    "description": "A star of cracks spreads across the glass. The wind gets in at speed and every stone makes it worse.",
+    "noise": 1,
+    "part": "a windshield blank, urethane sealant and suction cups"
   }
 ]

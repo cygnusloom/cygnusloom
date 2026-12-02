@@ -768,6 +768,7 @@ def _tool_context(
         recipes=rule_set.recipes,
         improvements=rule_set.improvements,
         modules=modules or {},
+        rule_set_family=rule_set.family(),
         table_genres=genres,
         table_tones=rule_set.table_tones,
         moves=rule_set.moves,
@@ -1708,6 +1709,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
         state,
         default_genres=run.rule_set.table_genres,
         default_tones=run.rule_set.table_tones,
+        rule_sets=run.rule_set.family(),
     )
     documents_text = documents_service.state_text(run.documents) if run.documents else ""
     groups = state_tool_groups(state, message) | run.extra_groups

@@ -103,6 +103,9 @@ class Place:
     site_danger: int = 0
     # The ids of the zones already searched at this site, in the order they were searched.
     searched_zones: tuple[str, ...] = ()
+    # The campaign day a horde or other disaster overran this place, or None while it stands.
+    # A lost place stays in the record but is drawn as lost and no longer sizes the world map.
+    lost_day: int | None = None
 
     # The stable handle tools name this entity by. It survives a rename.
     ref: str = ""

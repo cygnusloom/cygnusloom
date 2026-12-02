@@ -319,7 +319,7 @@ def test_the_starting_options_are_reported_only_in_the_opening(
     )
 
     opening = _orientation(client, campaign_id, opening=True)
-    assert "Campaign starting scenario: Holed Up." in opening
+    assert "starting scenario" not in opening.casefold()
     assert "Starting companions still missing: 2 of 2." in opening
     assert "Campaign starting companions" not in opening
 
@@ -333,14 +333,15 @@ def test_the_starting_guidance_is_for_the_opening_only(
 ) -> None:
     client = signed_in_client(client_factory)
     rule_set = client.app.state.content.rule_sets[RULE_SET]
+    world = client.app.state.content.world_templates[WORLD]
 
-    opening = state_instruction(rule_set, None, opening=True)
+    opening = state_instruction(rule_set, world, opening=True)
     assert "Build the starting party" in opening
-    assert "says only where play begins" in opening
+    assert "Build a starting situation the party already holds" in opening
 
-    later = state_instruction(rule_set, None, opening=False)
+    later = state_instruction(rule_set, world, opening=False)
     assert "Build the starting party" not in later
-    assert "says only where play begins" not in later
+    assert "Build a starting situation the party already holds" not in later
 
 
 def _is_state_step(messages: list[dict[str, Any]]) -> bool:

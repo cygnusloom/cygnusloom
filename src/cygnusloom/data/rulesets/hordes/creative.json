@@ -258,5 +258,430 @@
       "A warning written in three languages",
       "A doorbell that still works"
     ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-detour-hook",
+    "name": "Detour Hook",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A handwritten sign at a junction offers fuel to anyone who checks the pump station down the side road",
+      "A convoy radio squawks a mayday from a town three kilometres off the highway, then goes silent",
+      "Smoke rises from a farmstead that is not marked on any map the crew carries",
+      "A delivery van sits across a side road with its rear doors open and a trail of cans leading away",
+      "Someone has painted a fresh arrow on a mile marker pointing at a drive-in theatre",
+      "A woman on the shoulder flags the car down, then points at a school bus stuck in a ditch",
+      "The dashboard GPS still lists a service station two kilometres ahead, though the road sign has been shot through",
+      "A church bell rings twice from a village the crew meant to pass without stopping",
+      "A refrigerated truck has been abandoned with its engine running and its cargo door ajar",
+      "Fresh tyre tracks turn off the highway toward a quarry the horde has not reached",
+      "A weather-beaten billboard advertises a motel with vacancy, and someone has added: still true",
+      "A child's shoe sits on the white line, placed upright and facing the side road",
+      "The radio picks up a distress call on an old emergency channel, from a rest stop the crew can see",
+      "A road crew's barricade has a gap cut through it, wide enough for one car, with a lantern beyond"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-detour-complication",
+    "name": "Detour Complication",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "The prize is real, but the building's fire door has been chained from the outside",
+      "Another crew arrived first and is loading the same shelves",
+      "The place is quiet because the dead are packed into one back room and the door is bowing",
+      "A survivor inside refuses to open up until the crew proves they are not with the people outside",
+      "The fuel is there, but the pump needs a code and the code is written nowhere",
+      "The floor between the crew and the goods has already fallen through in two places",
+      "A dog has been left to guard the place and has not been fed in days",
+      "A child's voice answers from the cellar, and then a grown voice tells the child to be quiet",
+      "The car's engine starts to knock the moment the crew stops; they have minutes, not hours",
+      "Someone has set a tripwire across the doorway, and the wire is attached to a car horn",
+      "The horde is visible on the ridge and drifting toward the smell of the place",
+      "The owner is dead at a table with a shotgun, and the shotgun is still loaded",
+      "The only way in is through a drive-thru window with the shutters half down",
+      "A radio in the room is broadcasting the crew's own description to anyone listening"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "setting",
+    "id": "road-landmark",
+    "name": "Roadside Landmark",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A water tower painted with a high-school mascot and a fresh bullet hole through its tank",
+      "A twelve-screen drive-in with the screens still standing and a car parked at every speaker post",
+      "A concrete grain elevator with the ladder cut away halfway up",
+      "A wind farm with three turbines turning and a fourth lying across a service road",
+      "A state-line arch with one letter missing and a row of cars parked nose-in beneath it",
+      "A highway overpass where every support pillar has been painted with the same red hand",
+      "A motel shaped like a wagon wheel, its neon sign hanging by one bolt",
+      "A drive-thru church with a lit cross and a queue of cars that has not moved",
+      "A towering roadside crucifix made of welded bumpers, visible for a mile",
+      "A sunken ferry at a river crossing, with its ramp still down and its lights still on",
+      "A big-box store with the parking lot turned into a grid of tents and fire rings",
+      "A quarry with a crane at the lip and a road of tailings leading down into green water",
+      "A stock-car track with the banked curve used as a barricade and the announcer's tower intact",
+      "A cell tower on a bare hill, running on a generator the crew can hear from the road",
+      "A tunnel mouth with a toll booth in front of it and all the barriers still down",
+      "A drive-in bank with a line of cars still queued and no one inside them"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "site",
+    "id": "road-inhabitants",
+    "name": "Roadside Inhabitants",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A tow-truck driver who will pull a car out for fuel, no credit, no exceptions",
+      "Two sisters running a motel desk with a shotgun and a guestbook they still keep",
+      "A highway patrol officer working a checkpoint alone, still wearing the uniform",
+      "A mechanic who talks to the cars more than to people and will not say why",
+      "A family living in a camper at a rest stop, moving one spot closer to the exit each day",
+      "A radio engineer who keeps a station on the air and refuses to leave the transmitter",
+      "A teenage spotter with a bicycle and a map of every working fuel pump in the county",
+      "A nurse running a roadside clinic out of an ambulance with no wheels",
+      "A trucker who knows the road ahead and sells that knowledge by the kilometre",
+      "A preacher who has not spoken in weeks and writes everything on a clipboard",
+      "A couple trading hot food from a converted school bus, with a line that never gets shorter",
+      "A groundskeeper who has stayed at a roadside cemetery and buried everyone who came through",
+      "A salvage crew stripping cars under a bridge, polite until someone reaches for their tools",
+      "A bus full of people who will not get out while the driver is still alive"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "site",
+    "id": "road-sign",
+    "name": "Road Sign",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A STOP sign turned to face the wrong way and painted with a single word: WATER",
+      "A mile marker with a date scratched into it, two days old, and an arrow pointing back",
+      "A highway sign for a town whose name has been painted over and replaced with: DEAD END",
+      "A detour sign with the arrow changed at night, sending traffic toward a washed-out bridge",
+      "A cardboard sign in a truck-stop window: FUEL $30 A CAN, NO GUNS, NO EXCEPTIONS",
+      "A warning sign for a sharp curve with fresh flowers tied to the post",
+      "A county line sign with a tally of days scratched down its edge",
+      "A billboard advertising a storage facility, with one unit number circled in red",
+      "A chalk arrow on the asphalt pointing to a drainage culvert, with a smile drawn beside it",
+      "A hand-painted sign at a driveway: FAMILY INSIDE. TURN AROUND. PLEASE.",
+      "A road-closed barrier with a gap in it and a note: USE THE FIELD, WE DO",
+      "A motel vacancy sign with every letter dead except NO",
+      "A sign made from a car hood and nailed to a tree: HELP US AND WE HELP YOU",
+      "A speed-limit sign where someone has crossed out the number and written RUN"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-break-scene",
+    "name": "Break Scene",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "A high pass with cell service for the first time in days and no one to call",
+      "A meadow full of wind and sun, with the car's radiator ticking as it cools",
+      "A closed diner with a working jukebox and a booth that still smells like coffee",
+      "A roadside campground with one fire ring, one picnic table, and a view no one stops for",
+      "A long straight with nothing on it, where the driver can finally let someone else take the wheel",
+      "A laundromat with water in the pipes and a dryer that still turns",
+      "A stone church with a working pump and a graveyard behind it",
+      "A farm pond with clean water and a dock that holds two people at once",
+      "A snowed-in rest area with a heated bathroom and no tracks since the last storm",
+      "A scenic overlook with a view of the whole valley and the horde too far away to matter",
+      "A garage with a pit and a radio playing a station nobody has heard before",
+      "A quiet stretch of rail line where the crew can stop and no one can sneak up",
+      "A motel room with a real bed and a door that locks from the inside",
+      "A county fairground with an empty grandstand and a stage that still has power"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-crew-memory",
+    "name": "Crew Memory",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "The first time the driver ever got behind a wheel, and who taught them",
+      "A holiday dinner where someone said the thing everyone still remembers",
+      "The last road trip the crew took before the dead rose, and how ordinary it was",
+      "A song that everyone in the car knows and no one will sing first",
+      "The night the crew met, told differently by two people who were there",
+      "A job one of them walked out of, and the reason they still defend it",
+      "The first car any of them owned, and the rust hole they never fixed",
+      "A time someone in the crew was wrong about a person and has never admitted it",
+      "A meal they shared that was better than it had any right to be",
+      "The last phone call someone took before the networks died",
+      "A stupid argument that ended in laughter and still comes up at the worst times",
+      "The day one of them became the person the others rely on",
+      "A place they all swore they would go back to, which is now behind the front",
+      "The first dead person any of them saw up close, and who was with them",
+      "A promise made in a hospital corridor that nobody has spoken of since",
+      "The moment the crew stopped being strangers and started being a crew"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-crew-tension",
+    "name": "Crew Tension",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "Two people disagree about whether to stop at all, and both have been right before",
+      "Someone has been eating more than their share and thinks no one has noticed",
+      "The driver will not let anyone else take the wheel, and everyone is tired",
+      "A spare part was left behind on purpose, and only two people know why",
+      "One person wants to take in every survivor they pass; another counts the fuel",
+      "Someone's plan for the far destination is being questioned for the first time",
+      "A promise made to someone outside the car is starting to cost the crew inside it",
+      "Two people keep volunteering for the same watch, and neither will say why",
+      "Someone has started keeping a private tally of what the crew owes each other",
+      "A joke landed wrong at the last stop and no one has apologized",
+      "One person wants to turn back, and the argument is not really about the road",
+      "The newest member is being protected from something the others all know",
+      "Someone has been drinking at the wheel, a little, and calling it medicine",
+      "A decision from three stops ago is still being relitigated every time the engine starts"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-radio-broadcast",
+    "name": "Radio Broadcast",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A numbers station reading pairs of digits with no explanation, on the hour",
+      "A woman's voice listing names of the dead, slowly, in alphabetical order",
+      "A looped emergency message telling listeners to stay in their homes, recorded before the fall",
+      "A man offering a reward for a blue pickup last seen on the highway",
+      "A station playing a full album, uninterrupted, with the DJ never speaking",
+      "A child asking if anyone can hear them and to please answer, repeated every few minutes",
+      "A coded burst of tones that a ham operator in the crew recognizes as a weather fax",
+      "A preacher reading from a phone book, one name at a time",
+      "A trucker channel full of overlapping voices arguing about a bridge that is out",
+      "A calm voice giving a route to a safe town, with the directions subtly wrong",
+      "A station that plays only the sound of a car engine idling",
+      "A survivor reading the ingredients on a can of soup as if it were a sermon",
+      "A woman giving the time and temperature from a town that no longer exists",
+      "A repeating whistle that stops the moment the crew's headlights come on",
+      "A voice that uses the crew's names and asks them to keep driving",
+      "A station that comes on only when the car is moving and cuts out when it stops"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-stalker-sign",
+    "name": "Stalker Sign",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "The same car passes the crew three times in one afternoon, never close enough to read the plate",
+      "A pair of headlights appears in the mirror at dusk and vanishes when the crew slows",
+      "Someone has moved the crew's wing mirror while they were inside a store",
+      "A fresh cigarette butt is found beside the car at a stop where no one was smoking",
+      "A note under the wiper says only: nice route",
+      "The crew's tyre tracks are overlapped by newer tracks at every place they stop",
+      "A CB radio clicks twice whenever the crew talks, and no one answers",
+      "A drone follows the car for a kilometre, then banks away",
+      "The same green cooler is sitting at two different stops along the road",
+      "Someone has refuelled the car a little, and no one in the crew did it",
+      "A handprint on the rear window, from the outside, too high to be casual",
+      "A map left on the seat has the crew's next stop circled",
+      "A shell casing on the shoulder matches the calibre of a rifle the crew saw two days ago",
+      "The car's radio switches to a new frequency by itself, and someone is breathing there"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-caravan-offer",
+    "name": "Caravan Offer",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "A caravan offers to trade fuel for a spare tyre and a place in the crew's convoy",
+      "A family in a station wagon asks to follow the crew for a day, no strings, just company",
+      "A trader offers a working radio for a place at the crew's fire and no questions",
+      "A convoy of three trucks offers to share a route north if the crew shares their map",
+      "A caravan leader offers medicine for a night of guard duty, and the medicine is real",
+      "A bus full of survivors offers to take the crew in if they help fix the bus first",
+      "A fuel tanker offers a fill-up for a driver who can take the wheel for four hours",
+      "A caravan offers a tow to the next town in exchange for the crew's spare parts",
+      "A group of mechanics offers a full repair for a cut of whatever the crew finds next",
+      "A caravan wants to buy the crew's car, at a price that is either generous or a threat",
+      "A trader offers a hot meal and a bed in exchange for a story worth hearing",
+      "A caravan offers to take one of the crew's passengers off their hands, no charge",
+      "A convoy offers a shortcut through private land if the crew will scout it first",
+      "A caravan heading the other way offers news of the road ahead for a can of fuel"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-night-camp-omen",
+    "name": "Night Camp Omen",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "apocalypse"
+    ],
+    "entries": [
+      "The dead are walking in a line along the ridgeline, all in one direction",
+      "Every dog within earshot starts barking at the same hour, then stops at once",
+      "The car's clock resets to midnight every time the engine cools",
+      "A light moves across the field at walking pace and never comes closer",
+      "The night is warm enough to sleep outside, which is wrong for the season",
+      "Something has been dragged across the road just beyond the headlights",
+      "The radio picks up a station that was not there during the day",
+      "A flock of birds lifts from the trees all at once and flies away from the road",
+      "The fire will not stay lit, no matter how dry the wood",
+      "The horde is audible as a low rumble, but the wind carries it from two directions",
+      "A single car horn sounds in the distance, once, and is not repeated",
+      "The stars are clear, and a plane crosses them, blinking, with no sound",
+      "A dog visits the camp, refuses food, and will not leave",
+      "The crew's own tracks from the day are gone when the sun comes up"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-dream",
+    "name": "Road Dream",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "Driving a road that keeps arriving at the same town, with the same person waving from the same porch",
+      "Sitting in the back seat of a car from childhood, with no idea who is driving",
+      "A fuel gauge that reads full and a tank that empties anyway",
+      "The horde, standing still in a field, all facing the car",
+      "A conversation with someone who died, held while changing a tyre",
+      "A map with every road erased except one, and the one road ends at water",
+      "The car parked in a garage that no longer exists",
+      "A radio that plays a song the dreamer has never heard and can still hum on waking",
+      "A house with the lights on and the door open, and the dreamer cannot make themselves go in",
+      "The crew, years older, sitting around a table in a place none of them has seen",
+      "A road sign in a language the dreamer understands only in the dream",
+      "Hands on the wheel that belong to someone else, driving carefully, taking the dreamer home"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-weather-omen",
+    "name": "Weather Omen",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "A wall of cloud on the horizon with a flat bottom, moving faster than the car",
+      "The smell of snow on a clear afternoon",
+      "Birds flying low and fast in one direction",
+      "The air pressure drops enough that everyone's ears pop",
+      "A ring around the sun and a wind that will not settle",
+      "Distant thunder in a sky with no lightning",
+      "The road surface sweating in a way that means ice by morning",
+      "A sudden warmth that melts the shoulder and turns the field to fog",
+      "Ash on the windscreen, from a fire no one can see",
+      "A green sky at dusk and a stillness that makes the engine sound too loud",
+      "Hailstones the size of gravel, then nothing",
+      "The car's wipers start to chatter before a drop has fallen"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-moral-dilemma",
+    "name": "Moral Dilemma",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "A family at the roadside has fuel, and the crew has room for only one of them",
+      "A wounded stranger asks for a ride to a town the crew has already decided to avoid",
+      "A store has medicine the crew needs and a survivor who needs it more",
+      "The only bridge is blocked by a car with people sleeping inside",
+      "A dying man asks the crew to take his rifle and leave him his water",
+      "A child has been left with a note asking whoever finds them to keep them",
+      "A crew who robbed someone last week is now stranded and asking for help",
+      "The car can carry the crew or the supplies, not both, and winter is coming",
+      "A checkpoint offers safe passage in exchange for naming someone who crossed it",
+      "A stranger knows where the horde is going and will trade the information for a seat",
+      "The crew can take a dead family's supplies or bury them with their gear",
+      "A survivor is lying about being bitten, and the crew is almost sure",
+      "A group offers to take the crew in if the crew agrees to turn away the next travellers",
+      "The fastest route runs through a town that is still alive and does not want traffic"
+    ]
+  },
+  {
+    "type": "creative_table",
+    "role": "oracle",
+    "id": "road-ending",
+    "name": "What the Road Leaves Behind",
+    "source": "Hordes: Road Trip",
+    "genres": [
+      "generic",
+      "apocalypse"
+    ],
+    "entries": [
+      "The car gives out within sight of the place the crew was trying to reach",
+      "The crew arrives somewhere safe and finds they no longer agree on what safe means",
+      "Someone chooses to stay behind, and the crew lets them",
+      "The horde turns away from the road, for reasons no one will ever know",
+      "The crew reaches the coast and finds a boat, or the wreck of one",
+      "A stranger's radio voice turns out to be someone the crew buried",
+      "The road ends at a barrier with a town on the other side and a list of names",
+      "The crew runs out of fuel at a place with a working pump and no key",
+      "One of the crew walks away in the night and leaves a note that explains everything",
+      "The crew finds the place they were promised and it is already full",
+      "The car is traded for a place in a convoy heading somewhere else",
+      "The crew becomes the people who run the next checkpoint",
+      "The last can of fuel is saved for a trip none of them will take together",
+      "The road runs out, and the crew has to decide what they are now"
+    ]
   }
 ]

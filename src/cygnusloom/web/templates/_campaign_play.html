@@ -275,6 +275,7 @@
           {% include "campaign_map.html" %}
 
           <section class="tabs-panel">
+            {% set shelter_improvements = scene.improvements | rejectattr("owner_kind", "equalto", "vehicle") | list %}
             <div class="tab-list" role="tablist" aria-label="Panels">
               <button type="button" class="tab" role="tab" id="tab-location" aria-controls="panel-location" aria-selected="true">Location</button>
               <button type="button" class="tab" role="tab" id="tab-character" aria-controls="panel-character" aria-selected="false" tabindex="-1">Character</button>
@@ -282,8 +283,7 @@
               {% if projects %}<button type="button" class="tab" role="tab" id="tab-projects" aria-controls="panel-projects" aria-selected="false" tabindex="-1">Projects</button>{% endif %}
               <button type="button" class="tab" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">Inventory</button>
               {% if scene.clocks %}<button type="button" class="tab" role="tab" id="tab-clocks" aria-controls="panel-clocks" aria-selected="false" tabindex="-1">Clocks</button>{% endif %}
-              {% if scene.improvements or scene.vehicles %}<button type="button" class="tab" role="tab" id="tab-shelter" aria-controls="panel-shelter" aria-selected="false" tabindex="-1">Shelter</button>{% endif %}
-              {% if scene.vehicle_panels %}<button type="button" class="tab" role="tab" id="tab-vehicles" aria-controls="panel-vehicles" aria-selected="false" tabindex="-1">Vehicle</button>{% endif %}
+              {% if shelter_improvements %}<button type="button" class="tab" role="tab" id="tab-shelter" aria-controls="panel-shelter" aria-selected="false" tabindex="-1">Shelter</button>{% endif %}
               {% if not single_player %}<button type="button" class="tab" role="tab" id="tab-players" aria-controls="panel-players" aria-selected="false" tabindex="-1">Players</button>{% endif %}
               {% if debug_panel %}<button type="button" class="tab" role="tab" id="tab-debug" aria-controls="panel-debug" aria-selected="false" tabindex="-1">Debug</button>{% endif %}
             </div>
@@ -461,9 +461,8 @@
               </ul>
             </div>
             {% endif %}
-            {% if scene.improvements or scene.vehicles %}
+            {% if shelter_improvements %}
             <div class="tab-panel" role="tabpanel" id="panel-shelter" aria-labelledby="tab-shelter" hidden>
-              {% set shelter_improvements = scene.improvements | rejectattr("owner_kind", "equalto", "vehicle") | list %}
               {% if shelter_improvements %}
               <h3>Shelter improvements</h3>
               <ul class="track-list">
@@ -478,22 +477,6 @@
                 {% endfor %}
               </ul>
               {% endif %}
-              {% if scene.vehicles %}
-              <h3>Vehicles</h3>
-              <ul class="track-list">
-                {% for vehicle in scene.vehicles %}
-                <li>
-                  <strong>{{ vehicle.name }}</strong> <span class="muted">{{ vehicle.speed }}{% if vehicle.location %} · {{ vehicle.location }}{% endif %}</span>
-                  <p class="muted">Condition {{ vehicle.condition }} / {{ vehicle.condition_max }} · Fuel {{ vehicle.fuel }} / {{ vehicle.fuel_max }} · Seats {{ vehicle.seats }}</p>
-                </li>
-                {% endfor %}
-              </ul>
-              {% endif %}
-            </div>
-            {% endif %}
-            {% if scene.vehicle_panels %}
-            <div class="tab-panel vehicle-panel-detail" role="tabpanel" id="panel-vehicles" aria-labelledby="tab-vehicles" hidden>
-              {{ vehicle_views(scene.vehicle_panels, "side-vehicle") }}
             </div>
             {% endif %}
             {% if not single_player %}

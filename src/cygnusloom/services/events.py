@@ -1574,6 +1574,29 @@ class LocationDiscovered(GameEvent):
 
 
 @dataclass(frozen=True)
+class LocationLost(GameEvent):
+    """A place overrun by the horde or another disaster. It stays in the record, drawn as lost
+    behind the party, and no longer sets the world map's reach."""
+
+    kind: ClassVar[str] = "location.lost"
+
+    name: str
+    cause: str = ""
+    day: int | None = None
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        key = name_key(self.name)
+        before = state.places[key]
+        state.places[key] = replace(
+            before, lost_day=self.day if self.day is not None else state.clock.day
+        )
+
+    def render(self) -> str:
+        cause = self.cause.rstrip(". ") if self.cause else ""
+        return f"{self.name} is lost" + (f": {cause}." if cause else ".")
+
+
+@dataclass(frozen=True)
 class LocationSummarized(GameEvent):
     """A new player-facing summary for a place that is already discovered."""
 

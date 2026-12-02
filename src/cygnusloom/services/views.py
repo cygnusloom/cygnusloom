@@ -646,6 +646,7 @@ def vehicle_panels(
     improvements: Mapping[str, Any] | None = None,
     pc_location: str | None = None,
     vehicles: Mapping[str, Any] | None = None,
+    faults: Mapping[str, Any] | None = None,
 ) -> tuple[VehiclePanel, ...]:
     """Every party vehicle, the one the player is with first, with its outline drawn as a grid
     of parts and slots. `slots` are the rule set's vehicle slot kinds; `improvements` its
@@ -654,6 +655,7 @@ def vehicle_panels(
         return []
     definitions = improvements or {}
     vehicle_definitions = vehicles or {}
+    fault_definitions = faults or {}
     slot_kinds = slots or {}
     here = name_key(pc_location) if pc_location else ""
     ordered = sorted(
@@ -704,6 +706,11 @@ def vehicle_panels(
                         "detail": fault.detail,
                         "blocks_travel": fault.blocks_travel,
                         "effect": _fault_effect(fault),
+                        "part": (
+                            fault_definitions[fault.id].part
+                            if fault.id in fault_definitions
+                            else ""
+                        ),
                     }
                     for fault in vehicle.faults
                 ),
@@ -790,6 +797,7 @@ class MapMarker:
     top: float
     here: bool
     icon: str | None = None
+    lost: bool = False
 
 
 @dataclass(frozen=True)
@@ -1336,9 +1344,15 @@ def map_view(
     ]
     corners = [point for region in known for point in region.points]
     corners += [point for road in travelled for point in road.points]
+    # A lost place no longer sizes the map: it is behind the party and must be allowed to fall
+    # off the edge as the road goes on.
     reach = max(
         [MIN_MAP_RADIUS_KM]
-        + [max(abs(pos.x - cx), abs(pos.y - cy)) for _, pos in placed]
+        + [
+            max(abs(pos.x - cx), abs(pos.y - cy))
+            for place, pos in placed
+            if place.lost_day is None
+        ]
         + [max(abs(x - cx), abs(y - cy)) for x, y in corners]
         + [max(abs(x - cx), abs(y - cy)) for _, (x, y) in held]
     )
@@ -1350,12 +1364,22 @@ def map_view(
             top=round(50 - (pos.y - cy) / radius * 50, 2),
             here=place.name == marked_name,
             icon=place.icon,
+            lost=place.lost_day is not None,
         )
         for place, pos in placed
     ]
+    # A lost place behind the party drifts off the board as the map recenters; keep only the
+    # ones still in frame so the markup does not collect invisible markers.
+    markers = [
+        marker
+        for marker in markers
+        if not marker.lost or (0 <= marker.left <= 100 and 0 <= marker.top <= 100)
+    ]
     where: dict[str, str] = {}
     for place in places:
-        if place.parent:
+        if place.lost_day is not None:
+            where[place.name] = "Lost to the horde"
+        elif place.parent:
             where[place.name] = f"Inside {place.parent}"
         elif place.name == at or place.name == marked_name:
             where[place.name] = "You are here"
@@ -1695,6 +1719,7 @@ def scene_view(
     vehicle_slots: Mapping[str, Any] | None = None,
     improvement_definitions: Mapping[str, Any] | None = None,
     vehicle_definitions: Mapping[str, Any] | None = None,
+    vehicle_fault_definitions: Mapping[str, Any] | None = None,
 ) -> SceneView:
     """The player's view. It shows only what is at the player character's location, including any
     hirelings there, and everyone the player has met. The pack shows the player character's items
@@ -1845,7 +1870,12 @@ def scene_view(
             )
         ),
         vehicle_panels=vehicle_panels(
-            state, vehicle_slots, improvement_definitions, location, vehicle_definitions
+            state,
+            vehicle_slots,
+            improvement_definitions,
+            location,
+            vehicle_definitions,
+            vehicle_fault_definitions,
         ),
     )
 
@@ -2191,9 +2221,14 @@ def _vehicle_lines(state: CampaignState) -> list[str]:
     lines = ["Party vehicles:"]
     for vehicle in sorted(state.vehicles.values(), key=lambda v: v.name.casefold()):
         shape = f"condition {vehicle.condition}/{vehicle.condition_max}"
-        if vehicle.fuel_max:
-            shape += f", fuel {vehicle.fuel}/{vehicle.fuel_max}"
+        capacity = vehicles_service.fuel_capacity(state, vehicle)
+        if capacity:
+            shape += f", fuel {vehicle.fuel}/{capacity}"
         shape += f", seats {vehicle.seats}, cargo {vehicle.cargo}"
+        if vehicle.armor:
+            shape += f", armor {vehicle.armor}"
+        if vehicle.noise:
+            shape += f", noise {vehicle.noise}"
         if vehicle.location:
             shape += f", at {vehicle.location}"
         fitted = fittings.get(alias_key(vehicle.name))

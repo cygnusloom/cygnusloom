@@ -494,5 +494,293 @@
     ],
     "magnitude": 0,
     "icon": "undead"
+  },
+  {
+    "type": "threat",
+    "id": "scavenger-crew",
+    "name": "Scavenger Crew",
+    "kind": "survivor",
+    "description": "A family or a crew picking the bones of the road. They are not killers until the car looks worth more than the people in it.",
+    "harm": 2,
+    "armor": 0,
+    "attack": 2,
+    "tags": [
+      "armed",
+      "desperate",
+      "opportunist"
+    ],
+    "moves": [
+      "strip a parked car",
+      "offer a trade",
+      "block the shoulder",
+      "run when it turns"
+    ],
+    "magnitude": 0,
+    "icon": "humanoid"
+  },
+  {
+    "type": "threat",
+    "id": "biker-pack",
+    "name": "Biker Pack",
+    "kind": "survivor",
+    "description": "Riders who treat the highway as a race and every other car as an obstacle. They are fast, loud, and gone before a fight turns.",
+    "harm": 3,
+    "armor": 1,
+    "attack": 3,
+    "tags": [
+      "fast",
+      "mobile",
+      "loud"
+    ],
+    "moves": [
+      "run the car off the road",
+      "circle at speed",
+      "snatch a passenger",
+      "break a mirror",
+      "vanish down a side road"
+    ],
+    "magnitude": 0,
+    "icon": "motorcycle"
+  },
+  {
+    "type": "threat",
+    "id": "road-cult",
+    "name": "Road Cult",
+    "kind": "survivor",
+    "description": "Pilgrims who believe the road is a sermon and the dead are its congregation. They mark the cars they mean to keep.",
+    "harm": 3,
+    "armor": 1,
+    "attack": 2,
+    "tags": [
+      "fanatic",
+      "roadside",
+      "ritual"
+    ],
+    "moves": [
+      "sing from the shoulder",
+      "mark the car",
+      "offer the dead a place",
+      "take a traveller",
+      "light a beacon"
+    ],
+    "magnitude": 0,
+    "icon": "humanoid"
+  },
+  {
+    "type": "threat",
+    "id": "convoy-guard",
+    "name": "Convoy Guard",
+    "kind": "survivor",
+    "description": "A hired gun riding shotgun on a fuel convoy, with a rifle and no interest in a fair fight. They hold the road for the convoy first and ask who the party is second.",
+    "harm": 3,
+    "armor": 2,
+    "attack": 3,
+    "tags": [
+      "disciplined",
+      "armed",
+      "convoy"
+    ],
+    "moves": [
+      "wave the convoy through",
+      "train a rifle",
+      "board the car",
+      "demand a toll",
+      "leave the road blocked behind"
+    ],
+    "magnitude": 0,
+    "icon": "humanoid"
+  },
+  {
+    "type": "threat",
+    "id": "herd",
+    "name": "Herd",
+    "kind": "zombie",
+    "description": "The dead in number, moving the way weather moves. A herd does not chase so much as arrive, and the road is where it arrives.",
+    "harm": 3,
+    "armor": 0,
+    "attack": 2,
+    "tags": [
+      "herd",
+      "slow",
+      "relentless",
+      "loud"
+    ],
+    "moves": [
+      "fill the road",
+      "press against the car",
+      "spill down the shoulder",
+      "follow the engine",
+      "strip a stalled car to the frame"
+    ],
+    "magnitude": 2,
+    "icon": "undead"
+  },
+  {
+    "type": "threat",
+    "id": "hound-pack",
+    "name": "Hound Pack",
+    "kind": "animal",
+    "description": "Dogs that learned the road is where the food stops. They trail a car for miles and take whoever steps out first.",
+    "harm": 2,
+    "armor": 0,
+    "attack": 2,
+    "tags": [
+      "fast",
+      "pack",
+      "night"
+    ],
+    "moves": [
+      "trail the car",
+      "circle the camp",
+      "take a leg",
+      "bark to hold attention"
+    ],
+    "magnitude": 0,
+    "icon": "beast"
+  },
+  {
+    "type": "threat",
+    "id": "straggler-swarm",
+    "name": "Straggler Swarm",
+    "kind": "zombie",
+    "description": "The ones the front left behind: a loose, hungry scatter of dead that drifts down the shoulder and gathers around anything that stops.",
+    "harm": 2,
+    "armor": 0,
+    "attack": 2,
+    "tags": [
+      "swarm",
+      "scattered",
+      "following"
+    ],
+    "moves": [
+      "drift down the shoulder",
+      "surround a stopped car",
+      "climb the boot",
+      "pull at the doors"
+    ],
+    "magnitude": 0,
+    "icon": "swarm"
+  },
+  {
+    "type": "threat",
+    "id": "wreck-gang",
+    "name": "Wreck Gang",
+    "kind": "survivor",
+    "description": "They live in a car graveyard and know every way a road can be made to stop a car. Parts are their currency, and a working vehicle is a fortune.",
+    "harm": 2,
+    "armor": 1,
+    "attack": 2,
+    "tags": [
+      "armed",
+      "scavenger",
+      "trap"
+    ],
+    "moves": [
+      "rig a wreck",
+      "strip a car for parts",
+      "block the shoulder",
+      "sell the parts back",
+      "cut a brake line"
+    ],
+    "magnitude": 0,
+    "icon": "humanoid"
+  },
+  {
+    "type": "threat",
+    "id": "night-stalker",
+    "name": "Night Stalker",
+    "kind": "horror",
+    "description": "Something on the road that wants the party to know it is there. It follows with the lights off, leaves signs, and is never there when the engine turns over.",
+    "harm": 3,
+    "armor": 1,
+    "attack": 3,
+    "tags": [
+      "patient",
+      "headlights",
+      "unseen"
+    ],
+    "moves": [
+      "follow with the lights off",
+      "leave a sign in the road",
+      "take something small",
+      "watch from the tree line",
+      "be gone before dawn"
+    ],
+    "magnitude": 0,
+    "icon": "spirit"
+  },
+  {
+    "type": "threat",
+    "id": "the-front",
+    "name": "The Front",
+    "kind": "horde",
+    "description": "Not a monster with a body: the moving edge of the dead world, come to swallow the road behind the party. It cannot be fought, only outrun, bargained with, or left something behind; treat it as terrain that advances.",
+    "harm": 5,
+    "armor": 0,
+    "attack": 4,
+    "tags": [
+      "front",
+      "inexorable",
+      "scale",
+      "weather"
+    ],
+    "moves": [
+      "roll over the road behind",
+      "swallow a place",
+      "push a refugee wave ahead",
+      "send stragglers down the shoulder",
+      "close the road behind"
+    ],
+    "magnitude": 3,
+    "icon": "horde"
+  },
+  {
+    "type": "threat",
+    "id": "tow-truck-brute",
+    "name": "Tow-Truck Brute",
+    "kind": "hazard",
+    "description": "A tow truck with a plow welded to the front and someone behind the wheel who has stopped counting. It does not chase; it waits where the road narrows.",
+    "harm": 4,
+    "armor": 3,
+    "attack": 4,
+    "tags": [
+      "vehicle",
+      "armored",
+      "ram",
+      "loud"
+    ],
+    "moves": [
+      "ram the car",
+      "drag a door off",
+      "block the lane",
+      "winch the wreck",
+      "run the engine"
+    ],
+    "magnitude": 0,
+    "icon": "truck"
+  },
+  {
+    "type": "threat",
+    "id": "militia-checkpoint",
+    "name": "Militia Checkpoint",
+    "kind": "survivor",
+    "description": "A stretch of road someone has decided to own, held with sandbags, a barrier, and people who are used to being obeyed. They want papers, fuel, or a reason to let the party through.",
+    "harm": 3,
+    "armor": 2,
+    "attack": 3,
+    "tags": [
+      "disciplined",
+      "armed",
+      "checkpoint"
+    ],
+    "moves": [
+      "wave the car down",
+      "search the boot",
+      "demand papers",
+      "close the barrier",
+      "fire from behind the sandbags"
+    ],
+    "magnitude": 0,
+    "icon": "barricade"
   }
 ]

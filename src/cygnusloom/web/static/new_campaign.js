@@ -28,12 +28,11 @@
   };
 
   // A world is recommended for the chosen rule set when it is built for it or names it in
-  // `recommended-for`. The server renders the first split; changing the rule set regroups the
-  // same options here.
+  // `recommended-for`. A variant also offers the worlds built for the rule set it derives
+  // from, and those worlds list the variant in `recommended-for`.
   const recommended = (option) => {
-    if (option.dataset.ruleSet === ruleSetSelect.value) return true;
     const declared = JSON.parse(option.dataset.recommendedFor || "[]");
-    return declared.includes(ruleSetSelect.value);
+    return option.dataset.ruleSet === ruleSetSelect.value || declared.includes(ruleSetSelect.value);
   };
 
   // The rule set is chosen first. It offers the worlds built for it, plus the worlds that are
@@ -46,7 +45,11 @@
     if (otherGroup) otherGroup.label = "Other worlds";
     for (const option of worldOptions) {
       const required = option.dataset.ruleSet ?? "";
-      const offered = required === "" || required === ruleSetSelect.value;
+      const declared = JSON.parse(option.dataset.recommendedFor || "[]");
+      const offered =
+        required === "" ||
+        required === ruleSetSelect.value ||
+        declared.includes(ruleSetSelect.value);
       option.hidden = !offered;
       option.disabled = !offered;
       // Campaign modules stay in their own group; only worlds are split into recommended/other.

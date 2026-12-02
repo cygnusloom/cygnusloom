@@ -288,24 +288,25 @@ def test_a_vehicle_fitting_cannot_be_built_at_a_shelter(client_factory):
         tools.improve_site("Mercy Bend", "bunks", "Ada", 10)
 
 
-def test_a_campaign_can_start_holed_up_or_on_the_go(client_factory):
+def test_hordes_has_no_starting_scenario_and_a_car_only_variant(client_factory):
     client = signed_in_client(client_factory)
+    library = client.app.state.content
     campaign_id = create_campaign_direct(client, rule_set=RULE_SET, world_template=WORLD)
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
-    assert "Starting scenario" in page.text
-    assert "Holed Up" in page.text
-    assert "On the Go" in page.text
+    assert "Starting scenario" not in page.text
 
-    create_character_direct(
-        client,
-        campaign_id,
-        name="Ada",
-        fields={**FIELDS, "campaign-scenario": "On the Go"},
-    )
+    create_character_direct(client, campaign_id, name="Ada", fields=FIELDS)
     state = open_campaign(client.app, campaign_id)
-    assert state.options["scenario"] == "On the Go"
+    assert "scenario" not in state.options
+
+    variant = library.rule_sets["hordes-roadtrip"]
+    assert variant.variant_of == "hordes"
+    assert "station-wagon" in variant.vehicles
+    assert "bicycle" not in variant.vehicles
+    assert "motorcycle" not in variant.vehicles
+    assert "boat" not in variant.vehicles
 
 
 def test_the_vehicle_panel_draws_slots_and_fittings(client_factory):

@@ -301,5 +301,583 @@
     "km_per_fuel": 15,
     "travel_mode": "car",
     "icon": "boat"
+  },
+{
+    "type": "vehicle",
+    "id": "station-wagon",
+    "name": "Station Wagon",
+    "description": "A long-roofed wagon with five seats, a flat load floor, and a roof that takes a rack. The safe choice for a crew that has to live out of one car.",
+    "speed": "normal",
+    "handling": 0,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 5,
+    "cargo": 4,
+    "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 3,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "hold",
+        "chassis",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 22,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "hatchback",
+    "name": "Hatchback",
+    "description": "A small hatchback that sips fuel and parks anywhere, with the back seats down for gear.",
+    "speed": "normal",
+    "handling": 1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 4,
+    "cargo": 2,
+    "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 2,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "cabin",
+        "wheel"
+      ],
+      [
+        "frame",
+        "hold",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 26,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "coupe",
+    "name": "Coupe",
+    "description": "A two-door coupe: fast, thirsty, and no place for a passenger to stretch out.",
+    "speed": "fast",
+    "handling": 1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 2,
+    "cargo": 1,
+    "noise": 3,
+    "slots": {
+      "cabin": 1,
+      "hold": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 22,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "muscle-car",
+    "name": "Muscle Car",
+    "description": "A broad-shouldered old muscle car. It is quick in a straight line and loud enough to hear a town away.",
+    "speed": "fast",
+    "handling": 0,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 4,
+    "cargo": 2,
+    "noise": 3,
+    "slots": {
+      "cabin": 2,
+      "hold": 2,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 14,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "suv",
+    "name": "SUV",
+    "description": "A high, heavy SUV with four-wheel drive, five seats, and a roof tall enough to strap things to.",
+    "speed": "normal",
+    "handling": -1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 5,
+    "cargo": 4,
+    "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 3,
+      "roof": 1,
+      "chassis": 2
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "hold",
+        "chassis",
+        "frame"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 18,
+    "travel_mode": "car",
+    "icon": "truck"
+  },
+{
+    "type": "vehicle",
+    "id": "minivan",
+    "name": "Minivan",
+    "description": "A minivan with three rows of seats, sliding doors, and room for a family that is no longer there.",
+    "speed": "normal",
+    "handling": -1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 7,
+    "cargo": 3,
+    "noise": 2,
+    "slots": {
+      "cabin": 3,
+      "hold": 3,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "frame",
+        "cabin",
+        "hold",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 18,
+    "travel_mode": "car",
+    "icon": "truck"
+  },
+{
+    "type": "vehicle",
+    "id": "taxi",
+    "name": "Taxi",
+    "description": "An old taxi with a partition, a roof sign, and a meter that still clicks. The city is all over it.",
+    "speed": "normal",
+    "handling": 0,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 4,
+    "cargo": 2,
+    "noise": 2,
+    "slots": {
+      "cabin": 2,
+      "hold": 2,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 24,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "police-cruiser",
+    "name": "Police Cruiser",
+    "description": "A retired police cruiser: fast, reinforced at the doors, and carrying a radio nobody answers.",
+    "speed": "fast",
+    "handling": 1,
+    "armor": 1,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 4,
+    "cargo": 2,
+    "noise": 3,
+    "slots": {
+      "cabin": 2,
+      "hold": 2,
+      "roof": 1,
+      "chassis": 1
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 16,
+    "travel_mode": "car",
+    "icon": "car"
+  },
+{
+    "type": "vehicle",
+    "id": "tow-truck",
+    "name": "Tow Truck",
+    "description": "A tow truck with a winch, a boom, and a cab for three. Slow, but it can drag the road out of the way.",
+    "speed": "slow",
+    "handling": -1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 3,
+    "cargo": 4,
+    "noise": 3,
+    "slots": {
+      "cabin": 1,
+      "hold": 4,
+      "chassis": 2
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "hold",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "hold",
+        "chassis",
+        "frame"
+      ],
+      [
+        "frame",
+        "chassis",
+        "frame",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 10,
+    "travel_mode": "car",
+    "icon": "truck"
+  },
+{
+    "type": "vehicle",
+    "id": "school-bus",
+    "name": "School Bus",
+    "description": "A yellow school bus with rows of seats and a diesel tank that takes a fortune to fill. Nothing on the road is bigger.",
+    "speed": "slow",
+    "handling": -1,
+    "armor": 0,
+    "condition_max": 6,
+    "fuel_max": 6,
+    "seats": 12,
+    "cargo": 5,
+    "noise": 3,
+    "slots": {
+      "cabin": 4,
+      "hold": 4,
+      "roof": 1,
+      "chassis": 2
+    },
+    "layout": [
+      [
+        "frame",
+        "windshield",
+        "windshield",
+        "frame"
+      ],
+      [
+        "wheel",
+        "engine",
+        "engine",
+        "wheel"
+      ],
+      [
+        "frame",
+        "cabin",
+        "cabin",
+        "frame"
+      ],
+      [
+        "wheel",
+        "cabin",
+        "cabin",
+        "wheel"
+      ],
+      [
+        "frame",
+        "hold",
+        "hold",
+        "frame"
+      ],
+      [
+        "wheel",
+        "hold",
+        "hold",
+        "wheel"
+      ],
+      [
+        "frame",
+        "chassis",
+        "chassis",
+        "frame"
+      ]
+    ],
+    "km_per_fuel": 8,
+    "travel_mode": "car",
+    "icon": "truck"
   }
 ]

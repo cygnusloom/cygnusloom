@@ -1,0 +1,302 @@
+[
+  {
+    "type": "item",
+    "id": "fan-belt",
+    "name": "Fan Belt",
+    "description": "A cracked fan belt, still flexible enough to fit. The engine will not charge or cool for long without one.",
+    "size": "small",
+    "uses": 1,
+    "trade_value": 2,
+    "icon": "belt"
+  },
+  {
+    "type": "item",
+    "id": "radiator-hose",
+    "name": "Radiator Hose",
+    "description": "A length of coolant hose with good rubber and a bad clamp. It gets a car home, or one town further.",
+    "size": "small",
+    "uses": 1,
+    "trade_value": 2,
+    "icon": "generic-item"
+  },
+  {
+    "type": "item",
+    "id": "alternator",
+    "name": "Alternator",
+    "description": "A salvage alternator with the pulley still turning freely. Heavy, and worth a running engine.",
+    "size": "normal",
+    "uses": 1,
+    "trade_value": 4,
+    "icon": "generator"
+  },
+  {
+    "type": "item",
+    "id": "spark-plugs",
+    "name": "Spark Plugs",
+    "description": "Four spark plugs, two of them clean. The difference between a crank and a cough.",
+    "size": "tiny",
+    "uses": 4,
+    "trade_value": 3,
+    "icon": "component-pouch"
+  },
+  {
+    "type": "item",
+    "id": "motor-oil",
+    "name": "Motor Oil",
+    "description": "A jug of motor oil, black at the neck. Engines drink it and call it maintenance.",
+    "size": "normal",
+    "uses": 3,
+    "trade_value": 2,
+    "icon": "oil-flask"
+  },
+  {
+    "type": "item",
+    "id": "tyre",
+    "name": "Spare Tyre",
+    "description": "A spare tyre with tread left and no dry cracks. Bulky, and the difference between a detour and a stranding.",
+    "size": "bulky",
+    "uses": 0,
+    "trade_value": 4,
+    "icon": "wheel"
+  },
+  {
+    "type": "item",
+    "id": "jack",
+    "name": "Jack",
+    "description": "A scissor jack and a folded handle. It lifts one corner of the world.",
+    "size": "normal",
+    "uses": 0,
+    "trade_value": 3,
+    "icon": "tool"
+  },
+  {
+    "type": "item",
+    "id": "jerry-can",
+    "name": "Jerry Can",
+    "description": "A steel jerry can of fuel, sealed and heavy. It drives, it burns, and it trades.",
+    "size": "normal",
+    "uses": 4,
+    "trade_value": 5,
+    "icon": "oil-flask"
+  },
+  {
+    "type": "item",
+    "id": "fuses",
+    "name": "Fuses",
+    "description": "A tin of automotive fuses, mixed ratings. Most electrical mysteries are one of these.",
+    "size": "tiny",
+    "uses": 4,
+    "trade_value": 2,
+    "icon": "component-pouch"
+  },
+  {
+    "type": "item",
+    "id": "headlight",
+    "name": "Headlight",
+    "description": "A sealed headlight unit, glass intact. Night driving is a gamble without two.",
+    "size": "small",
+    "uses": 1,
+    "trade_value": 2,
+    "icon": "lantern"
+  },
+  {
+    "type": "item",
+    "id": "wiper-blades",
+    "name": "Wiper Blades",
+    "description": "A pair of wiper blades, still soft. Rain turns a strange road into guesswork.",
+    "size": "small",
+    "uses": 2,
+    "trade_value": 1,
+    "icon": "generic-item"
+  },
+  {
+    "type": "item",
+    "id": "brake-pads",
+    "name": "Brake Pads",
+    "description": "A set of brake pads with lining left. Stopping is not optional.",
+    "size": "normal",
+    "uses": 2,
+    "trade_value": 3,
+    "icon": "tool"
+  },
+  {
+    "type": "item",
+    "id": "jumper-cables",
+    "name": "Jumper Cables",
+    "description": "Heavy jumper cables in a cracked case. A dead battery is a favour away from a start.",
+    "size": "normal",
+    "uses": 0,
+    "trade_value": 3,
+    "icon": "chain"
+  },
+  {
+    "type": "item",
+    "id": "tyre-pump",
+    "name": "Tyre Pump",
+    "description": "A hand pump with a flexible hose and a pressure gauge. Slow work, but it gets a soft tyre round.",
+    "size": "small",
+    "uses": 0,
+    "trade_value": 2,
+    "icon": "tool"
+  },
+  {
+    "type": "item",
+    "id": "siphon-hose",
+    "name": "Siphon Hose",
+    "description": "A length of clear hose for moving fuel from one tank to another. Useful, and hard to explain.",
+    "size": "normal",
+    "uses": 0,
+    "trade_value": 2,
+    "icon": "generic-item"
+  },
+  {
+    "type": "item",
+    "id": "road-atlas",
+    "name": "Road Atlas",
+    "description": "A laminated road atlas with half the region still legible. Paper does not need a battery.",
+    "size": "bulky",
+    "uses": 0,
+    "trade_value": 3,
+    "icon": "book"
+  },
+  {
+    "type": "item",
+    "id": "compass",
+    "name": "Compass",
+    "description": "A pocket compass in a brass case. The needle still finds north, which is more than the road does.",
+    "size": "tiny",
+    "uses": 0,
+    "trade_value": 3,
+    "icon": "navigators-tools"
+  },
+  {
+    "type": "item",
+    "id": "tow-rope",
+    "name": "Tow Rope",
+    "description": "A braided tow rope with loops at both ends. It makes one car into two cars' worth of trouble.",
+    "size": "normal",
+    "uses": 0,
+    "trade_value": 3,
+    "icon": "rope"
+  },
+  {
+    "type": "item",
+    "id": "snow-chains",
+    "name": "Snow Chains",
+    "description": "A pair of snow chains in a canvas bag. They turn a pass from a wall into a road.",
+    "size": "normal",
+    "uses": 2,
+    "trade_value": 3,
+    "icon": "chain"
+  },
+  {
+    "type": "item",
+    "id": "flares",
+    "name": "Flares",
+    "description": "Three road flares in a plastic sleeve. Light, noise, and a warning for anyone behind.",
+    "size": "small",
+    "uses": 3,
+    "trade_value": 2,
+    "icon": "torch-item"
+  },
+  {
+    "type": "item",
+    "id": "warning-triangle",
+    "name": "Warning Triangle",
+    "description": "A folding warning triangle, reflective and cracked. It buys a little space on a blind road.",
+    "size": "normal",
+    "uses": 0,
+    "trade_value": 1,
+    "icon": "barricade"
+  },
+  {
+    "type": "item",
+    "id": "cb-radio",
+    "name": "CB Radio",
+    "description": "A CB radio with a magnetic aerial and a coiled cord. Other voices, if anyone is still out there.",
+    "size": "normal",
+    "uses": 4,
+    "trade_value": 5,
+    "icon": "radio"
+  },
+  {
+    "type": "item",
+    "id": "cassette-tape",
+    "name": "Cassette Tape",
+    "description": "A mixtape with a handwritten label. The car's deck may eat it, but not before it plays.",
+    "size": "tiny",
+    "uses": 2,
+    "trade_value": 1,
+    "icon": "generic-item"
+  },
+  {
+    "type": "item",
+    "id": "polaroid",
+    "name": "Polaroid",
+    "description": "A Polaroid camera with film left in the pack. A photograph is proof that someone was here.",
+    "size": "small",
+    "uses": 3,
+    "trade_value": 3,
+    "icon": "wondrous-item"
+  },
+  {
+    "type": "item",
+    "id": "thermos",
+    "name": "Thermos",
+    "description": "A steel thermos that keeps coffee hot for a day. A small luxury with a large morale.",
+    "size": "small",
+    "uses": 3,
+    "trade_value": 2,
+    "icon": "waterskin"
+  },
+  {
+    "type": "item",
+    "id": "canned-chili",
+    "name": "Canned Chili",
+    "description": "A heavy can of chili, label gone. It heats fast and fills a cold night.",
+    "size": "small",
+    "uses": 1,
+    "trade_value": 1,
+    "icon": "food"
+  },
+  {
+    "type": "item",
+    "id": "energy-bars",
+    "name": "Energy Bars",
+    "description": "A box of energy bars, stale but sealed. Food for the driver's seat.",
+    "size": "small",
+    "uses": 3,
+    "trade_value": 2,
+    "icon": "food"
+  },
+  {
+    "type": "item",
+    "id": "petrol-can",
+    "name": "Petrol Can",
+    "description": "A plastic petrol can, capped and half full. It smells of the old world and buys another leg.",
+    "size": "normal",
+    "uses": 4,
+    "trade_value": 4,
+    "icon": "oil-flask"
+  },
+  {
+    "type": "item",
+    "id": "cigarettes",
+    "name": "Cigarettes",
+    "description": "A carton of cigarettes, dry and sealed. Worth more than money in most camps.",
+    "size": "tiny",
+    "uses": 6,
+    "trade_value": 3,
+    "icon": "pouch"
+  },
+  {
+    "type": "item",
+    "id": "coffee",
+    "name": "Ground Coffee",
+    "description": "A bag of ground coffee, still smelling of the morning. The road runs on it.",
+    "size": "small",
+    "uses": 4,
+    "trade_value": 3,
+    "icon": "sack"
+  }
+]

@@ -181,6 +181,7 @@ from cygnusloom.services.music import MOODS, scene_key
 from cygnusloom.services.peoples import species_by_name, species_choices
 from cygnusloom.services.record import RecordToolsMixin
 from cygnusloom.services.recovery import recover
+from cygnusloom.services.state import Place
 from cygnusloom.services.views import (
     _character_named,
     get_statblock,
@@ -368,6 +369,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     dice_tables: Mapping[str, DiceTable] = field(default_factory=dict)
     # Mini story seeds and the rule set's default genre selection, for seed browsing.
     modules: Mapping[str, ModuleTemplate] = field(default_factory=dict)
+    # The campaign rule set and the rule sets it derives from, so a variant accepts seeds
+    # built for its base.
+    rule_set_family: tuple[str, ...] = ()
     table_genres: tuple[str, ...] = TABLE_GENRES
     table_tones: tuple[str, ...] = TONES
     # The rule set's moves by id.
@@ -537,6 +541,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 default_tones=self.table_tones,
                 category=category,
                 tone=tone,
+                rule_sets=self.rule_set_family,
             )
         ]
         if random:
@@ -573,6 +578,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                     state,
                     default_genres=self.table_genres,
                     default_tones=self.table_tones,
+                    rule_sets=self.rule_set_family,
                 )
             }
             if module not in available:
@@ -1383,15 +1389,23 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         threat: str,
         move: str,
         target: str = "",
+        location: str = "",
         harm: int = 0,
         cause: str = "",
     ) -> dict[str, Any]:
-        """Record a threat's move, and apply its harm to a character when it reaches one."""
+        """Record a threat's move, moving it to a place when one is named, and apply its harm
+        to a character when it reaches one."""
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             found = threats_service._find(state, threat)
             if found is None:
                 raise InvalidInput(f"there is no threat named {threat!r}")
+            where = location
+            if location:
+                place = state.named(location)
+                if not isinstance(place, Place):
+                    raise InvalidInput(f"there is no place named {location!r}")
+                where = place.name
             record(
                 db,
                 self.campaign_id,
@@ -1399,7 +1413,10 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                     id=found.id,
                     name=found.name,
                     magnitude=found.magnitude,
-                    note=f"uses {move}" + (f" on {target}" if target else ""),
+                    note=f"uses {move}"
+                    + (f" on {target}" if target else "")
+                    + (f" at {where}" if where else ""),
+                    location=where or None,
                 ),
             )
             result: dict[str, Any] = {"threat": found.name, "move": move, "target": target}

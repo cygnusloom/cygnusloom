@@ -3225,5 +3225,1430 @@
       "A branch cracks in the treeline.",
       "A bike bell rings."
     ]
+  },
+  {
+    "type": "site_type",
+    "id": "farmhouse",
+    "name": "Farmhouse",
+    "category": "home",
+    "tier": 2,
+    "find": "common",
+    "icon": "farm",
+    "description": "A working farmhouse at the end of a dirt lane: mud room, kitchen with a wood stove, and a century of family history in the walls. The fields are fallow and the animals are gone, but the house was built to keep going without help.",
+    "find_hint": "Down a lane with a mailbox and a windbreak of pines; the barn and silo usually give it away from the road.",
+    "tags": ["food", "shelter", "tools", "water"],
+    "details": [
+      "The porch swing is still moving",
+      "The mud room is full of boots in every size",
+      "The kitchen table is set for four",
+      "The wood stove is cold, with ash still in the grate",
+      "A hand pump stands beside the sink",
+      "Pantry shelves are labelled in marker",
+      "A shotgun leans by the door",
+      "The upstairs windows are taped over",
+      "A dog chain runs across the yard"
+    ],
+    "secrets": [
+      "The cellar is stocked with root vegetables",
+      "A family is hiding in the attic",
+      "The well water is still clean",
+      "A neighbour's cache sits under the barn floor",
+      "A grave was dug behind the orchard",
+      "The farm is a watchpost for a road gang"
+    ],
+    "zones": [
+      {"id": "mudroom", "name": "Mud room", "description": "Boots, coats, keys, and the first sign of how the family left.", "noise": 0, "loot": ["work-boots", "winter-coat", "flashlight", "home-keys", "rope"]},
+      {"id": "kitchen", "name": "Kitchen", "description": "A cold stove, crowded counters, and food that keeps.", "noise": 1, "loot": ["canned-food", "canned-beans", "cooking-oil", "salt", "cook-pot", "lighter", "coffee-beans"]},
+      {"id": "pantry", "name": "Pantry", "description": "Shelves of jars and sacks, labelled by someone who expected to come back.", "noise": 1, "loot": ["canned-food", "peanut-butter", "powdered-milk", "seeds", "candles"]},
+      {"id": "upstairs", "name": "Upstairs", "description": "Beds, drawers, and the things people keep close.", "noise": 0, "loot": ["family-photo", "jewelry-box", "pocket-watch", "sleeping-pills", "reading-glasses", "winter-coat"]},
+      {"id": "cellar", "name": "Cellar", "description": "Dark, damp, and the place where a farm family kept its real stores.", "noise": 1, "loot": ["canned-food", "bottled-water", "fertilizer", "hand-saw", "padlock"]},
+      {"id": "barn", "name": "Barn", "description": "A working barn with tools on the wall and fuel in the corner.", "noise": 2, "loot": ["rope", "hand-saw", "nails", "gas-can", "parts", "seeds"]}
+    ],
+    "loot": ["canned-food", "bottled-water", "seeds", "hand-saw"],
+    "threats": ["walker", "crawler", "infected-dog", "raider"],
+    "complications": [
+      "A dog starts barking in the next field.",
+      "The wind chimes on the porch begin to ring.",
+      "The tractor in the field turns over.",
+      "Someone is walking upstairs.",
+      "The cellar door is barred from the inside.",
+      "Fresh tyre tracks cross the yard."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "barn",
+    "name": "Barn",
+    "category": "home",
+    "tier": 2,
+    "find": "common",
+    "icon": "hay",
+    "description": "A timber barn with a hayloft, animal stalls, a tack room, and a machine bay. It smells of hay, oil, and something that has been in the dark too long.",
+    "find_hint": "Behind any farmhouse on the road; the roof and the silo usually show before the house does.",
+    "tags": ["shelter", "hay", "tools", "vehicle"],
+    "details": [
+      "The big doors are chained from the outside",
+      "Hay bales are stacked to the roof beams",
+      "Every stall door is kicked open",
+      "A tractor sits in the bay with its hood up",
+      "A lantern hangs by the tack room",
+      "Swallows nest in the rafters",
+      "A dark stain spreads under the straw",
+      "A ladder climbs to the loft",
+      "Tools hang on a pegboard in neat rows"
+    ],
+    "secrets": [
+      "The loft holds a cot, a rifle, and a tin of food",
+      "A calf survived in the last stall",
+      "Fuel drums are buried under the hay",
+      "A body lies under the bales",
+      "A crawlspace runs toward the silo",
+      "The barn is a meeting place for a road gang"
+    ],
+    "zones": [
+      {"id": "doors-and-aisle", "name": "Doors and aisle", "description": "A wide dirt aisle with chain, old hardware, and the smell of animals.", "noise": 1, "loot": ["rope", "padlock", "chain", "nails", "work-boots"]},
+      {"id": "hayloft", "name": "Hayloft", "description": "A dry loft under the roof, reached by a ladder that complains.", "noise": 0, "loot": ["sleeping-bag", "rifle", "308-rounds", "binoculars", "candles"]},
+      {"id": "stalls", "name": "Stalls", "description": "Low wooden pens with water buckets and old bedding.", "noise": 1, "loot": ["rope", "clean-cloth", "antibiotics", "syringes", "dog-food"]},
+      {"id": "tack-room", "name": "Tack room", "description": "Leather, hooks, and the tools a farm keeps close.", "noise": 0, "loot": ["leather-jacket", "knife", "rope", "hand-saw", "wrench"]},
+      {"id": "machine-bay", "name": "Machine bay", "description": "A tractor, a bench, and enough parts to keep a farm running.", "noise": 2, "loot": ["toolkit", "wrench", "parts", "fuel-can", "car-battery", "duct-tape"]}
+    ],
+    "loot": ["rope", "toolkit", "fuel-can", "hand-saw"],
+    "threats": ["walker", "infected-dog", "swarm", "brute"],
+    "complications": [
+      "A bale tumbles from the loft.",
+      "Something shifts in a stall.",
+      "The chain on the doors rattles.",
+      "A machine turns over and catches.",
+      "The loft ladder cracks.",
+      "A voice calls from the stalls."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "grain-silo",
+    "name": "Grain Silo",
+    "category": "industrial",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "mill",
+    "description": "A concrete silo with an external ladder, a scale house, and an auger that once moved a harvest. The grain inside has settled, heated, and gone strange.",
+    "find_hint": "The tallest thing on any farm road; a cluster of silos means a co-op or a mill.",
+    "tags": ["grain", "tools", "vertical", "hazard"],
+    "details": [
+      "Ladder rungs are missing near the top",
+      "Dust covers every surface",
+      "The auger runs dry somewhere inside",
+      "The scale house door hangs open",
+      "A burnt smell comes off the grain",
+      "Pigeons clatter in the headhouse",
+      "Boot prints cross the dust",
+      "A truck idles below the bin",
+      "A warning sign has been painted over"
+    ],
+    "secrets": [
+      "The grain holds a body",
+      "The control room radio still works",
+      "The bin is full of clean seed",
+      "A crew is camped on the catwalk",
+      "The grain dust will explode",
+      "The co-op keys are in the scale house"
+    ],
+    "zones": [
+      {"id": "scale-house", "name": "Scale house", "description": "A hot little office with a scale, a ledger, and a radio.", "noise": 0, "loot": ["radio", "radio-parts", "map-of-the-city", "reading-glasses", "flashlight"]},
+      {"id": "auger-room", "name": "Auger room", "description": "Belts, gears, and a machine that can take an arm.", "noise": 2, "loot": ["toolkit", "wrench", "wire-spool", "parts", "coolant-canister"]},
+      {"id": "silo-base", "name": "Silo base", "description": "The concrete floor under the bin, deep in dust.", "noise": 1, "loot": ["seeds", "fertilizer", "surgical-mask", "rope", "nails"]},
+      {"id": "catwalk", "name": "Catwalk", "description": "A steel walk around the top, with a view of every road in the county.", "noise": 0, "loot": ["binoculars", "flare", "cigarette-pack", "rope"]},
+      {"id": "headhouse", "name": "Headhouse", "description": "The machinery at the top, where the grain came in.", "noise": 2, "loot": ["radio-parts", "circuit-board", "generator-parts", "screwdriver"]}
+    ],
+    "loot": ["seeds", "fertilizer", "rope", "surgical-mask"],
+    "threats": ["crawler", "swarm", "screamer", "infected-dog"],
+    "complications": [
+      "The auger starts by itself.",
+      "The grain shifts with a long sigh.",
+      "A ladder rung gives way.",
+      "Dust catches a spark.",
+      "A scream comes from inside the bin.",
+      "The truck below sounds its horn."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "water-tower",
+    "name": "Water Tower",
+    "category": "civic",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "tower",
+    "description": "A steel tank on legs above a small town that no longer draws from it. The valves, pump, and ladder are the only way up, and the water inside is the cleanest thing for miles.",
+    "find_hint": "You can see it from the road; the town name is usually painted on the tank.",
+    "tags": ["water", "vertical", "shelter", "view"],
+    "details": [
+      "The town name is faded but readable",
+      "The ladder cage is bent outward",
+      "The hatch stands open",
+      "The pump shed is unlocked",
+      "A puddle spreads under the valve",
+      "Birds nest in the tank seams",
+      "A sign says NOT DRINKING WATER",
+      "A cable is tied to the rail",
+      "The guy wires hum in the wind"
+    ],
+    "secrets": [
+      "The water is clean",
+      "The tank holds a cache above the waterline",
+      "A sniper uses the catwalk",
+      "The pump runs on a solar panel",
+      "The town below is a trap",
+      "The hatch is welded from the inside"
+    ],
+    "zones": [
+      {"id": "valve-house", "name": "Valve house", "description": "A concrete room of pipes, gauges, and a hand wheel.", "noise": 1, "loot": ["water-filter", "wrench", "parts", "bottled-water", "hand-saw"]},
+      {"id": "ladder-base", "name": "Ladder base", "description": "The foot of the tower, fenced and littered.", "noise": 0, "loot": ["rope", "padlock", "chain", "duct-tape"]},
+      {"id": "catwalk", "name": "Catwalk", "description": "A narrow ring of steel with a long view in every direction.", "noise": 0, "loot": ["binoculars", "rifle", "308-rounds", "flare"]},
+      {"id": "tank-hatch", "name": "Tank hatch", "description": "The top of the tank, where the water and the birds are.", "noise": 1, "loot": ["water", "water-filter", "rope", "first-aid-kit"]},
+      {"id": "pump-shed", "name": "Pump shed", "description": "A shed of solar panels, batteries, and a pump that might still turn.", "noise": 2, "loot": ["solar-panel", "batteries", "wire-spool", "coolant-canister"]}
+    ],
+    "loot": ["water", "bottled-water", "water-filter", "rope"],
+    "threats": ["walker", "runner", "crawler", "raider"],
+    "complications": [
+      "The tank groans above you.",
+      "A valve opens and water pours.",
+      "A shot cracks from the catwalk.",
+      "The ladder shifts under a boot.",
+      "Lights come on in the town below.",
+      "The tank begins to overflow."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "windmill",
+    "name": "Windmill",
+    "category": "industrial",
+    "tier": 2,
+    "find": "uncommon",
+    "icon": "mill",
+    "description": "A steel windmill over a stock tank, still turning when the wind finds it. It pumps water for a pasture that has nothing left to drink.",
+    "find_hint": "Off a ranch road where the land goes flat; the wheel is visible for a mile.",
+    "tags": ["water", "tools", "wind", "ruin"],
+    "details": [
+      "The wheel turns in the wind",
+      "The tail vane is bent double",
+      "The pump rod clanks on every stroke",
+      "The stock tank is half full",
+      "Rust blooms on the tower legs",
+      "Cattle bones lie in the mud",
+      "A tarp is tied to the tower",
+      "A tool bag hangs from the ladder",
+      "Water spills from a cracked pipe"
+    ],
+    "secrets": [
+      "The water is clean",
+      "A cache is sunk in the stock tank",
+      "The tower is a lookout over the road",
+      "A child is hiding in the tower",
+      "The pump has been sabotaged",
+      "A road crew left fuel in the tool shed"
+    ],
+    "zones": [
+      {"id": "tower-base", "name": "Tower base", "description": "A ring of rusted steel, bolts, and dry grass.", "noise": 0, "loot": ["wrench", "parts", "wire-spool", "rope", "work-boots"]},
+      {"id": "pump-head", "name": "Pump head", "description": "The working end of the mill, greasy and loud.", "noise": 2, "loot": ["parts", "coolant-canister", "screwdriver", "toolkit"]},
+      {"id": "stock-tank", "name": "Stock tank", "description": "A steel trough of cold water and drifting bones.", "noise": 1, "loot": ["water", "water-filter", "rope", "bandages"]},
+      {"id": "tool-shed", "name": "Tool shed", "description": "A leaning shed with a bench and a fuel can.", "noise": 1, "loot": ["fuel-can", "gas-can", "toolkit", "hand-saw", "nails"]}
+    ],
+    "loot": ["water", "parts", "toolkit", "rope"],
+    "threats": ["walker", "infected-dog", "swarm", "bear"],
+    "complications": [
+      "The wheel stops dead.",
+      "The pump starts with a shriek.",
+      "A vane tears loose.",
+      "Something moves in the tank.",
+      "The wind rises to a gale.",
+      "A shot comes from the ridge."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "drive-in-theater",
+    "name": "Drive-In Theater",
+    "category": "street",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "arena",
+    "description": "A cracked lot facing a blank screen, with speaker posts, a snack bar, and a projection booth. Cars are parked in rows as if the show never ended.",
+    "find_hint": "A high blank screen and a field of cars just off the highway; usually visible from a mile away.",
+    "tags": ["vehicles", "loot", "shelter", "screen"],
+    "details": [
+      "The screen is stained and torn",
+      "Speaker posts lean at odd angles",
+      "Every car faces the screen",
+      "The snack bar shutters are down",
+      "The projector is still threaded",
+      "The lot is overgrown with weeds",
+      "The marquee reads LAST SHOW",
+      "One car door stands open",
+      "A floodlight runs on a timer"
+    ],
+    "secrets": [
+      "The projector still works",
+      "The snack bar is stocked",
+      "A family lives in the booth",
+      "The cars hold bodies",
+      "A film canister names a cache",
+      "The lot is a road-gang meeting point"
+    ],
+    "zones": [
+      {"id": "lot-rows", "name": "Lot rows", "description": "Rows of parked cars with their windows fogged or broken.", "noise": 1, "loot": ["car-battery", "parts", "flashlight", "duct-tape", "map-of-the-city"]},
+      {"id": "snack-bar", "name": "Snack bar", "description": "A counter, a popcorn machine, and shelves of things that keep.", "noise": 1, "loot": ["candy-bar", "soda-can", "bag-of-chips", "energy-drink", "canned-food"]},
+      {"id": "projection-booth", "name": "Projection booth", "description": "A hot little room of lenses, reels, and a radio.", "noise": 0, "loot": ["radio-parts", "circuit-board", "camera", "batteries", "repair-manual"]},
+      {"id": "screen-base", "name": "Screen base", "description": "The foot of the screen, where the paint has peeled away.", "noise": 2, "loot": ["rope", "wire-spool", "nails", "flare"]},
+      {"id": "toilet-block", "name": "Toilet block", "description": "A concrete block with hand gel and a first aid box.", "noise": 0, "loot": ["hand-sanitizer", "clean-cloth", "first-aid-kit", "medical-tape"]}
+    ],
+    "loot": ["car-battery", "parts", "candy-bar", "flashlight"],
+    "threats": ["walker", "runner", "wreck-swarm", "raider"],
+    "complications": [
+      "The projector starts.",
+      "A car horn blares.",
+      "The screen fabric snaps.",
+      "A floodlight comes on.",
+      "Someone moves in the booth.",
+      "A row of cars begins to rock."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "roadside-attraction",
+    "name": "Roadside Attraction",
+    "category": "street",
+    "tier": 2,
+    "find": "common",
+    "icon": "statue",
+    "description": "A roadside attraction with a giant fiberglass animal, a mini-golf course, and a gift shop. It was built to make people stop, and it still does.",
+    "find_hint": "Advertised for fifty miles by billboards; the giant statue is the landmark.",
+    "tags": ["shelter", "loot", "landmark", "fun"],
+    "details": [
+      "The giant animal is cracked across the jaw",
+      "A mini-golf windmill is stuck mid-turn",
+      "The gift shop door stands open",
+      "Billboards for the place are faded",
+      "The parking lot is empty",
+      "One car lies in the ditch",
+      "The ticket booth is full of leaves",
+      "A dinosaur is missing its jaw",
+      "The neon sign is half lit"
+    ],
+    "secrets": [
+      "The gift shop stockroom is full of goods",
+      "The statue is hollow and used as a cache",
+      "A caretaker lives in the booth",
+      "The mini-golf course hides a grave",
+      "A billboard lists a town that is still safe",
+      "A road gang uses the place as a toll point"
+    ],
+    "zones": [
+      {"id": "gift-shop", "name": "Gift shop", "description": "Shelves of souvenirs, toys, and things nobody needed.", "noise": 1, "loot": ["childrens-toy", "comic-book", "camera", "teddy-bear", "batteries"]},
+      {"id": "mini-golf", "name": "Mini-golf course", "description": "A tiny landscape of windmills, tunnels, and fake rocks.", "noise": 1, "loot": ["rope", "nails", "hand-saw", "lighter", "board-game"]},
+      {"id": "statue", "name": "Giant statue", "description": "A hollow fiberglass landmark with a hatch in its belly.", "noise": 2, "loot": ["duct-tape", "rope", "pry-bar", "first-aid-kit"]},
+      {"id": "ticket-booth", "name": "Ticket booth", "description": "A little hut with a cash tray and a stool.", "noise": 0, "loot": ["reading-glasses", "cigarette-pack", "flashlight", "lottery-ticket"]}
+    ],
+    "loot": ["childrens-toy", "comic-book", "camera", "flashlight"],
+    "threats": ["walker", "crawler", "raider", "infected-dog"],
+    "complications": [
+      "The statue groans in the wind.",
+      "A mini-golf windmill turns.",
+      "A billboard light flickers on.",
+      "Someone moves in the gift shop.",
+      "A car horn sounds on the highway.",
+      "The ticket booth door locks behind you."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "flea-market",
+    "name": "Flea Market",
+    "category": "shop",
+    "tier": 2,
+    "find": "common",
+    "icon": "market",
+    "description": "A field of stalls under tarps, a covered hall, and a food truck row. Everything anyone owned is laid out for sale, and the sellers are gone.",
+    "find_hint": "Weekend fields with painted signs and a gravel lot, usually at a crossroads.",
+    "tags": ["trade", "tools", "clothes", "food"],
+    "details": [
+      "Tarps snap in the wind",
+      "Tables of unsold junk fill the field",
+      "Hand-lettered price cards are everywhere",
+      "A generator runs behind the hall",
+      "Puddles stand under the stalls",
+      "A food truck has its awning out",
+      "Clothing racks are still full",
+      "A cash box sits open on a table",
+      "Dogs bark beyond the fence"
+    ],
+    "secrets": [
+      "A stall still sells working tools",
+      "The cash box holds keys to a lockup",
+      "A trader is still open for business",
+      "The food truck is stocked",
+      "A stolen cache is hidden under a table",
+      "The market is neutral ground with rules"
+    ],
+    "zones": [
+      {"id": "stall-rows", "name": "Stall rows", "description": "Tarps, tables, and everything a household used to own.", "noise": 1, "loot": ["work-boots", "winter-coat", "toolkit", "pocket-watch", "jewelry-box", "book"]},
+      {"id": "covered-hall", "name": "Covered hall", "description": "A long roof over better goods and a stage.", "noise": 1, "loot": ["sewing-kit", "board-game", "deck-of-cards", "reading-glasses", "camera"]},
+      {"id": "food-trucks", "name": "Food trucks", "description": "A row of trucks with their awnings out and their tanks dry.", "noise": 1, "loot": ["canned-food", "bottled-water", "cooking-oil", "hot-sauce", "propane-tank"]},
+      {"id": "office-trailer", "name": "Office trailer", "description": "A hot trailer of paperwork, radios, and lost property.", "noise": 0, "loot": ["radio", "map-of-the-city", "flashlight", "batteries", "lockpicks"]}
+    ],
+    "loot": ["toolkit", "winter-coat", "canned-food", "batteries"],
+    "threats": ["walker", "runner", "raider", "swarm", "infected-dog"],
+    "complications": [
+      "A tarp tears free and flaps.",
+      "The generator coughs and dies.",
+      "A dog barks from a truck.",
+      "A stall collapses under its own weight.",
+      "Someone calls out from a truck.",
+      "The cash box clicks open."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "motel-cabins",
+    "name": "Motel Cabins",
+    "category": "home",
+    "tier": 2,
+    "find": "common",
+    "icon": "inn",
+    "description": "A row of separate cabins behind an office, each with a porch, a bed, and a stove. The kind of place a family stopped at for one night and stayed in for a week.",
+    "find_hint": "A line of small roofs and a neon office sign off the highway, usually with a fire pit.",
+    "tags": ["shelter", "rest", "food", "privacy"],
+    "details": [
+      "Curtains are drawn in every cabin",
+      "The fire pit is full of old ash",
+      "A key board hangs behind the office desk",
+      "One cabin door is painted with a red cross",
+      "Propane tanks stand by the shed",
+      "A laundry line runs between two porches",
+      "A car sits on blocks in the lot",
+      "A screen door bangs in the wind",
+      "A woodpile waits under a tarp"
+    ],
+    "secrets": [
+      "One cabin is occupied",
+      "The office safe holds cash and a pistol",
+      "The well is clean",
+      "A cache lies under a floorboard",
+      "The owner kept a journal of everyone who passed",
+      "A gang uses cabin six"
+    ],
+    "zones": [
+      {"id": "office", "name": "Office", "description": "A counter, a key board, and a guest book nobody has read.", "noise": 0, "loot": ["guest-ledger", "home-keys", "flashlight", "cigarette-pack", "batteries"]},
+      {"id": "cabins", "name": "Cabins", "description": "Small rooms with beds, stoves, and suitcases left half unpacked.", "noise": 1, "loot": ["sleeping-bag", "canned-food", "clean-cloth", "first-aid-kit", "candles"]},
+      {"id": "bathhouse", "name": "Bathhouse", "description": "Tiles, mirrors, and a boiler that might hold water.", "noise": 1, "loot": ["water-filter", "hand-sanitizer", "medical-tape", "sewing-kit"]},
+      {"id": "woodshed", "name": "Woodshed", "description": "Split wood, a hand saw, and a spare propane tank.", "noise": 1, "loot": ["rope", "hand-saw", "propane-tank", "lighter", "nails"]}
+    ],
+    "loot": ["canned-food", "bottled-water", "sleeping-bag", "first-aid-kit"],
+    "threats": ["walker", "crawler", "raider", "swarm"],
+    "complications": [
+      "A screen door bangs shut.",
+      "A stove lights in an empty cabin.",
+      "Someone coughs through a wall.",
+      "The office telephone rings.",
+      "Keys jingle on the board.",
+      "A car engine turns over."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "hunting-cabin",
+    "name": "Hunting Cabin",
+    "category": "home",
+    "tier": 2,
+    "find": "hidden",
+    "icon": "campfire",
+    "description": "A log cabin at the end of a two-track, with a wood stove, bunk beds, and a gun rack. It was built for a week in the woods, and it is easy to miss from the road.",
+    "find_hint": "A two-track behind a gate, a plume of chimney smoke, or a light in the trees; ask a local or follow the tyre ruts.",
+    "tags": ["shelter", "weapons", "food", "hidden"],
+    "details": [
+      "The chimney is cold",
+      "The bunks are unmade",
+      "The gun rack is empty",
+      "A deer skull hangs over the door",
+      "The woodpile is buried in snow",
+      "A hand pump stands in the kitchen",
+      "A map of the county is pinned to the wall",
+      "Spent shells lie on the floor",
+      "A radio is tuned to static"
+    ],
+    "secrets": [
+      "A rifle is hidden under the bunk",
+      "The cellar holds smoked meat",
+      "A hunter is still out there",
+      "The map marks a cache",
+      "A bear has moved into the woodshed",
+      "The cabin belongs to a road-gang scout"
+    ],
+    "zones": [
+      {"id": "main-room", "name": "Main room", "description": "A stove, a table, and a rack where a rifle used to hang.", "noise": 0, "loot": ["rifle", "308-rounds", "knife", "sleeping-bag", "first-aid-kit", "candles"]},
+      {"id": "bunk-room", "name": "Bunk room", "description": "Two tiers of bunks and a shelf of old paperbacks.", "noise": 0, "loot": ["sleeping-bag", "winter-coat", "binoculars", "pocket-watch", "book"]},
+      {"id": "pantry", "name": "Pantry", "description": "A cold cupboard of smoked meat, jars, and dry goods.", "noise": 0, "loot": ["smoked-meat", "dried-sausage", "canned-food", "salt", "lighter"]},
+      {"id": "woodshed", "name": "Woodshed", "description": "An axe, a saw, and a winter's worth of split wood.", "noise": 2, "loot": ["axe", "hand-saw", "rope", "propane-tank", "nails"]},
+      {"id": "blind", "name": "Hunting blind", "description": "A brush hide above a salt lick, with a view of the trail.", "noise": 1, "loot": ["binoculars", "308-rounds", "rope", "flare"]}
+    ],
+    "loot": ["smoked-meat", "308-rounds", "sleeping-bag", "rope"],
+    "threats": ["bear", "walker", "infected-dog", "raider"],
+    "complications": [
+      "A branch cracks in the tree line.",
+      "The stove ticks as it cools.",
+      "A bear huffs outside the door.",
+      "A shot sounds in the distance.",
+      "The door will not latch.",
+      "Someone whistles from the blind."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "trailer-park",
+    "name": "Trailer Park",
+    "category": "home",
+    "tier": 2,
+    "find": "common",
+    "icon": "tent",
+    "description": "A grid of mobile homes and travel trailers, with a laundry room, a community hall, and a propane cage. It is the kind of place where everyone knew everyone, and nobody left.",
+    "find_hint": "A gravel grid of white boxes behind a sign, usually on the edge of a small town.",
+    "tags": ["shelter", "food", "clothes", "community"],
+    "details": [
+      "Awnings are torn away",
+      "Laundry hangs frozen on the line",
+      "Steps are missing from three doors",
+      "A satellite dish sits on every roof",
+      "Bikes lie in the mud",
+      "The propane cage is padlocked",
+      "The community hall door is open",
+      "One trailer has burned out",
+      "A generator hums somewhere"
+    ],
+    "secrets": [
+      "One trailer is still lived in",
+      "The hall holds a shared pantry",
+      "The burned trailer hides a body",
+      "A cache lies under a porch",
+      "The park is a cult's recruiting ground",
+      "A working truck waits under a tarp"
+    ],
+    "zones": [
+      {"id": "trailer-rows", "name": "Trailer rows", "description": "White boxes on gravel pads, each with its own small yard.", "noise": 1, "loot": ["canned-food", "bottled-water", "clean-cloth", "childrens-toy", "flashlight"]},
+      {"id": "community-hall", "name": "Community hall", "description": "A long room of folding tables and shared shelves.", "noise": 1, "loot": ["board-game", "deck-of-cards", "canned-food", "coffee-beans", "first-aid-kit"]},
+      {"id": "laundry-room", "name": "Laundry room", "description": "Dead machines, clean cloth, and a smell of old soap.", "noise": 1, "loot": ["clean-cloth", "sewing-kit", "hand-sanitizer", "medical-tape"]},
+      {"id": "propane-cage", "name": "Propane cage", "description": "A wire cage of tanks beside the office.", "noise": 2, "loot": ["propane-tank", "wrench", "padlock", "chain"]},
+      {"id": "burned-trailer", "name": "Burned trailer", "description": "A blackened shell with its roof fallen in.", "noise": 1, "loot": ["pry-bar", "duct-tape", "parts", "lighter"]}
+    ],
+    "loot": ["canned-food", "bottled-water", "propane-tank", "clean-cloth"],
+    "threats": ["walker", "crawler", "runner", "infected-dog", "raider"],
+    "complications": [
+      "A dog barks from a fenced pen.",
+      "A trailer door bangs open.",
+      "The generator surges.",
+      "A propane tank vents.",
+      "Someone calls from inside a trailer.",
+      "A bicycle falls over."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "church-camp",
+    "name": "Church Camp",
+    "category": "faith",
+    "tier": 3,
+    "find": "hidden",
+    "icon": "temple",
+    "description": "A summer camp with a tabernacle, cabins, a mess hall, and a lake dock. The camp was full of children when the world ended, and the quiet is loud.",
+    "find_hint": "A gravel drive with a wooden sign and a lake; the tabernacle roof shows above the pines.",
+    "tags": ["shelter", "faith", "food", "water"],
+    "details": [
+      "Tabernacle benches are still in rows",
+      "Cabin names are painted over the doors",
+      "Mess hall trays are stacked and clean",
+      "The lake is flat and still",
+      "A cross stands on the hill",
+      "Archery targets lean against a shed",
+      "Canoes are pulled up on the shore",
+      "A bell rope hangs by the tabernacle",
+      "A bonfire ring is full of ash"
+    ],
+    "secrets": [
+      "The camp is occupied by a cult",
+      "The lake water is clean",
+      "The pantry is full",
+      "The archery shed holds bows",
+      "A mass grave lies behind the chapel",
+      "The bell summons something from the woods"
+    ],
+    "zones": [
+      {"id": "tabernacle", "name": "Tabernacle", "description": "An open-sided hall of benches under a high roof.", "noise": 0, "loot": ["hymnal", "holy-book", "candles", "communion-wine", "offering-bowl"]},
+      {"id": "cabins", "name": "Cabins", "description": "Small cabins with bunks and names painted over the doors.", "noise": 1, "loot": ["sleeping-bag", "canned-food", "clean-cloth", "board-game", "first-aid-kit"]},
+      {"id": "mess-hall", "name": "Mess hall", "description": "Long tables, an industrial kitchen, and a pantry built for a crowd.", "noise": 1, "loot": ["cook-pot", "canned-food", "powdered-milk", "cooking-oil", "salt"]},
+      {"id": "boathouse", "name": "Boathouse", "description": "Canoes, oars, and a locked rack of archery gear.", "noise": 1, "loot": ["rope", "bow", "arrows", "flare", "water-filter"]},
+      {"id": "chapel", "name": "Chapel", "description": "A small chapel with a cross, a table, and a strong smell of candle wax.", "noise": 0, "loot": ["reliquary", "incense", "vestments", "chalk", "ritual-knife"]}
+    ],
+    "loot": ["canned-food", "bottled-water", "sleeping-bag", "hymnal"],
+    "threats": ["walker", "cultist", "cult-dead", "raider"],
+    "complications": [
+      "The bell rings once.",
+      "A hymn starts from an empty cabin.",
+      "A canoe scrapes on the shore.",
+      "A cabin door opens slowly.",
+      "Someone begins to pray.",
+      "The lake ripples with no wind."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "truck-stop",
+    "name": "Truck Stop",
+    "category": "street",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "truck",
+    "description": "A full-service truck stop with fuel islands, a convenience store, showers, a diner, and a service bay. It was built for drivers who never stopped, and now the rigs are parked where they died.",
+    "find_hint": "A tall sign at a highway exit, a lit canopy, and rows of trailers behind.",
+    "tags": ["fuel", "food", "tools", "rest"],
+    "details": [
+      "The pumps are dead",
+      "The price sign is frozen mid-number",
+      "Towels still hang in the showers",
+      "Coffee pots sit on the diner counter",
+      "Every truck cab is empty",
+      "A reefer trailer hums on its last diesel",
+      "The service bay stands open",
+      "A CB radio hisses in the office",
+      "The lot is rutted with old tracks"
+    ],
+    "secrets": [
+      "The fuel tanks are half full",
+      "The reefer holds frozen food",
+      "A driver is asleep in a cab",
+      "The shop holds a full parts store",
+      "A road gang uses the lot",
+      "The CB repeats a warning on a loop"
+    ],
+    "zones": [
+      {"id": "fuel-island", "name": "Fuel island", "description": "Pumps, hoses, and the smell of diesel that will not leave.", "noise": 2, "loot": ["fuel-can", "gas-can", "biodiesel", "parts", "fire-extinguisher"]},
+      {"id": "store", "name": "Convenience store", "description": "Aisles of snacks, drinks, and things that keep.", "noise": 1, "loot": ["candy-bar", "soda-can", "energy-drink", "canned-food", "bottled-water"]},
+      {"id": "showers", "name": "Showers", "description": "Tiled stalls with towels still on the hooks.", "noise": 0, "loot": ["clean-cloth", "hand-sanitizer", "first-aid-kit", "medical-tape"]},
+      {"id": "diner", "name": "Diner", "description": "A counter, booths, and a kitchen that fed the road.", "noise": 1, "loot": ["cook-pot", "coffee-beans", "canned-food", "hot-sauce", "cookbook"]},
+      {"id": "service-bay", "name": "Service bay", "description": "A pit, a hoist, and a wall of tools.", "noise": 2, "loot": ["toolkit", "wrench", "parts", "car-battery", "coolant-canister"]}
+    ],
+    "loot": ["fuel-can", "parts", "canned-food", "bottled-water"],
+    "threats": ["walker", "runner", "raider", "road-gang", "brute"],
+    "complications": [
+      "The reefer unit cuts out.",
+      "The CB crackles with a voice.",
+      "A pump clicks and starts.",
+      "A truck door swings open.",
+      "A horn sounds across the lot.",
+      "The canopy light dies."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "weigh-station",
+    "name": "Weigh Station",
+    "category": "civic",
+    "tier": 2,
+    "find": "uncommon",
+    "icon": "truck",
+    "description": "A highway weigh station with a scale deck, an inspection bay, and a small office. Trucks were pulled in here to be counted, and some never left.",
+    "find_hint": "A low building and a wide scale lane beside the highway, with a sign that says ALL TRUCKS.",
+    "tags": ["tools", "records", "shelter", "highway"],
+    "details": [
+      "The scale needle is stuck",
+      "The inspection pit is full of water",
+      "The office window is shot out",
+      "Logbooks cover the counter",
+      "A truck sits on the scale",
+      "A CB radio mutters on the desk",
+      "A fluorescent light flickers",
+      "Tyre marks cross the ramp",
+      "A clipboard hangs by the wall"
+    ],
+    "secrets": [
+      "The truck on the scale holds cargo",
+      "The office safe has keys",
+      "The inspection pit hides a body",
+      "The radio still works",
+      "A driver is hiding in the sleeper",
+      "The station is a militia checkpoint"
+    ],
+    "zones": [
+      {"id": "scale-deck", "name": "Scale deck", "description": "A wide steel plate under a canopy, greasy and wet.", "noise": 1, "loot": ["parts", "wire-spool", "flashlight", "wrench", "duct-tape"]},
+      {"id": "inspection-bay", "name": "Inspection bay", "description": "A pit, a light, and the tools of a road inspection.", "noise": 2, "loot": ["toolkit", "car-battery", "coolant-canister", "hand-saw", "first-aid-kit"]},
+      {"id": "office", "name": "Office", "description": "A desk, a radio, and a wall of clipboards.", "noise": 0, "loot": ["radio", "radio-parts", "map-of-the-city", "evidence-bag", "cigarette-pack"]},
+      {"id": "waiting-room", "name": "Waiting room", "description": "Plastic chairs and a coffee machine that has seen better decades.", "noise": 0, "loot": ["canned-food", "bottled-water", "board-game", "reading-glasses"]}
+    ],
+    "loot": ["parts", "toolkit", "radio-parts", "flashlight"],
+    "threats": ["walker", "security-walker", "raider", "militia"],
+    "complications": [
+      "The scale groans under a shifting load.",
+      "A truck engine turns over.",
+      "The radio hisses into speech.",
+      "A light dies overhead.",
+      "Someone knocks on the office window.",
+      "The inspection pit begins to flood."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "toll-booth",
+    "name": "Toll Booth",
+    "category": "street",
+    "tier": 1,
+    "find": "common",
+    "icon": "gate",
+    "description": "A row of toll booths under a canopy, with a coin basket, a gate arm, and a booth full of forms. It is a small, strange place to be alone.",
+    "find_hint": "On an old turnpike or bridge approach, usually with a line of abandoned cars.",
+    "tags": ["highway", "loot", "shelter", "bottleneck"],
+    "details": [
+      "The gate arm is down",
+      "The coin basket is full",
+      "Booth glass is cracked",
+      "A car is stopped at the barrier",
+      "The fare sign is faded",
+      "A heater hums in one booth",
+      "A crate of coins sits on a chair",
+      "A clipboard of shift notes hangs by the door",
+      "Snow drifted against the gate"
+    ],
+    "secrets": [
+      "The coin basket is untouched",
+      "A booth is a watchpost",
+      "The office has a working radio",
+      "A body lies in the trunk of the stopped car",
+      "A key hangs behind the barrier",
+      "A road gang takes a toll here"
+    ],
+    "zones": [
+      {"id": "booth-row", "name": "Booth row", "description": "A line of glass boxes with heaters and ticket trays.", "noise": 0, "loot": ["flashlight", "batteries", "cigarette-pack", "lighter", "first-aid-kit", "reading-glasses"]},
+      {"id": "coin-room", "name": "Coin room", "description": "A cramped room of buckets, strongboxes, and old paperwork.", "noise": 1, "loot": ["pry-bar", "duct-tape", "toolkit", "padlock", "map-of-the-city"]},
+      {"id": "canopy", "name": "Canopy", "description": "The roof over the lanes, with lights and cables above.", "noise": 2, "loot": ["rope", "wire-spool", "flare", "hand-saw"]},
+      {"id": "stopped-car", "name": "Stopped car", "description": "A car at the barrier with the engine off and the windows up.", "noise": 1, "loot": ["gas-can", "car-battery", "parts", "winter-coat"]}
+    ],
+    "loot": ["batteries", "flashlight", "duct-tape", "first-aid-kit"],
+    "threats": ["walker", "runner", "swarm", "raider"],
+    "complications": [
+      "The gate arm drops.",
+      "A coin falls and rolls.",
+      "A car horn blares.",
+      "The heater clicks on.",
+      "Someone moves in a booth.",
+      "The queue of cars shifts."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "highway-overpass",
+    "name": "Highway Overpass",
+    "category": "street",
+    "tier": 3,
+    "find": "common",
+    "icon": "bridge",
+    "description": "A concrete overpass where two roads cross without touching, with a fenced walkway, a sign gantry, and a dark underpass below. It is a place to see the road and to be seen.",
+    "find_hint": "Anywhere two highways cross; the sign gantry is visible from a distance.",
+    "tags": ["highway", "view", "shelter", "bottleneck"],
+    "details": [
+      "The safety fence is cut open",
+      "Graffiti arrows point down the road",
+      "A truck is wedged under the bridge",
+      "Wind funnels across the deck",
+      "Glass litters the walkway",
+      "A campfire ring sits under the arch",
+      "A sign gantry hangs at an angle",
+      "Rebar shows through a broken pier",
+      "Shell casings catch the light"
+    ],
+    "secrets": [
+      "The overpass is a sniper post",
+      "A cache lies under the bridge",
+      "The traffic camera still works",
+      "A convoy passes below at night",
+      "The underpass is a nest",
+      "A message is painted on the deck"
+    ],
+    "zones": [
+      {"id": "deck", "name": "Deck", "description": "The walkway above the road, fenced and exposed.", "noise": 1, "loot": ["binoculars", "radio", "flare", "rope", "parts"]},
+      {"id": "underpass", "name": "Underpass", "description": "A dark concrete arch with a campfire ring and old bedding.", "noise": 1, "loot": ["sleeping-bag", "canned-food", "bottled-water", "lighter", "first-aid-kit"]},
+      {"id": "sign-gantry", "name": "Sign gantry", "description": "A steel frame over the lanes, hung with dead signs.", "noise": 2, "loot": ["wire-spool", "duct-tape", "toolkit", "batteries"]},
+      {"id": "maintenance-stair", "name": "Maintenance stair", "description": "A concrete stair in a cage, leading up from the shoulder.", "noise": 0, "loot": ["rope", "padlock", "chain", "flashlight"]}
+    ],
+    "loot": ["rope", "parts", "binoculars", "flare"],
+    "threats": ["walker", "road-gang", "wreck-swarm", "infected-dog"],
+    "complications": [
+      "The wedged truck shifts.",
+      "The gantry creaks overhead.",
+      "A shot cracks from the deck.",
+      "A horn sounds below.",
+      "A fire barrel flares.",
+      "The fence rattles in the wind."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "tunnel",
+    "name": "Tunnel",
+    "category": "street",
+    "tier": 4,
+    "find": "hidden",
+    "icon": "cave",
+    "description": "A road tunnel bored through a ridge, with tiled walls, emergency cross-passages, and a ventilation plant. The dark inside is absolute and the sound carries.",
+    "find_hint": "A portal in a hillside where the road disappears; smoke, birds, or a line of abandoned cars mark it.",
+    "tags": ["highway", "dark", "hazard", "bottleneck"],
+    "details": [
+      "The tunnel lights are dead",
+      "Tile walls are stained black",
+      "A row of abandoned cars fills one lane",
+      "Ventilation fans still turn",
+      "Water drips from the ceiling",
+      "An emergency phone hangs off the hook",
+      "Arrows are painted on the wall",
+      "A bus lies on its side",
+      "Cold air moves against the wind"
+    ],
+    "secrets": [
+      "The fans run on emergency power",
+      "A camp is hidden in a cross-passage",
+      "The tunnel is a horde trap",
+      "A keycard opens the plant room",
+      "A body sits in one of the cars",
+      "The far portal is blocked"
+    ],
+    "zones": [
+      {"id": "portal", "name": "Portal", "description": "The mouth of the tunnel, lit grey by the sky behind.", "noise": 1, "loot": ["flare", "flashlight", "batteries", "first-aid-kit", "rope"]},
+      {"id": "bore", "name": "Bore", "description": "The long dark between the portals, lined with dead cars.", "noise": 3, "loot": ["gas-can", "parts", "car-battery", "duct-tape", "pry-bar"]},
+      {"id": "cross-passage", "name": "Cross-passage", "description": "A short concrete link between the bores, warm and dry.", "noise": 0, "loot": ["sleeping-bag", "canned-food", "bottled-water", "candles", "medkit"]},
+      {"id": "plant-room", "name": "Plant room", "description": "Fans, breakers, and a generator that never got the order to stop.", "noise": 3, "loot": ["generator-parts", "wire-spool", "circuit-board", "coolant-canister", "toolkit"]},
+      {"id": "wrecked-bus", "name": "Wrecked bus", "description": "A bus on its side, seats torn loose and windows gone.", "noise": 2, "loot": ["canned-food", "childrens-toy", "first-aid-kit", "flashlight"]}
+    ],
+    "loot": ["flashlight", "batteries", "parts", "rope"],
+    "threats": ["walker", "swarm", "screamer", "horde", "wreck-swarm"],
+    "complications": [
+      "The fans stop.",
+      "A car alarm whoops.",
+      "Something moves inside a car.",
+      "The lights flicker on.",
+      "A horn sounds at the far end.",
+      "Water begins to rise."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "collapsed-bridge",
+    "name": "Collapsed Bridge",
+    "category": "street",
+    "tier": 4,
+    "find": "secret",
+    "icon": "bridge",
+    "description": "A river bridge with the middle span in the water, a crane on the bank, and a detour that may or may not exist. It is the kind of place that decides a journey.",
+    "find_hint": "A gap in the road where the map says river; locals know the detour, but the map does not.",
+    "tags": ["river", "detour", "hazard", "hidden"],
+    "details": [
+      "The middle span lies in the water",
+      "Rebar twists out of the broken concrete",
+      "A crane boom hangs over the gap",
+      "Warning barriers block the approach",
+      "A car is nose-down in the river",
+      "Surveyor tape marks the edges",
+      "A rope bridge is tied across",
+      "Fresh tracks cross the bank",
+      "Birds circle the far side"
+    ],
+    "secrets": [
+      "The rope bridge holds one person at a time",
+      "The river is shallow at the ford",
+      "A cache sits in the crane cab",
+      "A crew controls the crossing",
+      "The far side has fuel",
+      "The crane could lift the span back into place"
+    ],
+    "zones": [
+      {"id": "broken-span", "name": "Broken span", "description": "Twisted concrete, exposed rebar, and a long drop to the water.", "noise": 2, "loot": ["rope", "chain", "pry-bar", "wire-spool", "parts"]},
+      {"id": "riverbank", "name": "Riverbank", "description": "Mud, reeds, and the wreck of a car half in the water.", "noise": 1, "loot": ["water-filter", "water", "rope", "first-aid-kit"]},
+      {"id": "crane", "name": "Crane", "description": "A crawler crane on the bank with its boom over the gap.", "noise": 2, "loot": ["toolkit", "fuel-can", "binoculars", "repair-manual"]},
+      {"id": "detour-track", "name": "Detour track", "description": "A muddy track that follows the river into the trees.", "noise": 1, "loot": ["map-of-the-city", "flare", "duct-tape", "flashlight"]}
+    ],
+    "loot": ["rope", "chain", "toolkit", "flare"],
+    "threats": ["walker", "wreck-swarm", "crawler", "road-gang"],
+    "complications": [
+      "The span shifts and groans.",
+      "The crane slips a little.",
+      "The rope bridge snaps a strand.",
+      "The car in the river sinks further.",
+      "Someone calls from the far bank.",
+      "The river begins to rise."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "quarry",
+    "name": "Quarry",
+    "category": "industrial",
+    "tier": 4,
+    "find": "uncommon",
+    "icon": "mine",
+    "description": "A stone quarry with terraced walls, a crusher plant, a blasting shed, and a pit of still green water. The machines are enormous and the silence is worse.",
+    "find_hint": "A white scar in the hills and a road of crushed stone; the crusher is visible from the ridge.",
+    "tags": ["stone", "tools", "explosives", "hazard"],
+    "details": [
+      "Terraced walls step down to the water",
+      "The pit is full of green water",
+      "The crusher belt is frozen",
+      "A warning siren stands on a pole",
+      "The blasting shed is locked",
+      "A haul truck lies on its side",
+      "Spoil piles rise like hills",
+      "A winch cable runs across the floor",
+      "A NO TRESPASSING sign is pocked with holes"
+    ],
+    "secrets": [
+      "The blasting shed holds explosives",
+      "The pit water is clean",
+      "A crew is camped in the scale house",
+      "The haul truck still runs",
+      "A body lies under the conveyor",
+      "The quarry is a militia depot"
+    ],
+    "zones": [
+      {"id": "pit-floor", "name": "Pit floor", "description": "A dusty bowl of broken stone and still water.", "noise": 2, "loot": ["wire-spool", "parts", "rope", "hand-saw", "work-boots"]},
+      {"id": "crusher-plant", "name": "Crusher plant", "description": "A tower of belts, screens, and greasy machinery.", "noise": 3, "loot": ["toolkit", "wrench", "generator-parts", "coolant-canister", "padlock"]},
+      {"id": "blasting-shed", "name": "Blasting shed", "description": "A concrete magazine with a heavy door and warning labels.", "noise": 1, "loot": ["fertilizer", "wire-spool", "flare", "toolkit", "chain"]},
+      {"id": "scale-house", "name": "Scale house", "description": "A weigh office with a radio and a view of the gate.", "noise": 0, "loot": ["radio", "map-of-the-city", "reading-glasses", "coffee-beans", "batteries"]}
+    ],
+    "loot": ["toolkit", "parts", "fertilizer", "rope"],
+    "threats": ["walker", "brute", "raider", "infected-dog", "bloater"],
+    "complications": [
+      "The crusher starts with a roar.",
+      "A winch begins to turn.",
+      "The siren sounds across the pit.",
+      "A rockfall rattles down the terrace.",
+      "The green water ripples.",
+      "A truck door slams."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "fish-hatchery",
+    "name": "Fish Hatchery",
+    "category": "food",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "water",
+    "description": "A hatchery with concrete raceways, a pump house, a feed shed, and a small office. The water still runs, and the tanks are full of something.",
+    "find_hint": "A cluster of concrete tanks and a low building beside a creek or spring.",
+    "tags": ["water", "food", "tools", "damp"],
+    "details": [
+      "The raceways are full to the brim",
+      "An aerator runs somewhere",
+      "Dead fish float against the screens",
+      "Feed sacks are split open",
+      "The pump house hums",
+      "Boots stand by the office door",
+      "Algae coats the concrete",
+      "A heron watches from the wall",
+      "A whiteboard of counts is half erased"
+    ],
+    "secrets": [
+      "The water is clean",
+      "The cold room holds food",
+      "A family is living in the office",
+      "The pump runs on a generator",
+      "A body lies in a raceway",
+      "The hatchery is a road-gang water stop"
+    ],
+    "zones": [
+      {"id": "raceways", "name": "Raceways", "description": "Long concrete channels of moving water and silver shapes.", "noise": 1, "loot": ["water-filter", "water", "rope", "first-aid-kit", "bottled-water"]},
+      {"id": "pump-house", "name": "Pump house", "description": "A shed of pumps, pipes, and a generator that never stopped.", "noise": 3, "loot": ["parts", "wire-spool", "toolkit", "coolant-canister", "wrench"]},
+      {"id": "feed-shed", "name": "Feed shed", "description": "Sacks of feed, a scale, and a hand saw for opening them.", "noise": 1, "loot": ["dried-food", "canned-food", "fertilizer", "hand-saw", "nails"]},
+      {"id": "office", "name": "Office", "description": "A small office with a radio, a map, and a cold room door.", "noise": 0, "loot": ["radio", "map-of-the-city", "reading-glasses", "batteries", "cigarette-pack"]}
+    ],
+    "loot": ["water", "water-filter", "canned-food", "rope"],
+    "threats": ["walker", "crawler", "swarm", "infected-dog", "bear"],
+    "complications": [
+      "The aerator stops.",
+      "A pump surges and shrieks.",
+      "The heron takes off.",
+      "Something moves in a raceway.",
+      "The cold room door swings open.",
+      "Water begins to overflow."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "orchard",
+    "name": "Orchard",
+    "category": "food",
+    "tier": 2,
+    "find": "uncommon",
+    "icon": "orchard",
+    "description": "Rows of apple trees gone wild, a packing shed, a cider press, and a farm stand. The fruit is small and hard, and the trees make a maze.",
+    "find_hint": "Rows of trees in a grid, usually with a farm stand and a gravel lot on the road.",
+    "tags": ["food", "trees", "tools", "fuel"],
+    "details": [
+      "The rows are heavy with small hard fruit",
+      "Fallen apples rot in the grass",
+      "The packing shed stands open",
+      "The cider press is rusted but whole",
+      "A farm stand waits with an honour box",
+      "Bee boxes hum at the edge of the rows",
+      "A ladder leans against a tree",
+      "Deer tracks cross the mud",
+      "A tractor sits between two rows"
+    ],
+    "secrets": [
+      "The orchard is a camp",
+      "The cider press still works",
+      "A cache is hidden in the bee boxes",
+      "The farm stand cash box holds keys",
+      "The trees hide a watchpost",
+      "The owner is buried under an apple tree"
+    ],
+    "zones": [
+      {"id": "rows", "name": "Rows", "description": "A grid of old trees with grass grown high between them.", "noise": 1, "loot": ["seeds", "cooking-oil", "rope", "hand-saw", "canned-food"]},
+      {"id": "packing-shed", "name": "Packing shed", "description": "Bins, belts, and the tools of a harvest.", "noise": 1, "loot": ["toolkit", "nails", "wire-spool", "parts", "clean-cloth"]},
+      {"id": "cider-press", "name": "Cider press", "description": "A heavy wooden press with a bucket and a long handle.", "noise": 2, "loot": ["cook-pot", "water-filter", "cooking-oil", "wrench"]},
+      {"id": "farm-stand", "name": "Farm stand", "description": "A roadside stand with a cash box and shelves of jars.", "noise": 0, "loot": ["canned-food", "bottled-water", "pocket-watch", "lighter", "lottery-ticket"]}
+    ],
+    "loot": ["seeds", "cooking-oil", "canned-food", "rope"],
+    "threats": ["walker", "infected-dog", "swarm", "bear"],
+    "complications": [
+      "A branch cracks overhead.",
+      "A deer bolts from the rows.",
+      "The cider press starts to turn.",
+      "A wasp nest breaks open.",
+      "A tractor horn sounds.",
+      "Someone moves between the trees."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "cattle-ranch",
+    "name": "Cattle Ranch",
+    "category": "food",
+    "tier": 3,
+    "find": "uncommon",
+    "icon": "farm",
+    "description": "A ranch house, a barn, corrals, a feed shed, and a water tank. The cattle are gone or dead, and the fences still hold the shape of the work.",
+    "find_hint": "A long gravel drive, a ranch gate with a brand, and a windmill on the skyline.",
+    "tags": ["food", "animals", "tools", "water"],
+    "details": [
+      "Corral gates stand open",
+      "Cattle bones bleach in the dust",
+      "Feed troughs are dry and cracked",
+      "The ranch house is dark",
+      "A brand sign hangs over the gate",
+      "A horse skeleton lies by the fence",
+      "The water tank is full",
+      "A saddle rests on the rail",
+      "A truck with a stock trailer is parked"
+    ],
+    "secrets": [
+      "A calf survived in the far corral",
+      "The well is clean",
+      "The ranch is a raider camp",
+      "The barn holds a cache",
+      "A body lies in the water tank",
+      "The ranch radio reaches a convoy"
+    ],
+    "zones": [
+      {"id": "ranch-house", "name": "Ranch house", "description": "A low house of leather, dust, and family photographs.", "noise": 0, "loot": ["canned-food", "first-aid-kit", "rifle", "308-rounds", "reading-glasses", "candles"]},
+      {"id": "barn", "name": "Barn", "description": "A working barn with tack, tools, and a loft.", "noise": 2, "loot": ["rope", "hand-saw", "nails", "toolkit", "leather-jacket"]},
+      {"id": "feed-shed", "name": "Feed shed", "description": "Sacks of feed and the tools to move them.", "noise": 1, "loot": ["dried-food", "salt", "fertilizer", "seeds", "wrench"]},
+      {"id": "corral", "name": "Corral", "description": "Fenced pens of packed dirt and old straw.", "noise": 1, "loot": ["rope", "antibiotics", "syringes", "work-boots", "chain"]},
+      {"id": "water-tank", "name": "Water tank", "description": "A steel tank fed by a windmill, still cold and full.", "noise": 1, "loot": ["water", "water-filter", "rope", "bandages"]}
+    ],
+    "loot": ["meat", "canned-food", "rope", "antibiotics"],
+    "threats": ["walker", "bear", "infected-dog", "brute", "raider"],
+    "complications": [
+      "A calf bawls in the corral.",
+      "A gate slams in the wind.",
+      "A horse screams from the barn.",
+      "The windmill starts to pump.",
+      "A shot comes from the ridge.",
+      "The herd moves somewhere close."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "small-town-square",
+    "name": "Small-Town Square",
+    "category": "civic",
+    "tier": 2,
+    "find": "common",
+    "icon": "town",
+    "description": "A courthouse square with a bandstand, storefronts, a fountain, and a notice board. It is the heart of a town that has stopped beating.",
+    "find_hint": "The road runs into it; a courthouse or a bandstand marks the centre of any small town.",
+    "tags": ["community", "trade", "shelter", "records"],
+    "details": [
+      "The bandstand paint is peeling",
+      "The fountain is dry",
+      "Storefronts are boarded or broken",
+      "The notice board is covered in missing-person flyers",
+      "A courthouse flag hangs limp",
+      "Benches face the empty square",
+      "A Christmas star still hangs over the street",
+      "A truck with a loudspeaker is parked",
+      "Chalk marks cover the pavement"
+    ],
+    "secrets": [
+      "The courthouse basement is a shelter",
+      "One store is still open",
+      "The notice board marks a cache",
+      "A militia holds the square",
+      "The fountain water is clean",
+      "A sniper watches from a roof"
+    ],
+    "zones": [
+      {"id": "bandstand", "name": "Bandstand", "description": "A wooden stage with a roof, a bench, and old posters.", "noise": 0, "loot": ["board-game", "candles", "lighter", "book", "first-aid-kit"]},
+      {"id": "storefronts", "name": "Storefronts", "description": "A row of small shops with their windows dark.", "noise": 1, "loot": ["canned-food", "bottled-water", "winter-coat", "work-boots", "toolkit"]},
+      {"id": "courthouse-lobby", "name": "Courthouse lobby", "description": "Marble, dead lights, and a directory of county offices.", "noise": 1, "loot": ["evidence-bag", "camera", "reading-glasses", "computer", "data-drive"]},
+      {"id": "fountain", "name": "Fountain", "description": "A dry stone basin with a statue at the centre.", "noise": 0, "loot": ["water", "water-filter", "rope", "flashlight"]}
+    ],
+    "loot": ["canned-food", "bottled-water", "first-aid-kit", "book"],
+    "threats": ["walker", "runner", "raider", "militia", "screamer"],
+    "complications": [
+      "A loudspeaker crackles to life.",
+      "A flag snaps in the wind.",
+      "A bench scrapes across stone.",
+      "A shop door opens.",
+      "A shot rings out from a roof.",
+      "The fountain begins to run."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "library",
+    "name": "Library",
+    "category": "civic",
+    "tier": 2,
+    "find": "common",
+    "icon": "library",
+    "description": "A small-town library with tall stacks, a reading room, a reference desk, and a basement archive. The books are still in order.",
+    "find_hint": "A stone or brick building with a columned entrance, usually beside the town square.",
+    "tags": ["records", "books", "shelter", "research"],
+    "details": [
+      "Books stand in neat rows",
+      "Reading tables are pushed together",
+      "The card catalogue is still open",
+      "Ceiling tiles have fallen in the aisle",
+      "The book drop is full",
+      "The computers are dead",
+      "A children's corner has a rug and small chairs",
+      "A globe stands by the reference desk",
+      "A ladder runs on rails along the stacks"
+    ],
+    "secrets": [
+      "The archive holds a working radio",
+      "A survivor is reading upstairs",
+      "The basement has a cache",
+      "A map room marks every road in the county",
+      "The librarian kept a ledger of who came and went",
+      "A trap waits in the stacks"
+    ],
+    "zones": [
+      {"id": "stacks", "name": "Stacks", "description": "Tall shelves of books in perfect order, with narrow aisles.", "noise": 0, "loot": ["book", "cookbook", "repair-manual", "comic-book", "childrens-toy"]},
+      {"id": "reading-room", "name": "Reading room", "description": "Long tables, green lamps, and chairs pulled out.", "noise": 0, "loot": ["reading-glasses", "board-game", "deck-of-cards", "camera", "candles"]},
+      {"id": "reference-desk", "name": "Reference desk", "description": "A high desk with a dead computer and a map drawer.", "noise": 1, "loot": ["map-of-the-city", "computer", "data-drive", "flashlight", "batteries"]},
+      {"id": "archive", "name": "Basement archive", "description": "Boxes of old records and a radio on a shelf.", "noise": 1, "loot": ["book", "photo-album", "family-photo", "radio", "lab-notes"]}
+    ],
+    "loot": ["book", "map-of-the-city", "reading-glasses", "batteries"],
+    "threats": ["walker", "crawler", "swarm", "cultist"],
+    "complications": [
+      "A shelf collapses in the stacks.",
+      "The book drop clangs.",
+      "A page turns by itself.",
+      "A light flickers overhead.",
+      "Someone whispers in the next aisle.",
+      "The ladder rolls along its rail."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "jail",
+    "name": "County Jail",
+    "category": "civic",
+    "tier": 3,
+    "find": "hidden",
+    "icon": "prison",
+    "description": "A county jail with an intake desk, a cell block, a control room, and an armory. The locks are electric and the power is not.",
+    "find_hint": "A squat concrete building behind the courthouse, with a sally port and no windows.",
+    "tags": ["weapons", "armor", "records", "hazard"],
+    "details": [
+      "Cell doors stand open",
+      "Keys lie scattered on the floor",
+      "The control console is dead",
+      "The armory door is ajar",
+      "The exercise yard is empty",
+      "A meal tray sits in the corridor",
+      "Graffiti covers the walls",
+      "A body lies in a cell",
+      "The sally port gate hangs crooked"
+    ],
+    "secrets": [
+      "The armory is intact",
+      "A prisoner survived in solitary",
+      "The generator still works",
+      "The evidence room holds a cache",
+      "A tunnel runs to the courthouse",
+      "A militia uses the jail as a barracks"
+    ],
+    "zones": [
+      {"id": "intake", "name": "Intake", "description": "A desk, a bench, and the last effects of people who were booked.", "noise": 1, "loot": ["handcuffs", "evidence-bag", "flashlight", "first-aid-kit", "prescription-pad"]},
+      {"id": "cell-block", "name": "Cell block", "description": "Two tiers of cells around a narrow walkway.", "noise": 2, "loot": ["canned-food", "bottled-water", "book", "sleeping-bag", "cigarette-pack"]},
+      {"id": "control-room", "name": "Control room", "description": "A console, monitors, and a rack of radios.", "noise": 1, "loot": ["radio", "radio-parts", "map-of-the-city", "batteries", "keycard"]},
+      {"id": "armory", "name": "Armory", "description": "A locked room of vests, helmets, and less-lethal gear.", "noise": 2, "loot": ["ballistic-vest", "helmet", "riot-gear", "12ga-shells", "9mm-rounds", "baton"]},
+      {"id": "sally-port", "name": "Sally port", "description": "A gated garage where transports came in.", "noise": 2, "loot": ["gas-can", "parts", "rope", "padlock"]}
+    ],
+    "loot": ["handcuffs", "ballistic-vest", "12ga-shells", "medkit"],
+    "threats": ["security-walker", "walker", "militia", "raider", "brute"],
+    "complications": [
+      "A cell door closes by itself.",
+      "The console beeps once.",
+      "The generator coughs to life.",
+      "A radio hisses in the control room.",
+      "Someone moves in a cell.",
+      "The sally port gate begins to rise."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "medical-clinic",
+    "name": "Medical Clinic",
+    "category": "medical",
+    "tier": 2,
+    "find": "uncommon",
+    "icon": "gurney",
+    "description": "A small clinic with a waiting room, two exam rooms, a dispensary, and a back office. It is the kind of place a town relies on, and the medicine is still in the cabinets.",
+    "find_hint": "A low building with a clinic sign and a covered ambulance bay, usually near the square.",
+    "tags": ["medicine", "records", "shelter", "supplies"],
+    "details": [
+      "Waiting room chairs face a dead television",
+      "The reception window is slid open",
+      "Exam tables are still papered",
+      "A wall of sample medications stands behind glass",
+      "An ambulance waits under the bay",
+      "A wheelchair blocks the corridor",
+      "The dispensary door is locked",
+      "A triage whiteboard lists names",
+      "Hand gel stations hang by every door"
+    ],
+    "secrets": [
+      "The dispensary is stocked",
+      "A nurse is hiding in the back office",
+      "The ambulance has fuel",
+      "The office holds a ledger of patients",
+      "A body lies in an exam room",
+      "The clinic is a quarantine trap"
+    ],
+    "zones": [
+      {"id": "waiting-room", "name": "Waiting room", "description": "Plastic chairs, old magazines, and a reception desk.", "noise": 0, "loot": ["first-aid-kit", "bandages", "hand-sanitizer", "medical-tape", "reading-glasses"]},
+      {"id": "exam-rooms", "name": "Exam rooms", "description": "Two small rooms with tables, sinks, and cabinets.", "noise": 1, "loot": ["bandages", "antiseptic", "antibiotics", "syringes", "surgical-mask"]},
+      {"id": "dispensary", "name": "Dispensary", "description": "A locked room of shelves and sample boxes.", "noise": 1, "loot": ["painkillers", "antibiotics", "morphine", "insulin", "vitamins", "cold-medicine"]},
+      {"id": "back-office", "name": "Back office", "description": "A desk, a filing cabinet, and a radio left on.", "noise": 0, "loot": ["prescription-pad", "computer", "data-drive", "radio", "flashlight"]},
+      {"id": "ambulance-bay", "name": "Ambulance bay", "description": "A covered bay with an ambulance and a wall of supplies.", "noise": 2, "loot": ["gas-can", "parts", "bandages", "blood-bag"]}
+    ],
+    "loot": ["first-aid-kit", "antibiotics", "painkillers", "bandages"],
+    "threats": ["walker", "lab-zombie", "raider", "runner"],
+    "complications": [
+      "The ambulance radio crackles.",
+      "A chair scrapes in the waiting room.",
+      "A cabinet door swings open.",
+      "The generator starts.",
+      "Someone coughs in an exam room.",
+      "The dispensary lock clicks."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "tire-shop",
+    "name": "Tire Shop",
+    "category": "shop",
+    "tier": 2,
+    "find": "common",
+    "icon": "garage",
+    "description": "A tire shop with a bay, a wall of tires, a balancer, and an office. It smells of rubber and air, and it is the only place for miles with a compressor.",
+    "find_hint": "A cinder-block building with tires stacked outside and a sign for alignments.",
+    "tags": ["vehicle", "parts", "tools", "shelter"],
+    "details": [
+      "Tires are stacked to the ceiling",
+      "The bay doors stand open",
+      "A compressor hums in the corner",
+      "A truck waits on the lift",
+      "Tread marks cross the floor",
+      "An air hose lies coiled",
+      "The office wall is papered with invoices",
+      "A radio mutters on the counter",
+      "A tyre fire ring sits outside"
+    ],
+    "secrets": [
+      "The compressor still works",
+      "The back room holds rims and wheels",
+      "A mechanic is hiding in the pit",
+      "The office safe has keys",
+      "A cache of tools sits under the bench",
+      "A road gang uses the bays"
+    ],
+    "zones": [
+      {"id": "bay", "name": "Service bay", "description": "A lift, a compressor, and the smell of rubber and oil.", "noise": 2, "loot": ["toolkit", "wrench", "parts", "coolant-canister", "car-battery", "duct-tape"]},
+      {"id": "tire-stacks", "name": "Tire stacks", "description": "Towering stacks of tires in every size.", "noise": 1, "loot": ["rope", "padlock", "chain", "hand-saw", "flare"]},
+      {"id": "office", "name": "Office", "description": "A desk, a radio, and a wall of invoices.", "noise": 0, "loot": ["radio", "map-of-the-city", "reading-glasses", "batteries", "cigarette-pack"]},
+      {"id": "parts-room", "name": "Parts room", "description": "Shelves of batteries, belts, and things that fit a car.", "noise": 1, "loot": ["parts", "car-battery", "wire-spool", "repair-manual", "screwdriver"]}
+    ],
+    "loot": ["parts", "toolkit", "car-battery", "duct-tape"],
+    "threats": ["walker", "raider", "brute", "infected-dog"],
+    "complications": [
+      "The compressor stalls.",
+      "A tire rolls off a stack.",
+      "The lift drops a hand's width.",
+      "The air hose whips across the floor.",
+      "A bell rings over the door.",
+      "Someone moves in the bay."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "cemetery",
+    "name": "Cemetery",
+    "category": "faith",
+    "tier": 2,
+    "find": "common",
+    "icon": "graveyard",
+    "description": "A fenced cemetery with rows of headstones, a gatehouse, a tool shed, and a small chapel. The graves are mostly old, and the newer ones are shallow.",
+    "find_hint": "A fence and a line of stones on a hill or beside a church, usually visible from the road.",
+    "tags": ["graves", "faith", "tools", "quiet"],
+    "details": [
+      "The gate hangs open",
+      "Rows of headstones lean at angles",
+      "Fresh graves sit at the back",
+      "The chapel door stands open",
+      "Wilted flowers fill the urns",
+      "A mower is abandoned in the grass",
+      "A stone angel is missing its head",
+      "A tool shed sits by the fence",
+      "Crows line the trees"
+    ],
+    "secrets": [
+      "The chapel is a shelter",
+      "A grave was dug from the inside",
+      "The tool shed holds a cache",
+      "A cult holds the cemetery",
+      "A body lies in the gatehouse",
+      "The bell still works"
+    ],
+    "zones": [
+      {"id": "gatehouse", "name": "Gatehouse", "description": "A small stone house with a chair, a lantern, and a register.", "noise": 0, "loot": ["candles", "grave-candle", "chalk", "flashlight", "first-aid-kit"]},
+      {"id": "rows", "name": "Grave rows", "description": "Headstones in long lines, with newer mounds behind.", "noise": 0, "loot": ["grave-candle", "incense", "chalk", "ward-charm"]},
+      {"id": "chapel", "name": "Chapel", "description": "A small chapel with a cross, pews, and a smell of wax.", "noise": 0, "loot": ["holy-book", "hymnal", "candles", "communion-wine", "vestments"]},
+      {"id": "tool-shed", "name": "Tool shed", "description": "A leaning shed of shovels, shears, and a hand saw.", "noise": 2, "loot": ["hand-saw", "rope", "pry-bar", "nails"]}
+    ],
+    "loot": ["grave-candle", "chalk", "candles", "ward-charm"],
+    "threats": ["walker", "crawler", "cult-dead", "cultist", "swarm"],
+    "complications": [
+      "The bell rings once.",
+      "A crow cries from the trees.",
+      "A grave settles with a soft thud.",
+      "The gate creaks open.",
+      "Someone moves in the chapel.",
+      "A shovel scrapes in the dirt."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "substation",
+    "name": "Substation",
+    "category": "industrial",
+    "tier": 4,
+    "find": "hidden",
+    "icon": "generator",
+    "description": "A fenced electrical substation with transformers, a control house, a battery room, and a maintenance shed. The wires are dead, or they are not.",
+    "find_hint": "A fenced yard of steel towers and humming boxes off a service road; the wires lead to it.",
+    "tags": ["power", "tools", "hazard", "tech"],
+    "details": [
+      "A transformer hums louder than it should",
+      "The fence is cut open",
+      "Warning signs stand at every gate",
+      "A dead bird lies on a busbar",
+      "The control house is dark",
+      "The battery room is warm",
+      "The maintenance shed is locked",
+      "Porcelain insulators glint in the grass",
+      "A bucket truck is parked inside"
+    ],
+    "secrets": [
+      "One feeder still carries current",
+      "The control house has a working radio",
+      "The battery room holds a cache",
+      "A cyborg is drawn to the power",
+      "A crew is using the yard as a watchpost",
+      "The fence is electrified"
+    ],
+    "zones": [
+      {"id": "transformer-yard", "name": "Transformer yard", "description": "Steel boxes, cables, and the smell of hot oil.", "noise": 3, "loot": ["wire-spool", "parts", "coolant-canister", "rope", "work-boots"]},
+      {"id": "control-house", "name": "Control house", "description": "A cinder-block room of panels, relays, and a radio.", "noise": 1, "loot": ["circuit-board", "computer", "data-drive", "radio", "batteries"]},
+      {"id": "battery-room", "name": "Battery room", "description": "A warm room of racks and acid smell.", "noise": 1, "loot": ["car-battery", "implant-battery", "wire-spool", "toolkit"]},
+      {"id": "maintenance-shed", "name": "Maintenance shed", "description": "A shed of tools, a solar charger, and a padlock.", "noise": 1, "loot": ["toolkit", "wrench", "solar-panel", "screwdriver", "padlock"]}
+    ],
+    "loot": ["wire-spool", "circuit-board", "batteries", "toolkit"],
+    "threats": ["walker", "security-walker", "crawler", "zombie-cyborg"],
+    "complications": [
+      "A transformer arcs with a blue flash.",
+      "A relay clacks open and shut.",
+      "The fence begins to hum.",
+      "A light comes on in the control house.",
+      "A loose cable whips the ground.",
+      "Something moves between the transformers."
+    ]
+  },
+  {
+    "type": "site_type",
+    "id": "quarantine-checkpoint",
+    "name": "Quarantine Checkpoint",
+    "category": "military",
+    "tier": 5,
+    "find": "secret",
+    "icon": "barricade",
+    "description": "A military quarantine checkpoint with concrete barriers, a decontamination tent, a holding pen, and a guard post. It was built to keep the infection out, and it failed from the inside.",
+    "find_hint": "Concrete barriers and a decon tent across the highway, usually marked on an old map or described by a survivor.",
+    "tags": ["military", "medicine", "barrier", "hazard"],
+    "details": [
+      "Concrete barriers block every lane",
+      "The decontamination tent has collapsed",
+      "The holding pen is full of bones",
+      "The guard post is ringed with sandbags",
+      "Warning signs face the wrong way",
+      "A Humvee lies on its side",
+      "Floodlights run off a generator",
+      "A loudspeaker hangs from a pole",
+      "Biohazard suits hang in a row"
+    ],
+    "secrets": [
+      "The armory is intact",
+      "A soldier survived in the guard post",
+      "The decon tent holds a cache",
+      "The holding pen has a way out",
+      "The checkpoint is a road-gang toll",
+      "The generator still runs"
+    ],
+    "zones": [
+      {"id": "barrier-line", "name": "Barrier line", "description": "Concrete blocks, razor wire, and a lane that has not moved in months.", "noise": 2, "loot": ["barricade", "flare", "12ga-shells", "9mm-rounds", "rope", "duct-tape"]},
+      {"id": "decon-tent", "name": "Decon tent", "description": "A collapsed tent of plastic sheeting and sprayers.", "noise": 1, "loot": ["surgical-mask", "hand-sanitizer", "antibiotics", "first-aid-kit", "antiseptic"]},
+      {"id": "holding-pen", "name": "Holding pen", "description": "A fenced pen with a latrine, a water barrel, and old bedding.", "noise": 1, "loot": ["handcuffs", "evidence-bag", "canned-food", "bottled-water", "sleeping-bag"]},
+      {"id": "guard-post", "name": "Guard post", "description": "A sandbagged position with a radio and a rack of weapons.", "noise": 2, "loot": ["radio", "ballistic-vest", "helmet", "rifle", "556-rounds", "map-of-the-city"]},
+      {"id": "motor-pool", "name": "Motor pool", "description": "A fenced yard of trucks, tools, and fuel.", "noise": 3, "loot": ["toolkit", "parts", "gas-can", "car-battery", "flare"]}
+    ],
+    "loot": ["556-rounds", "surgical-mask", "first-aid-kit", "flare"],
+    "threats": ["security-walker", "walker", "militia", "infected-dog", "lab-zombie"],
+    "complications": [
+      "The loudspeaker crackles with a recorded warning.",
+      "A floodlight dies.",
+      "The generator surges.",
+      "A concrete barrier shifts.",
+      "Someone coughs inside the tent.",
+      "A siren begins to wind up."
+    ]
   }
 ]

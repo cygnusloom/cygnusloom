@@ -1,0 +1,26 @@
+[
+  {
+    "type": "character_field",
+    "id": "road_why",
+    "name": "Why the Road",
+    "flavor": true,
+    "description": "What keeps you moving when stopping would be easier.",
+    "table": "road_why"
+  },
+  {
+    "type": "character_field",
+    "id": "road_left",
+    "name": "What You Left",
+    "flavor": true,
+    "description": "The person or place still in the mirror behind you.",
+    "table": "road_left"
+  },
+  {
+    "type": "character_field",
+    "id": "road_rule",
+    "name": "Crew Rule",
+    "flavor": true,
+    "description": "The rule this crew lives by, even when it costs them.",
+    "table": "road_rule"
+  }
+]

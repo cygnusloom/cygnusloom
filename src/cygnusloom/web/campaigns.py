@@ -2273,10 +2273,12 @@ def _new_form(
             if configured is not None and configured.rule_set in library.rule_sets
             else next(iter(library.rule_sets), "")
         )
+    chosen_rule_set = library.rule_sets.get(rule_set)
+    own_default = chosen_rule_set.default_campaign if chosen_rule_set is not None else None
     worlds = [
         world
         for world in library.world_templates.values()
-        if world.rule_set is None or world.rule_set == rule_set
+        if library.rule_set_fits(world.rule_set, rule_set)
     ]
     recommended_ids = library.recommended_world_ids(rule_set)
     campaign_modules = tuple(
@@ -2284,16 +2286,18 @@ def _new_form(
     )
     valid_ids = {world.id for world in worlds} | {module.id for module in campaign_modules}
     if world_template not in valid_ids:
-        # Prefer the configured world, then a world recommended for this rule set, when the
-        # form first opens.
+        # Prefer the rule set's own configured world, then core's, then a world recommended
+        # for this rule set, when the form first opens.
         preferred = []
-        if configured is not None and configured.rule_set == rule_set:
-            preferred = [world for world in worlds if world.id == configured.world_template]
+        for default in (own_default, configured):
+            if default is not None and default.rule_set == rule_set:
+                preferred = [world for world in worlds if world.id == default.world_template]
+                if preferred:
+                    break
         if not preferred:
             preferred = [world for world in worlds if world.id in recommended_ids]
         choices = preferred or worlds or campaign_modules
         world_template = choices[0].id if choices else ""
-    chosen_rule_set = library.rule_sets.get(rule_set)
     chosen_module = library.modules.get(world_template)
     chosen_world = library.world_templates.get(world_template)
     default_labels = default_campaign_labels(request.app.state.engine, library, user.id)
@@ -2620,6 +2624,9 @@ def _campaign_page(
                     rule_set.improvements if rule_set is not None else None
                 ),
                 vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
+                vehicle_fault_definitions=(
+                    rule_set.vehicle_faults if rule_set is not None else None
+                ),
             ),
             world_map=world_map,
             rule_set=rule_set,
@@ -2798,6 +2805,9 @@ def _campaign_page(
             vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
             improvement_definitions=rule_set.improvements if rule_set is not None else None,
             vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
+            vehicle_fault_definitions=(
+                rule_set.vehicle_faults if rule_set is not None else None
+            ),
         ),
         "world_map": world_map,
         "time": time_view(world.state, rule_set.clock if rule_set else None),

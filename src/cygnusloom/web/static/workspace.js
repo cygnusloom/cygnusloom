@@ -823,27 +823,34 @@
     });
   };
 
-  // A party with several vehicles shows one at a time. The map panel and the sidebar each keep
-  // their own switch, so opening the big panel does not change what the map tab shows.
+  // A party with several vehicles shows one at a time. The map panel and the Vehicles page each
+  // keep their own switch, so opening one does not change what the other shows. A live refresh
+  // replaces the markup, so the chosen vehicle is remembered per set key.
+  const vehicleChoices = new Map();
   const bindVehicleViews = (root) => {
     root.querySelectorAll("[data-vehicle-set]").forEach((set) => {
       const cards = Array.from(set.querySelectorAll("[data-vehicle-view]"));
       const buttons = Array.from(set.querySelectorAll("[data-vehicle-show]"));
+      const setKey = set.dataset.vehicleSet;
       const show = (ref) => {
         cards.forEach((card) => {
           card.hidden = card.dataset.vehicleView !== ref;
         });
         buttons.forEach((button) => {
           const chosen = button.dataset.vehicleShow === ref;
-          button.setAttribute("aria-selected", chosen ? "true" : "false");
+          button.setAttribute("aria-pressed", chosen ? "true" : "false");
           button.classList.toggle("chosen", chosen);
         });
+        vehicleChoices.set(setKey, ref);
       };
       buttons.forEach((button) => {
         on(button, "vehicle-show", "click", () => show(button.dataset.vehicleShow));
       });
       if (cards.length) {
-        const chosen = buttons.find((button) => button.classList.contains("chosen"));
+        const remembered = vehicleChoices.get(setKey);
+        const chosen =
+          buttons.find((button) => button.dataset.vehicleShow === remembered) ||
+          buttons.find((button) => button.classList.contains("chosen"));
         show(chosen ? chosen.dataset.vehicleShow : cards[0].dataset.vehicleView);
       }
     });

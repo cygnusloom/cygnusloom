@@ -37,26 +37,33 @@
     "type": "campaign_clock",
     "id": "horde_pressure",
     "label": "Horde Pressure",
-    "description": "The nearest horde's attention over days. At 6 it reaches the shelter or the current site.",
-    "segments": 6,
-    "visible": false,
+    "description": "How close the front is to the party, over days rather than minutes. The party can see the road behind; at 3 it is loud, at 5 the front is a day behind, at 7 it is on the horizon, and at 8 it arrives.",
+    "segments": 8,
+    "visible": true,
+    "initial": 2,
     "thresholds": {
       "3": [
         {
           "op": "note",
-          "text": "The horde is drifting closer; more of the dead are on the roads."
+          "text": "Dust and birds rise behind the party; the road they left is no longer quiet."
         }
       ],
       "5": [
         {
           "op": "note",
-          "text": "The horde is near enough to hear; quiet and distance matter now."
+          "text": "The front is a day behind. The dead are on the shoulder, and every stop now costs time the party does not have."
         }
       ],
-      "6": [
+      "7": [
         {
           "op": "note",
-          "text": "The horde reaches the shelter or the current site."
+          "text": "The front is on the horizon. The car must keep moving; a long break or a bad leg may be the last."
+        }
+      ],
+      "8": [
+        {
+          "op": "note",
+          "text": "The front reaches the party. Outrun it, leave the road, sacrifice the car, or make a stand."
         }
       ]
     }
@@ -225,6 +232,58 @@
         {
           "op": "note",
           "text": "The crew hunts the party's vehicle; a chase, an ambush, or a bargain."
+        }
+      ]
+    }
+  },
+  {
+    "type": "campaign_clock",
+    "id": "crew_spirit",
+    "label": "Crew Spirit",
+    "description": "How well the crew is holding together. Long legs, bad news, and hard choices wear it down; breaks, kindness, and a plan build it back. At 3 strain shows, and at 6 the crew is spent until something changes.",
+    "segments": 6,
+    "visible": true,
+    "initial": 0,
+    "thresholds": {
+      "3": [
+        {
+          "op": "note",
+          "text": "Tempers shorten. Someone says the thing they promised not to say."
+        }
+      ],
+      "6": [
+        {
+          "op": "note",
+          "text": "The crew is running on fumes: a real break, a kindness, or a decision about what they are to each other."
+        }
+      ]
+    }
+  },
+  {
+    "type": "campaign_clock",
+    "id": "car_trouble",
+    "label": "Car Trouble",
+    "description": "The car's mounting trouble, separate from its condition and faults. At 3 something is clearly wrong, at 5 a fault is close, and at 6 the car breaks.",
+    "segments": 6,
+    "visible": true,
+    "initial": 0,
+    "thresholds": {
+      "3": [
+        {
+          "op": "note",
+          "text": "A new rattle, a soft pedal, or a smell of hot oil. The next leg should be short."
+        }
+      ],
+      "5": [
+        {
+          "op": "note",
+          "text": "The car is telling the party it cannot take another hard leg. Repair it or risk a fault."
+        }
+      ],
+      "6": [
+        {
+          "op": "note",
+          "text": "The car breaks. Record a fault, stop for repairs, or leave it."
         }
       ]
     }

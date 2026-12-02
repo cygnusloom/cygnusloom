@@ -1,0 +1,15 @@
+[
+  {
+    "type": "rule_set",
+    "id": "hordes-roadtrip",
+    "base_rule_set": "hordes",
+    "name": "Hordes: Road Trip",
+    "blurb": "One car, one road, and the horde in the mirror: a linear road-trip survival game.",
+    "description": "A car-only variant of Hordes. The party lives out of one vehicle and keeps moving away from the horde, one stop at a time. Play is a loop of travel, detours, and breaks: every leg costs fuel, wear, and time; every stop offers a challenge, loot, and a decision; every quiet stretch is a chance to repair, talk, and become a crew. The places behind the party are swallowed as the front comes on. The GM drives the road with plenty of fiat, using the tables and site types here as seeds and inventing beyond them.",
+    "icon": "car",
+    "default_campaign": {
+      "rule_set": "hordes-roadtrip",
+      "world_template": "unwritten-apocalypse"
+    }
+  }
+]

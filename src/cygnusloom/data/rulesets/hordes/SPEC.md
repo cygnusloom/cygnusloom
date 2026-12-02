@@ -7,7 +7,7 @@ ruleset supplies the procedures, the tables, and the engine-backed crunch.
 
 - **Ruleset id:** `hordes`
 - **World id:** `unwritten-apocalypse`
-- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25; starting scenarios, road travel, vehicle fittings and the vehicle panel, roadside sites, rival crews, and the route-ahead opening added 2026-12-01.
+- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25; road travel, vehicle fittings and the vehicle panel, roadside sites, rival crews, and the route-ahead opening added 2026-12-01; the car-only road-trip variant added 2026-12-01.
 - **Design rule:** anything reusable belongs in the generic engine and is
   parameterized here. Only zombie-survival policy lives in the Hordes module.
 
@@ -87,24 +87,18 @@ Opening procedure:
 5. The opening ends with a concrete pressure: a noise in the night, a
    neighbour's absence, a horde on the road, or a shortage that cannot wait.
 
-## Starting scenarios
+## Starting situation
 
-A campaign begins from one of two **starting scenarios**, chosen as a campaign
-option when the first character is made. A scenario is a starting point only:
-it tells the GM where to put the party and what they already own, and has no
-mechanical effect. The GM never enforces it, and after the opening the story may
-leave either life behind.
+A Hordes campaign opens in a small base the party already holds: one building,
+thin walls, a few days of stores, and people who depend on them. The opening is
+a starting point only; after it the story may leave the base behind, and the GM
+never enforces it.
 
-| Scenario | Opening | Leads naturally into |
-|----------|---------|----------------------|
-| **Holed Up** | A small base the party already holds: one building, thin walls, a few days of stores, and people who depend on them. | The static game: shelter, improvements, defense, stores, settlement life. |
-| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. The opening lays the road ahead: a stop within a day's drive, a landmark or settlement beyond it, and a far destination only heard of, each with a position on the road. The camper can leave in the first scene; a fault the opening hangs on must not block travel. | The road game: fuel, distance, camps, fittings, faults, rival crews. |
-
-Both use the same rules and the same characters. A holed-up party that loses
-its base and takes to the road, or a road party that finds a place worth
-keeping, keeps its gear, clocks, and situations. The engine seeds neither
-state; the GM builds the base or the camper from the scenario brief, so a
-scenario never overrides what the fiction already says.
+The **Hordes: Road Trip** variant (`hordes-roadtrip`) replaces this opening with
+a car-only journey. It inherits the rules, characters, sites, threats, and
+vehicles below, and adds a linear road loop of travel, detours, and breaks away
+from a horde. A party may still find a place worth keeping in either game; the
+engine seeds only what the opening says.
 
 ## Characters
 
@@ -682,7 +676,10 @@ the party's moving base.
 Vehicle types: bicycle (no fuel, quiet, slow), motorcycle (fast, loud, one
 seat), sedan (four seats), pickup (bed for cargo), van (six seats, gear), camper
 (four seats, bunks, a slow engine), box truck (cargo, slow), armored truck
-(armor 2, cargo), ambulance (medical stores), boat (water travel).
+(armor 2, cargo), ambulance (medical stores), boat (water travel), and the road
+cars: station wagon (the recommended road-trip starter), hatchback, coupe, muscle
+car, SUV, minivan, taxi, police cruiser, tow truck, and school bus. The
+`hordes-roadtrip` variant removes the bicycle, motorcycle, and boat.
 
 ### The road
 

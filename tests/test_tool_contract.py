@@ -161,7 +161,8 @@ def test_only_a_ruleset_that_asks_for_roads_is_offered_them(rule_set_id: str) ->
 def test_hordes_is_the_ruleset_that_draws_roads() -> None:
     hordes = bundled_library().rule_sets["hordes"]
     assert hordes.capabilities.roads
-    assert list(hordes.roads) == ["highway", "street", "track", "rail"]
+    assert {"highway", "street", "track", "rail"} <= set(hordes.roads)
+    assert {"interstate", "county", "service"} <= set(hordes.roads)
 
 
 def test_the_road_prompt_is_shown_only_where_roads_are() -> None:

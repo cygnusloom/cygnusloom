@@ -259,6 +259,12 @@ class PlacesMixin:
         with session_scope(self.engine) as db:
             return discover_location(db, self.campaign_id, name, summary)
 
+    def overrun_location(self, name: str, cause: str = "") -> dict[str, Any]:
+        """Mark a place behind the party as lost to the horde or another disaster. The party must
+        have left it first. The place stays in the record and on the map as a lost marker."""
+        with session_scope(self.engine) as db:
+            return overrun_location(db, self.campaign_id, name, cause=cause)
+
     def update_location(
         self,
         name: str,

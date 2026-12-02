@@ -334,5 +334,36 @@
       "reflexes": -1
     },
     "on_end": []
+  },
+  {
+    "type": "condition",
+    "id": "road_weary",
+    "label": "Road Weary",
+    "description": "Tired in a way a seat and an engine do not fix: -1 to all rolls, checks, and attacks until a real rest or a proper break (a bed, a fire, a hot meal, or a safe day stopped).",
+    "ends": [
+      "rest",
+      "calm",
+      "safety",
+      "food",
+      "water"
+    ],
+    "modifies": {
+      "*": -1
+    },
+    "on_end": []
+  },
+  {
+    "type": "condition",
+    "id": "car_sick",
+    "label": "Car Sick",
+    "description": "The motion and the fumes have got into you: -1 Reflexes until you rest or leave the car behind for a stretch.",
+    "ends": [
+      "rest",
+      "distance"
+    ],
+    "modifies": {
+      "reflexes": -1
+    },
+    "on_end": []
   }
 ]

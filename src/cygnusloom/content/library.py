@@ -2841,6 +2841,18 @@ class RuleSet:
     # How the quick-action strip above the message box is worded, and which passive
     # features still count as usable abilities.
     quick_actions: QuickActionRules = field(default_factory=QuickActionRules)
+    # The rule set this one derives from, or None for a standalone rule set. A variant
+    # inherits its base's definitions and may replace, remove, or add to them.
+    variant_of: str | None = None
+    # This rule set and every rule set it derives from, nearest first.
+    lineage: tuple[str, ...] = ()
+    # The full resolved definitions this rule set was built from, including inherited ones.
+    # The loader uses them so a variant can derive from another variant.
+    definitions: tuple[Definition, ...] = field(default=(), repr=False, compare=False)
+
+    def family(self) -> tuple[str, ...]:
+        """This rule set's id followed by the ids it derives from, nearest first."""
+        return self.lineage or (self.id,)
 
     @property
     def rules(self) -> Mapping[str, str]:
@@ -3028,18 +3040,30 @@ class ContentLibrary:
             return module.world_template
         return self.world_templates[ident]
 
+    def rule_set_family(self, rule_set: str) -> tuple[str, ...]:
+        """The rule set and every rule set it derives from, nearest first."""
+        return _rule_set_family(self.rule_sets, rule_set)
+
+    def rule_set_fits(self, declared: str | None, chosen: str) -> bool:
+        """Whether a world or module built for `declared` works with `chosen`. A variant
+        also accepts anything built for the rule set it derives from."""
+        return declared is None or declared in self.rule_set_family(chosen)
+
     def offered_modules(
         self, rule_set: str, *, kind: str | None = None
     ) -> tuple[ModuleTemplate, ...]:
         """The modules a rule set can use, optionally of one kind."""
+        family = set(self.rule_set_family(rule_set))
         offered: list[ModuleTemplate] = []
         for module in self.modules.values():
             if kind is not None and module.kind != kind:
                 continue
             if module.rule_set is not None:
-                if module.rule_set != rule_set:
+                if module.rule_set not in family:
                     continue
-            elif module.recommended_rule_sets and rule_set not in module.recommended_rule_sets:
+            elif module.recommended_rule_sets and family.isdisjoint(
+                module.recommended_rule_sets
+            ):
                 continue
             offered.append(module)
         return tuple(offered)
@@ -3050,11 +3074,12 @@ class ContentLibrary:
         `recommended_rulesets`, or the rule set names it in `recommended_worlds`."""
         template = self.rule_sets.get(rule_set)
         named = set(template.recommended_worlds) if template is not None else set()
+        family = set(self.rule_set_family(rule_set))
         return frozenset(
             world.id
             for world in self.world_templates.values()
-            if world.rule_set == rule_set
-            or rule_set in world.recommended_rule_sets
+            if (world.rule_set is not None and world.rule_set in family)
+            or not family.isdisjoint(world.recommended_rule_sets)
             or world.id in named
         )
 
@@ -3068,11 +3093,12 @@ class ContentLibrary:
 
     def offered_worlds(self, rule_set: str) -> tuple[WorldTemplate, ...]:
         """The worlds a rule set offers, recommended first, each group in content order. A
-        world built for another rule set is left out; a world with no rule set fits any."""
+        world built for another rule set is left out; a variant also takes worlds built for
+        the rule set it derives from, and a world with no rule set fits any."""
         offered = [
             world
             for world in self.world_templates.values()
-            if world.rule_set is None or world.rule_set == rule_set
+            if self.rule_set_fits(world.rule_set, rule_set)
         ]
         recommended = self.recommended_world_ids(rule_set)
         return tuple(sorted(offered, key=lambda world: world.id not in recommended))
@@ -3124,13 +3150,51 @@ class ContentLibrary:
             gate=False,
         )
         core = _build_rule_set(core_definitions, CORE_RULE_SET, capabilities=core_capabilities)
+        bundles_by_id = {bundle.id: bundle for bundle in rule_set_bundles}
+        loaded: dict[str, RuleSet] = {}
+        loading: list[str] = []
+
+        def load_rule_set(bundle: _Bundle) -> RuleSet:
+            """Load a rule set after the rule set it derives from, if any."""
+            if bundle.id in loaded:
+                return loaded[bundle.id]
+            if bundle.id in loading:
+                chain = " -> ".join([*loading, bundle.id])
+                raise ContentError(
+                    f"{bundle.id}: base_rule_set cycle: {chain}"
+                )
+            loading.append(bundle.id)
+            try:
+                head = _single(bundle.definitions, "rule_set", bundle.id)
+                base_id = _optional_text(
+                    head.data, "base_rule_set", f"{bundle.id}: rule_set"
+                )
+                base: RuleSet | None = None
+                if base_id is not None:
+                    if base_id == CORE_RULE_SET:
+                        raise ContentError(
+                            f"{bundle.id}: base_rule_set cannot be {CORE_RULE_SET!r}"
+                        )
+                    base_bundle = bundles_by_id.get(base_id)
+                    if base_bundle is None:
+                        raise ContentError(
+                            f"{bundle.id}: base_rule_set names unknown rule set {base_id!r}"
+                        )
+                    base = load_rule_set(base_bundle)
+                rule_set = _load_rule_set(
+                    bundle.directory,
+                    core_definitions,
+                    defaults,
+                    definitions=bundle.definitions,
+                    base=base,
+                )
+                loaded[bundle.id] = rule_set
+                return rule_set
+            finally:
+                loading.pop()
+
         rule_sets = {
-            bundle.id: _load_rule_set(
-                bundle.directory,
-                core_definitions,
-                defaults,
-                definitions=bundle.definitions,
-            )
+            bundle.id: load_rule_set(bundle)
             for bundle in rule_set_bundles
             if bundle.id != CORE_RULE_SET
         }
@@ -3161,19 +3225,26 @@ class ContentLibrary:
                     raise ContentError(
                         f"{world.id}: world recommends unknown rule set {recommended!r}"
                     )
-                if world.rule_set is not None and recommended != world.rule_set:
+                family = _rule_set_family(rule_sets, recommended)
+                if world.rule_set is not None and world.rule_set not in family:
                     raise ContentError(
                         f"{world.id}: world is built for {world.rule_set!r}, so it cannot "
                         f"recommend {recommended!r}"
                     )
         for rule_set in rule_sets.values():
+            if rule_set.variant_of is not None and rule_set.variant_of not in rule_sets:
+                raise ContentError(
+                    f"{rule_set.id}: base_rule_set names unknown rule set "
+                    f"{rule_set.variant_of!r}"
+                )
             for world_id in rule_set.recommended_worlds:
                 world = worlds.get(world_id)
                 if world is None:
                     raise ContentError(
                         f"{rule_set.id}: rule set recommends unknown world {world_id!r}"
                     )
-                if world.rule_set is not None and world.rule_set != rule_set.id:
+                family = _rule_set_family(rule_sets, rule_set.id)
+                if world.rule_set is not None and world.rule_set not in family:
                     raise ContentError(
                         f"{rule_set.id}: rule set recommends {world_id!r}, which is built for "
                         f"{world.rule_set!r}"
@@ -3226,6 +3297,23 @@ class ContentLibrary:
                 except ContentError as exc:
                     issues.append(("warning", f"{world.id} + {rule_set}: {exc}"))
         return issues
+
+
+def _rule_set_family(
+    rule_sets: Mapping[str, RuleSet], rule_set: str
+) -> tuple[str, ...]:
+    """A rule set and the rule sets it derives from, nearest first. Stops on a cycle so
+    validation can report the cycle instead of looping."""
+    family: list[str] = []
+    current = rule_sets.get(rule_set)
+    while current is not None and current.id not in family:
+        family.append(current.id)
+        current = (
+            rule_sets.get(current.variant_of)
+            if current.variant_of is not None
+            else None
+        )
+    return tuple(family)
 
 
 def _load_defaults(data_dir: Path) -> list[Definition]:
@@ -5298,15 +5386,41 @@ def _load_rule_set(
     defaults: Sequence[Definition] = (),
     *,
     definitions: list[Definition] | None = None,
+    base: RuleSet | None = None,
 ) -> RuleSet:
-    """A rule set is its own definitions plus every core definition it does not replace. A core
-    dice or creative table joins it only when its genres fit the rule set's own selection; the
-    core library keeps every table, so the sourcebook stays complete."""
+    """A rule set is its own definitions plus every inherited definition it does not replace. A
+    base rule set passes its resolved definitions as the inherited layer, so a variant inherits
+    the base rule set rather than only core. A core dice or creative table joins it only when its
+    genres fit the rule set's own selection; the core library keeps every table, so the
+    sourcebook stays complete."""
     template = directory.name
     if definitions is None:
         definitions = read_definitions(directory)
+    inherited_definitions = list(base.definitions) if base is not None else list(core_definitions)
+    if base is not None:
+        own_head = _single(definitions, "rule_set", template)
+        base_head = next(
+            (
+                definition
+                for definition in base.definitions
+                if definition.type == "rule_set" and definition.id == base.id
+            ),
+            None,
+        )
+        if base_head is None:
+            raise ContentError(f"{template}: base rule set {base.id!r} has no head")
+        merged = _overlay_data(
+            _strip_meta(base_head.data, "rule_set"),
+            _strip_meta(own_head.data, "rule_set"),
+            f"{template}: rule_set",
+        )
+        merged["type"], merged["id"] = "rule_set", own_head.id
+        definitions = [
+            Definition(type="rule_set", id=own_head.id, data=merged),
+            *(definition for definition in definitions if definition.type != "rule_set"),
+        ]
     base_by_key: dict[tuple[str, str], Definition] = {}
-    for definition in (*core_definitions, *defaults):
+    for definition in (*inherited_definitions, *defaults):
         base_by_key[(definition.type, definition.id)] = Definition(
             type=definition.type,
             id=definition.id,
@@ -5314,7 +5428,7 @@ def _load_rule_set(
         )
     own, removed = _resolve_definitions(definitions, base_by_key, template)
     declared = _declared_capabilities(own, template)
-    capabilities = declared or _infer_capabilities([*own, *core_definitions])
+    capabilities = declared or _infer_capabilities([*own, *inherited_definitions])
     own = _merge_defaults(
         own,
         defaults,
@@ -5323,7 +5437,7 @@ def _load_rule_set(
         capabilities=capabilities,
         gate=declared is not None,
     )
-    core_creative = {d.id: d for d in core_definitions if d.type == "creative_table"}
+    core_creative = {d.id: d for d in inherited_definitions if d.type == "creative_table"}
     own = [
         _patch_creative_table(d, core_creative, template) if d.type == "creative_table" else d
         for d in own
@@ -5332,11 +5446,15 @@ def _load_rule_set(
     genres = _rule_set_table_genres(own, template)
     inherited = [
         d
-        for d in core_definitions
+        for d in inherited_definitions
         if d.type != "rule_set"
         and (d.type, d.id) not in own_keys
         and (d.type, d.id) not in removed
-        and (declared is None or _inherited_definition_enabled(d, capabilities, template))
+        and (
+            base is not None
+            or declared is None
+            or _inherited_definition_enabled(d, capabilities, template)
+        )
         and (
             d.type not in ("dice_table", "creative_table")
             or table_genre_offered(_definition_genres(d, template), genres)
@@ -5345,8 +5463,15 @@ def _load_rule_set(
     # A rule set that does not declare capabilities keeps inherited definitions ungated. Passing
     # None makes the builder infer a permissive model for validation without dropping tools.
     build_capabilities = capabilities if declared is not None else None
-    return _build_rule_set(
+    built = _build_rule_set(
         [*own, *inherited], template, table_genres=genres, capabilities=build_capabilities
+    )
+    lineage = (built.id, *(() if base is None else base.family()))
+    return replace(
+        built,
+        variant_of=base.id if base is not None else None,
+        lineage=lineage,
+        definitions=(*own, *inherited),
     )
 
 
@@ -5388,6 +5513,7 @@ def _build_rule_set(
             "table_genres",
             "table_tones",
             "capabilities",
+            "base_rule_set",
             "default_campaign",
             "recommended_worlds",
             "map_style",

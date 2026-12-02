@@ -32,5 +32,32 @@
     "width": 0.45,
     "dashed": true,
     "rule": "A railway line. The rails still run somewhere, and the line is often the only clear way through."
+  },
+  {
+    "type": "road",
+    "id": "interstate",
+    "name": "Interstate",
+    "color": "#d9a441",
+    "width": 1.4,
+    "dashed": false,
+    "rule": "A wide interstate, built for speed and watched from a long way off. The fastest road out of anywhere, and the one the front follows."
+  },
+  {
+    "type": "road",
+    "id": "county",
+    "name": "County road",
+    "color": "#c2a878",
+    "width": 0.7,
+    "dashed": false,
+    "rule": "A two-lane county road through fields and small towns. Slower than the interstate, quieter, and full of places to stop."
+  },
+  {
+    "type": "road",
+    "id": "service",
+    "name": "Service road",
+    "color": "#8b8f94",
+    "width": 0.35,
+    "dashed": true,
+    "rule": "A narrow service road behind the businesses and the fields. Slow, broken, and easy to miss from the highway."
   }
 ]

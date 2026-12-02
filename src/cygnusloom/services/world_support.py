@@ -89,6 +89,7 @@ from cygnusloom.services.events import (
     KnownNpc,
     LocationAdded,
     LocationDiscovered,
+    LocationLost,
     LocationRemoved,
     LocationSummarized,
     LocationUpdated,
@@ -2185,6 +2186,34 @@ def discover_location(
         record(db, campaign_id, LocationSummarized(name=where.name, summary=text))
         db.commit()
     return {"discovered": "location", "name": where.name}
+
+
+def overrun_location(
+    db: Session, campaign_id: int, name: str, cause: str = ""
+) -> dict[str, Any]:
+    """Mark a place lost to the horde or another disaster. The party must not still be there.
+    The place stays in the record, but the world map draws it as lost and stops sizing itself by
+    it. Marking it twice is a no-op."""
+    state = load_state(db, campaign_id)
+    where = _place_named(state, name)
+    if where.lost_day is not None:
+        return {"lost": where.name, "already": True}
+    # An NPC or a monster in the place can be swallowed with it; the party must have left.
+    present = [
+        character.name
+        for character in state.characters.values()
+        if character.location == where.name
+        and not character.out_of_play
+        and (character.kind == "pc" or character.hireling)
+    ]
+    if present:
+        raise InvalidInput(
+            f"{where.name} still has {', '.join(present)} there; move them elsewhere first"
+        )
+    why = bounded_text(cause.strip(), "cause", MAX_SUMMARY) if cause and cause.strip() else ""
+    record(db, campaign_id, LocationLost(name=where.name, cause=why))
+    db.commit()
+    return {"lost": where.name, "cause": why}
 
 
 def delete_location(db: Session, campaign_id: int, name: str) -> dict[str, Any]:
