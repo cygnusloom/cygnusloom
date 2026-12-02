@@ -143,6 +143,7 @@ class PeopleMixin:
                 pronouns=pronouns,
                 plus=self.plus,
                 level_ups=self.level_ups,
+                avoid_repeats=self.starting_party,
             )
             self._initialize_generated_defense(db, name)
             db.commit()

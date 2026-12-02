@@ -1873,10 +1873,13 @@ def world_state_text(
     character: CharacterSpec | None = None,
     monsters: Mapping[str, MonsterTemplate] | None = None,
     species: Sequence[Species] = (),
+    opening: bool = False,
 ) -> str:
     """The GM's orientation at the start of a turn: the campaign options, the day, the player
     character and where they are, the NPCs there, the factions and their cup, and any encounter in
-    progress. The rest is looked up with the lookup tools."""
+    progress. The rest is looked up with the lookup tools. `opening` also reports the options that
+    matter only while the campaign opens, such as the starting scenario and the starting party,
+    and asks for any starting companions the opening still owes."""
     pcs = state.pcs()
     pc = state.pc()
     if pc is None:
@@ -1884,13 +1887,17 @@ def world_state_text(
     multiplayer = len(pcs) > 1
     # A campaign option with only one value is fixed, not a choice, so it is not reported. An
     # option the log does not name yet takes its declared default, so an older campaign still
-    # tells the GM which leveling method it uses.
+    # tells the GM which leveling method it uses. A starting option is left out after the
+    # opening, since it only settles how the campaign begins; the starting party has its own
+    # line below.
     lines = []
     for option_field in campaign.offered_fields():
+        if option_field.starting_party or (option_field.starting and not opening):
+            continue
         value = state.options.get(option_field.id) or option_field.default
         if value:
             lines.append(f"Campaign {option_field.name.lower()}: {value}.")
-    if campaign.starting_party() is not None:
+    if opening and campaign.starting_party() is not None:
         wanted = starting_party_size(campaign, state.options)
         present = sum(
             1 for member in state.characters.values() if member.hireling and not member.out_of_play
@@ -1899,13 +1906,11 @@ def world_state_text(
             missing = wanted - present
             noun = "companion" if missing == 1 else "companions"
             lines.append(
-                f"Starting companions still missing: {missing} of {wanted}. Create each one with "
-                "hire_hireling before the story moves on: put the player character somewhere "
-                "first if they are not yet at a place, then hire from there with wage zero, no "
-                "character options so the engine rolls the playbook, stats, skills, and kit, a "
-                "name from the name table, and a history that ties them to the player character "
-                f"and the opening. The missing {noun} travel with the party and are played by "
-                "the player."
+                f"Starting companions still missing: {missing} of {wanted}. Hire each one with "
+                "hire_hireling during this opening, before the opening reply, following the "
+                "starting-party instructions: a rounded crew that does not repeat the player "
+                f"character's playbook or trained skills. The missing {noun} travel with the "
+                "party and are played by the player."
             )
     if multiplayer:
         lines.append(
@@ -2053,8 +2058,8 @@ def world_state_text(
         lines.append(
             f"Hirelings, played by {controller}: "
             + "; ".join(
-                f"{h.name}, at {h.location or 'no location'}, hired by {h.employer} "
-                f"at {h.wage} a day"
+                f"{h.name}{_hireling_role(character, h)}, at {h.location or 'no location'}, "
+                f"hired by {h.employer} at {h.wage} a day"
                 for h in hirelings
             )
             + "."
@@ -2252,6 +2257,19 @@ def _player_controller(character: Character) -> str:
     if character.player_name:
         return f"played by {character.player_name}"
     return "played by the campaign owner"
+
+
+def _hireling_role(character: CharacterSpec | None, hireling: Character) -> str:
+    """The template names a hireling's sheet gives, in brackets after their name, so the GM
+    describes and uses them by the role the engine actually rolled."""
+    if character is None:
+        return ""
+    names = [
+        character.templates[template_id].name
+        for template_id in hireling.templates.values()
+        if template_id in character.templates
+    ]
+    return f" ({' / '.join(names)})" if names else ""
 
 
 def _player_lines(state: CampaignState, pcs: Sequence[Character]) -> list[str]:

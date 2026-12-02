@@ -1501,6 +1501,57 @@ def create_npc(
     return result
 
 
+def _party_templates(state: CampaignState) -> dict[str, set[str]]:
+    """The templates the party already has, by kind, so a rolled hireling does not repeat one."""
+    avoid: dict[str, set[str]] = {}
+    for member in state.characters.values():
+        if member.kind == PC_KIND or member.hireling:
+            for kind, template_id in member.templates.items():
+                avoid.setdefault(kind, set()).add(template_id)
+    return avoid
+
+
+def _named_templates(spec: CharacterSpec, description: str) -> dict[str, str]:
+    """The template each kind should use when the hireling's description names one, such as a
+    mechanic or a medic, so the rolled sheet matches the role the GM wrote down."""
+    text = description.casefold()
+    preferred: dict[str, str] = {}
+    for kind in spec.kinds():
+        named = [
+            template
+            for template in spec.templates.values()
+            if template.kind == kind
+            and re.search(rf"(?<!\w){re.escape(template.name.casefold())}(?!\w)", text)
+        ]
+        if named:
+            preferred[kind] = max(named, key=lambda template: len(template.name)).id
+    return preferred
+
+
+def _rolled_role(
+    spec: CharacterSpec, templates: Mapping[str, str], skills: Mapping[str, int]
+) -> str:
+    """What a rolled sheet is, in words the GM can describe: its template names and training."""
+    roles = [
+        spec.templates[template_id].name
+        for template_id in templates.values()
+        if template_id in spec.templates
+    ]
+    training = [
+        spec.skills[skill_id].name
+        for skill_id, level in skills.items()
+        if level and skill_id in spec.skills
+    ]
+    text = " / ".join(roles)
+    if training:
+        text = (
+            f"{text}, trained in {', '.join(training)}"
+            if text
+            else "trained in " + ", ".join(training)
+        )
+    return text
+
+
 def hire_hireling(
     db: Session,
     campaign_id: int,
@@ -1519,10 +1570,12 @@ def hire_hireling(
     *,
     plus: str,
     level_ups: Mapping[str, LevelUpRules],
+    avoid_repeats: bool = False,
 ) -> dict[str, Any]:
     """Hire a character into the employer's company, at the employer's location. The hireling is
     controlled by the player and its wage is paid each day from the employer's currency. Its sheet is
-    rolled the way an NPC's is."""
+    rolled the way an NPC's is. During an opening, `avoid_repeats` steers a rolled sheet away from
+    the playbooks the starting party already has, so a crew does not double up."""
     state = load_state(db, campaign_id)
     name = bounded_text(name, "name", MAX_NAME)
     _ensure_free_name(state, name)
@@ -1535,8 +1588,16 @@ def hire_hireling(
         raise InvalidInput("the wage must be a whole number of currency, zero or more")
     if not character:
         # No character options at all: the engine rolls a whole sheet, playbook and kit
-        # included, so a whole party can be hired without the GM choosing who each one is.
-        character = random_character(spec, rng)
+        # included, so a whole party can be hired without the GM choosing who each one is. In
+        # an opening, the roll avoids the playbooks the party already has.
+        avoid = (
+            _party_templates(state)
+            if avoid_repeats and state.turn is not None and state.turn.opening
+            else None
+        )
+        character = random_character(
+            spec, rng, avoid=avoid, prefer=_named_templates(spec, description)
+        )
     try:
         check_choices(spec, character or {})
     except CharacterError as error:
@@ -1593,6 +1654,7 @@ def hire_hireling(
         # The rolled sheet, so the GM can describe the hireling by what they can do.
         "templates": dict(event.templates),
         "skills": dict(event.skills),
+        "describe_as": _rolled_role(spec, event.templates, event.skills),
     }
 
 

@@ -59,7 +59,7 @@ def test_the_academy_forge_replaces_the_core_setting_forge():
 def test_the_hordes_opening_replaces_the_core_setting_forge():
     library = content_library()
     rules = library.rule_sets["hordes"]
-    prompt = state_instruction(rules, library.world_templates["unwritten-world"])
+    prompt = state_instruction(rules, library.world_templates["unwritten-world"], opening=True)
     core_forge = next(
         fragment for fragment in library.core.prompt_fragments if SETTING_FORGE in fragment.text
     )
@@ -69,6 +69,7 @@ def test_the_hordes_opening_replaces_the_core_setting_forge():
     assert core_forge.id in forge.supersedes
     assert forge.text in prompt
     assert core_forge.text not in prompt
+    assert forge.text not in state_instruction(rules, library.world_templates["unwritten-world"])
 
 
 @pytest.mark.parametrize(

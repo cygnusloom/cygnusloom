@@ -384,11 +384,21 @@ def _pronoun_options() -> list[dict[str, Any]]:
     return options
 
 
-def campaign_view(spec: CampaignSpec, values: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def campaign_view(
+    spec: CampaignSpec,
+    values: Mapping[str, Any] | None = None,
+    *,
+    include_starting: bool = True,
+) -> dict[str, Any]:
     """What the campaign options form shows: each campaign option as a panel. `values` are the
     options in force, so a settings page can show and change them. An option whose table lists
-    one value is fixed, so it is not shown: there is nothing to choose."""
+    one value is fixed, so it is not shown: there is nothing to choose. `include_starting`
+    leaves out the options that only settle how the campaign opens, after it has opened."""
     current = values or {}
+
+    def shown(field: Any) -> bool:
+        return include_starting or not (field.starting or field.starting_party)
+
     choice_fields = [
         {
             "id": field.id,
@@ -398,6 +408,7 @@ def campaign_view(spec: CampaignSpec, values: Mapping[str, Any] | None = None) -
             "options": _option_views(spec, spec.table_options(field)),
         }
         for field in spec.choice_fields()
+        if shown(field)
     ]
     text_fields = [
         {
@@ -407,18 +418,28 @@ def campaign_view(spec: CampaignSpec, values: Mapping[str, Any] | None = None) -
             "value": current.get(field.id, ""),
         }
         for field in spec.text_fields()
+        if shown(field)
     ]
     return {"choice_fields": choice_fields, "text_fields": text_fields}
 
 
-def campaign_submission_from_form(spec: CampaignSpec, form: FormData) -> dict[str, Any]:
+def campaign_submission_from_form(
+    spec: CampaignSpec,
+    form: FormData,
+    base: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The campaign options a form stands for, keyed by option id as the schema expects.
-    Every visible option must be given; a fixed option is filled with its only value."""
+    Every visible option must be given; a fixed option is filled with its only value. An option
+    the form does not carry keeps its stored value from `base`, so a settings page that hides
+    an opening-only option does not overwrite it with the default."""
     options: dict[str, Any] = {}
     for field in spec.fields.values():
         fixed = spec.fixed_value(field)
         if fixed is not None:
             options[field.id] = fixed
+            continue
+        if base is not None and CAMPAIGN_PREFIX + field.id not in form and field.id in base:
+            options[field.id] = base[field.id]
             continue
         value = form_text(form, CAMPAIGN_PREFIX + field.id)
         if not value:

@@ -5,7 +5,8 @@
     "name": "Starting scenario",
     "description": "Where the campaign begins. The scenario is a starting point only: it tells the GM where to put the party and what they already have, then the story goes wherever it goes.",
     "table": "scenario",
-    "default": "Holed Up"
+    "default": "Holed Up",
+    "starting": true
   },
   {
     "type": "table",

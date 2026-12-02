@@ -408,6 +408,7 @@ def tools_for(
         world_terrain=rules.world_terrain,
         roads=rules.roads,
         map_style=rules.map_style,
+        starting_party=rules.campaign.starting_party() is not None,
         housekeeping=rules.housekeeping,
     )
 
