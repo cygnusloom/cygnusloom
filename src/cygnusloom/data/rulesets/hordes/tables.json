@@ -477,6 +477,49 @@
   },
   {
     "type": "dice_table",
+    "id": "road-ahead",
+    "name": "Road Ahead",
+    "genres": [
+      "apocalypse"
+    ],
+    "dice": "1d8",
+    "rows": [
+      {
+        "roll": "1",
+        "result": "A town with a wall and a queue at the gate"
+      },
+      {
+        "roll": "2",
+        "result": "A roadside stop selling fuel at a price the party will not like"
+      },
+      {
+        "roll": "3",
+        "result": "A bridge with one lane clear and a crew watching it"
+      },
+      {
+        "roll": "4",
+        "result": "A farm co-op trading food for a day's work"
+      },
+      {
+        "roll": "5",
+        "result": "A junction where someone has repainted the signs"
+      },
+      {
+        "roll": "6",
+        "result": "A long empty stretch with one fresh grave on the shoulder"
+      },
+      {
+        "roll": "7",
+        "result": "A radio mast on a hill, still broadcasting"
+      },
+      {
+        "roll": "8",
+        "result": "A rail depot holding the only dry crossing for miles"
+      }
+    ]
+  },
+  {
+    "type": "dice_table",
     "id": "trade-good",
     "name": "Trade Good",
     "genres": [

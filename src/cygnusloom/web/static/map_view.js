@@ -127,9 +127,12 @@
       const key = brief.toLocaleLowerCase();
       briefCounts.set(key, (briefCounts.get(key) || 0) + 1);
     }
-    // The place the player is at keeps its name first; the rest follow in the page's order.
+    // The place the player is at keeps its name first, then the player's own token, then the
+    // rest in the page's order.
     const ordered = [...markers].sort(
-      (a, b) => Number(b.classList.contains("here")) - Number(a.classList.contains("here")),
+      (a, b) =>
+        Number(b.classList.contains("here")) - Number(a.classList.contains("here")) ||
+        Number(b.classList.contains("party")) - Number(a.classList.contains("party")),
     );
     for (const marker of ordered) {
       const name = marker.querySelector(".map-marker-name");

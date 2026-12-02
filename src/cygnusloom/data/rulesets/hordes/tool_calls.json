@@ -837,7 +837,7 @@
   {
     "type": "tool_call",
     "id": "drive_vehicle",
-    "description": "Drive the party to another place. The engine moves them, spends fuel for the distance, puts wear on the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Checks the tank and the wheels before anything moves.",
+    "description": "Drive the party to another place. The engine moves them, spends fuel for the distance, puts wear on the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Checks the tank and the wheels before anything moves. The result also gives the leg's distance and driving time, the known places it passes, and the road that reaches both ends.",
     "parameters": {
       "properties": {
         "vehicle": {

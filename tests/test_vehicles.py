@@ -72,6 +72,52 @@ def test_a_road_leg_spends_fuel_moves_the_party_and_raises_noise(client_factory)
     assert result["noise"]["filled"] >= 2
 
 
+def test_a_leg_reports_its_time_and_the_places_it_passes(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_road("The Highway", "highway", [[0.0, 0.0], [10.0, 0.0]], discovered=True)
+    tools.create_location("Halfway", "A stop midway.", discovered=True, x=5, y=0)
+    tools.create_location(
+        "Off The Line", "A farm well south of the road.", discovered=True, x=5, y=4
+    )
+    tools.create_location(
+        "Past The Turn", "A place beyond the destination.", discovered=True, x=14, y=0
+    )
+
+    result = tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+    assert result["origin"] == "Mercy Bend"
+    assert result["minutes"] == 20
+    assert result["hours"] == 0.33
+    assert result["road_name"] == "The Highway"
+    # Only the place between the ends and near the line is a wayside the GM can offer.
+    assert result["waysides"] == [{"name": "Halfway", "km": 5.0, "off_road_km": 0.0}]
+
+
+def test_a_leg_with_no_road_under_it_tells_the_gm_to_lay_one(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+
+    result = tools.drive_vehicle("the Camper", "Ada", "Coldwater")
+
+    assert "road_name" not in result
+    assert "route_note" in result
+    assert "create_road" in result["route_note"]
+
+
+def test_driving_to_a_place_off_the_map_reports_the_gap(client_factory):
+    _client, _campaign_id, tools = _campaign(client_factory)
+    _camper(tools)
+    tools.create_location("The Open Flat", "A white stretch of road.", discovered=True)
+
+    result = tools.drive_vehicle("the Camper", "Ada", "The Open Flat")
+
+    assert result["km"] == 10
+    assert result["spent"]["location"] == "The Open Flat"
+    assert "map_note" in result
+    assert "no position" in result["map_note"]
+
+
 def test_a_leg_the_tank_cannot_pay_for_is_refused_before_anything_moves(client_factory):
     _client, campaign_id, tools = _campaign(client_factory)
     _camper(tools)

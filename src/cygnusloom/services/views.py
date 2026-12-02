@@ -793,6 +793,20 @@ class MapMarker:
 
 
 @dataclass(frozen=True)
+class MapParty:
+    """Where the viewing player's character is, as a token the map always draws. The map is
+    centered on the party, so the token sits at the board's middle even when the party's place
+    has no position of its own. `tip` says who is there and where."""
+
+    name: str
+    place: str
+    tip: str
+    left: float = 50.0
+    top: float = 50.0
+    icon: str = "pc"
+
+
+@dataclass(frozen=True)
 class MapRegion:
     """An area of ground on the map. Its points are percentages of the map's width and height.
     `name` and `text` are None until the region is known, and `text` is what hovering it shows.
@@ -880,6 +894,9 @@ class MapView:
     # Threats big enough to be a scale of their own, such as a horde, drawn at the place they
     # hold, farthest first so the nearest draws on top.
     threats: list[MapThreat] = field(default_factory=list)
+    # The viewing player's own token, always drawn so the map answers "where am I?" even when
+    # the party's place has no position on the chart.
+    party: MapParty | None = None
 
 
 def get_statblock(
@@ -1286,9 +1303,11 @@ def map_view(
     regions are named, and only they set the map's reach. Each marker is placed on a square centered
     on the player character's place, sized to fit the farthest discovered place, known region
     corner, known road, or visible threat plus a margin. The player's place is marked as theirs, or,
-    when it is inside another place, the nearest place above it that has a position. `terrain` gives
-    the colour and texture of each region's kind, `roads` the colour and width of each road kind,
-    and `threats` the icon of each threat definition."""
+    when it is inside another place, the nearest place above it that has a position. The player's
+    own token is always drawn at the board's middle, even when no place stands there, so the map
+    always says where the party is. `terrain` gives the colour and texture of each region's kind,
+    `roads` the colour and width of each road kind, and `threats` the icon of each threat
+    definition."""
     places = sorted(
         (place for place in state.places.values() if place.discovered),
         key=lambda place: name_key(place.name),
@@ -1300,6 +1319,10 @@ def map_view(
     center = None if marked is None or marked.position is None else marked.position
     cx, cy = (center.x, center.y) if center is not None else (0.0, 0.0)
     at = viewer.location if viewer is not None else None
+    party = None
+    if viewer is not None:
+        tip = f"You are here: {at}" if at else "You are here"
+        party = MapParty(name=viewer.name, place=at or "", tip=tip)
     placed = [(place, place.position) for place in places if place.position is not None]
     known = [region for region in state.regions.values() if _region_known(state, region)]
     travelled = [road for road in state.roads.values() if _road_known(state, road)]
@@ -1408,6 +1431,7 @@ def map_view(
         patterns=list(patterns.values()),
         style=state.world_map_style,
         threats=_map_threats(threats or {}, at, cx, cy, radius, held),
+        party=party,
     )
 
 

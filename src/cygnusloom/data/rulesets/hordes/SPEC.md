@@ -7,7 +7,7 @@ ruleset supplies the procedures, the tables, and the engine-backed crunch.
 
 - **Ruleset id:** `hordes`
 - **World id:** `unwritten-apocalypse`
-- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25; starting scenarios, road travel, vehicle fittings and the vehicle panel, roadside sites, and rival crews added 2026-12-01.
+- **Status:** implemented 2026-11-24; generated site types, zone scavenging, and city navigation added 2026-11-25; starting scenarios, road travel, vehicle fittings and the vehicle panel, roadside sites, rival crews, and the route-ahead opening added 2026-12-01.
 - **Design rule:** anything reusable belongs in the generic engine and is
   parameterized here. Only zombie-survival policy lives in the Hordes module.
 
@@ -98,7 +98,7 @@ leave either life behind.
 | Scenario | Opening | Leads naturally into |
 |----------|---------|----------------------|
 | **Holed Up** | A small base the party already holds: one building, thin walls, a few days of stores, and people who depend on them. | The static game: shelter, improvements, defense, stores, settlement life. |
-| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. If the opening hangs on something already failing, the camper starts with that fault recorded. | The road game: fuel, distance, camps, fittings, faults, rival crews. |
+| **On the Go** | Living out of a small camper: a running engine, part of a tank of fuel, and everything they own packed around them. The opening lays the road ahead: a stop within a day's drive, a landmark or settlement beyond it, and a far destination only heard of, each with a position on the road. The camper can leave in the first scene; a fault the opening hangs on must not block travel. | The road game: fuel, distance, camps, fittings, faults, rival crews. |
 
 Both use the same rules and the same characters. A holed-up party that loses
 its base and takes to the road, or a road party that finds a place worth
@@ -690,7 +690,20 @@ seat), sedan (four seats), pickup (bed for cargo), van (six seats, gear), camper
 spends fuel for the distance, wears the vehicle for the road and for a poor
 `Drive` roll, parks it where they stop, and raises the noise clock. The leg is
 priced before anything moves, so a tank that cannot pay for the trip is refused
-rather than stranded halfway.
+rather than stranded halfway. The result names the leg's origin, the driving
+time it charged, the known places it passes as **waysides** (nearest the start
+first, with the kilometres along the leg and how far off the line each stands),
+and the road that reaches both ends. The GM uses the waysides to offer a detour
+or a reason to push on, and uses `road_name`/`route_note` to keep the chart
+connected: a place with no position is off the map, and a road that misses it
+does not reach it. Driving time is charged by the move, so the clock is not
+advanced again for the same leg.
+
+A fault that does not block travel is a cost, not a stop: a flat tyre or a hot
+radiator makes each leg cost more, but the vehicle still drives. Only a fault
+with `blocks_travel` (a failing starter, a dead battery, a bent axle) refuses
+the leg until `repair_vehicle` names it. A broken camper is the exception the
+story earns, not the pattern of the road.
 
 | Road | Wear |
 |------|------|
