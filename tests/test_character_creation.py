@@ -229,7 +229,9 @@ def test_the_widget_offers_the_standard_array_the_rule_set_names(
     assert 'data-stat-standard="13"' in page
 
 
-def test_every_template_and_choice_must_be_set(client_factory: Callable[[], TestClient]):
+def test_every_template_and_mechanical_choice_must_be_set(
+    client_factory: Callable[[], TestClient],
+):
     client, campaign_id = _cairn_campaign(client_factory)
     spec = client.app.state.content.rule_sets["cairn2e"].character
 
@@ -246,11 +248,19 @@ def test_every_template_and_choice_must_be_set(client_factory: Callable[[], Test
     assert response.status_code == 400
     assert f"Choose {spec.table_names[table]}" in html.unescape(response.text)
 
+
+def test_a_flavor_field_may_stay_empty(client_factory: Callable[[], TestClient]):
+    client, campaign_id = _cairn_campaign(client_factory)
+
     fields = _complete_form(client, campaign_id)
     del fields["field-physique"]
     response = _create_character(client, campaign_id, name="Mara", fields=fields)
-    assert response.status_code == 400
-    assert f"Choose {spec.fields['physique'].name}" in html.unescape(response.text)
+
+    assert response.status_code == 303
+    with Session(client.app.state.engine) as db:
+        pc = load_state(db, campaign_id).pc()
+    assert pc is not None
+    assert pc.fields.get("physique", "") == ""
 
 
 def test_stat_outside_its_range_is_rejected(client_factory: Callable[[], TestClient]):

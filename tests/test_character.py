@@ -450,6 +450,16 @@ def test_resolve_keeps_a_chosen_table_value():
     assert sheet.fields[field.id] == choice
 
 
+def test_resolve_leaves_a_blank_flavor_field_blank():
+    field = SPEC.fields["physique"]
+    assert field.flavor
+    sheet = resolve(SPEC, {"fields": {field.id: ""}}, random.Random(0), plus=PLUS)
+    assert sheet.fields[field.id] == ""
+    # A flavor field the caller says nothing about is still rolled, as before.
+    rolled = resolve(SPEC, {}, random.Random(0), plus=PLUS)
+    assert rolled.fields[field.id] in [option.value for option in SPEC.tables[field.table]]
+
+
 def test_schema_omits_groups_the_rule_set_does_not_define():
     fields_only = CharacterSpec(
         stats={},

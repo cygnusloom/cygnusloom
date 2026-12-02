@@ -147,6 +147,15 @@ def test_the_desktop_helpers_build_the_browser_sign_in_url():
     }
 
 
+def test_only_the_apps_own_pages_may_use_the_clipboard():
+    allowed = {"http://127.0.0.1:8000", "https://table.example.com"}
+
+    assert desktop.allows_page_permission("http://127.0.0.1:8000/campaigns", allowed, True)
+    assert desktop.allows_page_permission("https://table.example.com/join/abc", allowed, True)
+    assert not desktop.allows_page_permission("https://elsewhere.example.com", allowed, True)
+    assert not desktop.allows_page_permission("http://127.0.0.1:8000/campaigns", allowed, False)
+
+
 def test_the_device_bar_is_needed_outside_the_local_controls():
     assert desktop.needs_device_bar("https://idp.example.com", "http://127.0.0.1:8123", False)
     assert not desktop.needs_device_bar("https://table.example.com", "http://127.0.0.1:8123", True)

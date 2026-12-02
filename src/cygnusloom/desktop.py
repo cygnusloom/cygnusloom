@@ -14,7 +14,7 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -102,6 +102,16 @@ def browser_login_url(
     """The server page that signs in and returns to the app's loopback listener."""
     query = urlencode({"redirect_uri": redirect_uri, "state": state, "next": next_path})
     return f"{server_url.rstrip('/')}/desktop/login?{query}"
+
+
+def allows_page_permission(origin: str, allowed: Collection[str], clipboard: bool) -> bool:
+    """Which page permissions the desktop answers itself: the clipboard, on its own pages.
+
+    A copy button writes to the clipboard through a page permission. QtWebEngine asks the
+    window to answer the request, and a request left unanswered keeps the page's promise
+    pending forever, which makes the button look broken. Everything else is denied.
+    """
+    return clipboard and origin_of(origin) in allowed
 
 
 def return_button_script(local_url: str) -> str:
@@ -477,6 +487,33 @@ def run_window(url: str, title: str, data_dir: Path) -> int:
         def __init__(self, profile, parent, allowed):
             super().__init__(profile, parent)
             self._allowed = allowed
+            # Qt asks the page to answer permission requests itself. The copy button beside a
+            # confirmation value needs the clipboard one; an unanswered request never settles.
+            if hasattr(self, "permissionRequested"):
+                self.permissionRequested.connect(self._permission_requested)
+            else:
+                self.featurePermissionRequested.connect(self._feature_permission_requested)
+
+        def _permission_requested(self, permission) -> None:
+            from PySide6.QtWebEngineCore import QWebEnginePermission
+
+            clipboard = (
+                permission.permissionType()
+                == QWebEnginePermission.PermissionType.ClipboardReadWrite
+            )
+            if allows_page_permission(permission.origin().toString(), self._allowed(), clipboard):
+                permission.grant()
+            else:
+                permission.deny()
+
+        def _feature_permission_requested(self, origin, feature) -> None:
+            clipboard = feature == QWebEnginePage.Feature.ClipboardReadWrite
+            policy = (
+                QWebEnginePage.PermissionPolicy.PermissionGrantedByUser
+                if allows_page_permission(origin.toString(), self._allowed(), clipboard)
+                else QWebEnginePage.PermissionPolicy.PermissionDeniedByUser
+            )
+            self.setFeaturePermission(origin, feature, policy)
 
         def acceptNavigationRequest(self, navigation_url, nav_type, is_main_frame):
             if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
