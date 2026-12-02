@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import logging
+import ssl
+
 from cygnusloom.config import Settings
 from cygnusloom.llm.base import LLMError, Provider
 from cygnusloom.llm.catalog import ModelCatalog
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.llm.openai_compat import OpenAICompatProvider
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URLS = {"ollama": "http://localhost:11434/v1"}
 
@@ -37,7 +42,7 @@ class ProviderFactory:
         cache_key = (name, base_url, api_key, stream_usage)
         if cache_key not in self._cache:
             try:
-                self._cache[cache_key] = self._build(name, base_url, api_key, stream_usage)
+                self._cache[cache_key] = self._build_client(name, base_url, api_key, stream_usage)
             except LLMError:
                 raise
             except Exception as exc:
@@ -47,6 +52,22 @@ class ProviderFactory:
                 detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
                 raise LLMError(f"provider {name!r} could not start: {detail}") from exc
         return self._cache[cache_key], model
+
+    def _build_client(
+        self, name: str, base_url: str | None, api_key: str | None, stream_usage: bool
+    ) -> Provider:
+        """Build the provider, retrying once when the first TLS context cannot be created.
+
+        Building the HTTP client creates a TLS context, and a process's first one can fail
+        (see `cygnusloom.tls`); the next attempt works. Continue was the player's retry.
+        """
+        try:
+            return self._build(name, base_url, api_key, stream_usage)
+        except ssl.SSLError as exc:
+            logger.warning(
+                "provider %s could not build its client (%s); trying once more", name, exc
+            )
+            return self._build(name, base_url, api_key, stream_usage)
 
     def _config(self, name: str) -> tuple[str | None, str | None]:
         if self._catalog is not None:
