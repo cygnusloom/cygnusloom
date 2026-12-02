@@ -11,6 +11,8 @@ from cygnusloom.llm.base import ToolRequest
 from cygnusloom.rules.context import ToolContext
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
+    CampaignClockEnded,
+    CampaignClockStarted,
     MoveMade,
     decode,
     events_since,
@@ -57,6 +59,23 @@ def _campaign(client_factory, *, name: str = "Ada", fields=FIELDS):
     close_opening(client, campaign_id)
     tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
     return client, campaign_id, tools
+
+
+def test_a_clock_the_gm_names_with_an_article_is_not_doubled():
+    started = CampaignClockStarted(
+        id="the pack closes in",
+        name="The pack closes in",
+        definition="The pack closes in",
+        segments=6,
+        filled=1,
+    )
+    assert started.render() == "The pack closes in clock begins at 1 of 6."
+
+    plain = CampaignClockStarted(id="noise", name="Noise", definition="noise", segments=6)
+    assert plain.render() == "The Noise clock begins at 0 of 6."
+
+    ended = CampaignClockEnded(id="the pack closes in", name="The pack closes in")
+    assert ended.render() == "The pack closes in clock ends."
 
 
 def test_a_hordes_character_gets_a_playbook_kit_and_loaded_firearm(client_factory):

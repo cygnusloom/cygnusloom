@@ -6373,7 +6373,10 @@ class CampaignClockStarted(GameEvent):
         )
 
     def render(self) -> str:
-        return f"The {self.name} clock begins at {self.filled} of {self.segments}."
+        return (
+            f"{_capitalized(_the_label(self.name))} clock begins at "
+            f"{self.filled} of {self.segments}."
+        )
 
 
 @dataclass(frozen=True)
@@ -6396,7 +6399,7 @@ class CampaignClockAdvanced(GameEvent):
         clock.segments = self.segments
 
     def render(self) -> str:
-        text = f"The {self.name} clock is {self.filled} of {self.segments}"
+        text = f"{_capitalized(_the_label(self.name))} clock is {self.filled} of {self.segments}"
         return f"{text} ({self.reason})." if self.reason else f"{text}."
 
 
@@ -6414,7 +6417,7 @@ class CampaignClockEnded(GameEvent):
         state.campaign_clocks.pop(alias_key(self.id or self.name), None)
 
     def render(self) -> str:
-        text = f"The {self.name} clock ends"
+        text = f"{_capitalized(_the_label(self.name))} clock ends"
         return f"{text} ({self.reason})." if self.reason else f"{text}."
 
 
@@ -6726,6 +6729,14 @@ def _indefinite(name: str) -> str:
     if name.casefold().startswith(("the ", "a ", "an ")):
         return name
     return f"An {name}" if name[:1].casefold() in "aeiou" else f"A {name}"
+
+
+def _the_label(name: str) -> str:
+    """A name with a definite article, without doubling one it already has, so a clock a GM
+    named 'The pack closes in' reads 'The pack closes in clock...', not 'The The pack...'."""
+    if name.casefold().startswith(("the ", "a ", "an ")):
+        return name
+    return f"the {name}"
 
 
 def _vehicle_label(name: str) -> str:
