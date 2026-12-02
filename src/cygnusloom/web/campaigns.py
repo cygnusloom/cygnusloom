@@ -30,6 +30,7 @@ from cygnusloom.content.character import (
     NO_CHARACTER,
     CharacterSpec,
     character_schema,
+    starting_party_size,
 )
 from cygnusloom.content.library import (
     CREATIVE_CATEGORY_HELP,
@@ -2560,6 +2561,14 @@ def _campaign_page(
         party_members = _party_members(
             world.state, spec, user.id, rule_set.hp_stat if rule_set is not None else None
         )
+        # The opening brings the campaign's starting companions in as hirelings the GM rolls
+        # and writes into the story, so the party page says how many are still to come.
+        starting_companions = 0
+        campaign_options = campaign_spec(library, campaign)
+        party_option = campaign_options.starting_party()
+        if party_option is not None:
+            wanted = starting_party_size(campaign_options, world.state.options)
+            starting_companions = max(0, wanted - (len(party_members) - 1))
         active_party = None
         for member in party_members:
             if not adding_hireling and name_key(member["name"]) == name_key(party):
@@ -2638,6 +2647,7 @@ def _campaign_page(
             hireling=adding_hireling,
             party_setup=party_setup,
             party_members=party_members,
+            starting_companions=starting_companions,
             active_party=active_party,
             can_start=party_setup and not character_pending and not adding_hireling,
             respec=respec_target,

@@ -4657,6 +4657,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "knows",
             "flavor",
             "default",
+            "starting_party",
         }
     ),
     "template": frozenset(

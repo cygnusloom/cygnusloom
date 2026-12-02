@@ -27,6 +27,7 @@ from cygnusloom.content.character import (
     campaign_schema,
     check_choices,
     check_swaps,
+    random_character,
     resolve,
 )
 from cygnusloom.content.definitions import ContentError, range_bands
@@ -1532,6 +1533,10 @@ def hire_hireling(
         raise InvalidInput(f"{boss.name} has no location yet, so cannot hire anyone")
     if not isinstance(wage, int) or isinstance(wage, bool) or wage < 0:
         raise InvalidInput("the wage must be a whole number of currency, zero or more")
+    if not character:
+        # No character options at all: the engine rolls a whole sheet, playbook and kit
+        # included, so a whole party can be hired without the GM choosing who each one is.
+        character = random_character(spec, rng)
     try:
         check_choices(spec, character or {})
     except CharacterError as error:
@@ -1585,6 +1590,9 @@ def hire_hireling(
         "personality": event.personality,
         "accent": event.accent,
         "quirks": list(event.quirks),
+        # The rolled sheet, so the GM can describe the hireling by what they can do.
+        "templates": dict(event.templates),
+        "skills": dict(event.skills),
     }
 
 

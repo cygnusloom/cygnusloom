@@ -1107,6 +1107,7 @@ would otherwise forget or cheat.
 | Option | Values | Default |
 |--------|--------|---------|
 | Starting scenario | Holed Up / On the Go | Holed Up |
+| Starting companions | 0 to 5 | 3 |
 | Cause of the fall | table / unwritten | unwritten |
 | Region | rural county, small city, coast, mountains, suburbs, industrial belt | rural county |
 | Season | first winter, late autumn, thaw, summer | first winter |
@@ -1139,6 +1140,13 @@ Tables:
 Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
 `["generic", "apocalypse"]` and tones `["grim", "mystery", "adventure"]`.
 
+The starting companions option (`party.json`) marks its `campaign_field` with
+`"starting_party": true`, so the engine knows the count is a party. The companions
+are ordinary hirelings: the GM creates each one with `hire_hireling` in the opening,
+leaving the character options out so the engine rolls a playbook, stats, skills, and
+the playbook's kit. The world state counts the companions still missing until the
+party has them, and the creation page says how many the opening will bring.
+
 ## Content inventory
 
 | File | Contents |
@@ -1162,6 +1170,7 @@ Table genre: add `apocalypse` to `TABLE_GENRES`; Hordes uses
 | `vehicles.json` | vehicle templates with slots, fuel range, and travel mode, including the camper |
 | `vehicle_slots.json` | cabin, hold, roof, and chassis slot kinds |
 | `faults.json` | what can go wrong with a vehicle, and what each fault costs while it lasts |
+| `party.json` | the starting companions option and its count table |
 | `recipes.json` | crafting, reloading, medicine, fuel, repairs |
 | `improvements.json` | base improvements and vehicle fittings |
 | `scenarios.json` | the Holed Up and On the Go campaign options |

@@ -21,6 +21,9 @@
   </nav>
   {% if not show_character %}
   <p class="muted">This is your starting party. Add hired companions, or start the game when the party is ready. Hirelings use the same character options as your character and are played by you.</p>
+  {% if starting_companions %}
+  <p class="muted">The opening will bring in {{ starting_companions }} more companion{% if starting_companions != 1 %}s{% endif %}, rolled like any other hireling and written into the story. Add your own instead, or start the game and meet them there.</p>
+  {% endif %}
   {% endif %}
   {% if not show_character and active_party %}
   <section class="creation-section party-member" aria-labelledby="party-member-title">

@@ -782,6 +782,10 @@ class Field:
     flavor: bool = False
     # The option a form starts on when no value is stored. Empty means the player must choose.
     default: str = ""
+    # The campaign option that says how many companions travel with the player from the first
+    # scene. Its table's values are counts, so the engine can tell the GM how many are missing
+    # until the party has them.
+    starting_party: bool = False
 
 
 @dataclass(frozen=True)
@@ -3030,6 +3034,15 @@ def _field(definition: Definition, tables: Mapping[str, object], kind: str, temp
         options = tables.get(table, ()) if table is not None else ()
         if default not in {option.value for option in options}:
             raise ContentError(f"{label}: 'default' is not one of its table's options")
+    starting_party = definition.data.get("starting_party", False)
+    if not isinstance(starting_party, bool):
+        raise ContentError(f"{label}: 'starting_party' must be true or false")
+    if starting_party:
+        if table is None:
+            raise ContentError(f"{label}: 'starting_party' needs a 'table' of counts")
+        options = tables.get(table, ())
+        if not options or any(not option.value.isdigit() for option in options):
+            raise ContentError(f"{label}: a 'starting_party' table's values must be whole numbers")
     return Field(
         id=definition.id,
         name=required_text(definition.data, "name", label),
@@ -3040,6 +3053,7 @@ def _field(definition: Definition, tables: Mapping[str, object], kind: str, temp
         knows=knows,
         flavor=flavor,
         default=default,
+        starting_party=starting_party,
     )
 
 
@@ -4524,6 +4538,21 @@ class CampaignSpec:
         options = self.table_options(field)
         return options[0].value if len(options) == 1 else None
 
+    def starting_party(self) -> Field | None:
+        """The option that says how many companions the party starts with, if the rule set
+        has one."""
+        return next((field for field in self.fields.values() if field.starting_party), None)
+
+
+def starting_party_size(spec: CampaignSpec, options: Mapping[str, Any]) -> int:
+    """How many companions the campaign calls for, from the starting-party option. The option
+    stores a count as text; a campaign that has never chosen one uses its default."""
+    field = spec.starting_party()
+    if field is None:
+        return 0
+    value = str(options.get(field.id) or field.default or "0")
+    return int(value) if value.isdigit() else 0
+
 
 def build_campaign(
     definitions: list[Definition],
@@ -4534,6 +4563,11 @@ def build_campaign(
     fields = _each(
         definitions, "campaign_field", lambda d: _field(d, tables, "campaign_field", template)
     )
+    starters = [field.id for field in fields.values() if field.starting_party]
+    if len(starters) > 1:
+        raise ContentError(
+            f"{template}: only one campaign_field may be the starting party, not {starters}"
+        )
     return CampaignSpec(fields=fields, tables=tables, table_names=table_names)
 
 
@@ -4885,6 +4919,7 @@ def resolve(
         stat_modifiers,
         stat_bonuses,
         fixed=fixed_choices,
+        rng=rng,
     )
     # A choice can raise a score that another stat adds the modifier of, such as Constitution
     # to hit points. That stat was computed before the choices, so raise it by the same change.
@@ -4953,6 +4988,60 @@ def resolve(
     )
 
 
+def random_character(spec: CharacterSpec, rng: random.Random, tries: int = 24) -> dict[str, Any]:
+    """Character options for a sheet nobody chose: a template of each kind picked at random, and
+    a starting kit picked at random for each template that offers one. Everything else, from
+    stats to features and picks, `resolve` rolls or fills in.
+
+    A kind is offered only the templates that fit the kinds already rolled, the way the creation
+    form offers them, and a combination the rule set rules out is rolled again. A rule set with
+    no templates has nothing to roll, so its sheet is stats alone."""
+    for _ in range(tries):
+        chosen: dict[str, str] = {}
+        for kind in spec.kinds():
+            offered = [
+                template
+                for template in spec.templates.values()
+                if template.kind == kind
+                and all(
+                    chosen.get(other) in allowed
+                    for other, allowed in template.compatible_with.items()
+                )
+            ]
+            if offered:
+                chosen[kind] = rng.choice(offered).id
+        if not chosen:
+            return {}
+        options: dict[str, Any] = {"templates": chosen}
+        kits = {
+            template_id: rng.choice(spec.templates[template_id].grant.options).id
+            for template_id in chosen.values()
+            if spec.templates[template_id].grant.options
+        }
+        if kits:
+            options["grant_choices"] = kits
+        # A stat assigned from a pool is the same spread for every character in its group, so a
+        # rolled sheet shuffles the pool and each companion gets a different shape.
+        pools: dict[str | None, list[Stat]] = {}
+        for stat in spec.stats.values():
+            if stat.formula is None and stat.derived is None:
+                pools.setdefault(stat.swap_group, []).append(stat)
+        if pools:
+            stats = fixed_stats(spec)
+            for members in pools.values():
+                values = list(members[0].values)
+                rng.shuffle(values)
+                for stat, value in zip(members, values):
+                    stats[stat.id] = value
+            options["stats"] = stats
+        try:
+            check_choices(spec, options)
+        except CharacterError:
+            continue
+        return options
+    return {}
+
+
 def _feature_choice_values(
     spec: CharacterSpec,
     features: dict[str, int],
@@ -4962,10 +5051,12 @@ def _feature_choice_values(
     stat_bonuses: dict[str, int],
     *,
     fixed: Mapping[str, tuple[str, ...]] | None = None,
+    rng: random.Random | None = None,
 ) -> dict[str, list[str]]:
     """Validate the choices the features the character holds ask for, filling in one when a
     rolled feature left the choice blank. A `trained` choice marks a level-0 skill as trained.
-    A choice a template fixes must keep the fixed values."""
+    A choice a template fixes must keep the fixed values. An ability-score choice left blank is
+    rolled, so a generated character needs no choices at all."""
     choices: dict[str, list[str]] = {}
     for feature_id, count in list(features.items()):
         feature = spec.features[feature_id]
@@ -4994,6 +5085,18 @@ def _feature_choice_values(
                     mode = int(raw_mode[0]) if raw_mode else -1
                 except (TypeError, ValueError):
                     mode = -1
+                if mode < 0 and not values and rng is not None and not fixed_values:
+                    # Nothing was chosen: roll one of the patterns that fits the number of
+                    # abilities the pick takes, and abilities to go with it.
+                    offered = _feature_choice_options(spec, pick)
+                    fits = [
+                        index
+                        for index, pattern in enumerate(pick.patterns)
+                        if len(pattern) == allowed and len(offered) >= allowed
+                    ]
+                    if fits:
+                        mode = rng.choice(fits)
+                        values = rng.sample(list(offered), allowed)
                 if mode < 0:
                     matching = [
                         index

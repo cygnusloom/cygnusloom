@@ -21,6 +21,7 @@ from cygnusloom.content.character import (
     choice_value_name,
     describe,
     reaction_effect_text,
+    starting_party_size,
 )
 from cygnusloom.content.library import (
     ClockRules,
@@ -1865,6 +1866,23 @@ def world_state_text(
         value = state.options.get(option_field.id) or option_field.default
         if value:
             lines.append(f"Campaign {option_field.name.lower()}: {value}.")
+    if campaign.starting_party() is not None:
+        wanted = starting_party_size(campaign, state.options)
+        present = sum(
+            1 for member in state.characters.values() if member.hireling and not member.out_of_play
+        )
+        if wanted > present:
+            missing = wanted - present
+            noun = "companion" if missing == 1 else "companions"
+            lines.append(
+                f"Starting companions still missing: {missing} of {wanted}. Create each one with "
+                "hire_hireling before the story moves on: put the player character somewhere "
+                "first if they are not yet at a place, then hire from there with wage zero, no "
+                "character options so the engine rolls the playbook, stats, skills, and kit, a "
+                "name from the name table, and a history that ties them to the player character "
+                f"and the opening. The missing {noun} travel with the party and are played by "
+                "the player."
+            )
     if multiplayer:
         lines.append(
             "Several players share this campaign. Each player message names the character it "

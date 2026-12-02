@@ -1,0 +1,42 @@
+[
+  {
+    "type": "campaign_field",
+    "id": "party_size",
+    "name": "Starting companions",
+    "description": "How many other survivors travel with you. The GM brings them in as hirelings rolled like any other: a name from the table, a playbook, a kit, and a history tied to yours, in the opening or, if you raise this later, as soon as the story allows. Zero starts you alone, and you can always add hirelings by hand.",
+    "table": "party_size",
+    "default": "3",
+    "starting_party": true
+  },
+  {
+    "type": "table",
+    "id": "party_size",
+    "name": "Starting companions",
+    "options": [
+      {
+        "name": "0",
+        "description": "Nobody. You start alone, with an empty passenger seat."
+      },
+      {
+        "name": "1",
+        "description": "One companion in the cab beside you."
+      },
+      {
+        "name": "2",
+        "description": "Two companions: someone to drive while you sleep."
+      },
+      {
+        "name": "3",
+        "description": "Three companions: a small crew for one camper."
+      },
+      {
+        "name": "4",
+        "description": "Four companions: a full cab and a full set of hands."
+      },
+      {
+        "name": "5",
+        "description": "Five companions: as many as the camper will hold."
+      }
+    ]
+  }
+]
