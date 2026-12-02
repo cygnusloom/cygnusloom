@@ -2237,11 +2237,27 @@ async def _journal_step(run: _Run, turn: Turn) -> None:
 async def _run_journal_calls(
     run: _Run, step: ChatReply
 ) -> tuple[list[str], bool, list[dict[str, Any]]]:
-    """Run a journal step's requests and build the exchange for a correction round."""
+    """Run a journal step's requests and build the exchange for a correction round. A step
+    may only call the journal tools it was offered, so a model that reaches for `speak` or
+    another world tool cannot change the record here."""
+    allowed = {tool.name for tool in run.tool_calls.values() if tool.journal_step}
     failed: list[str] = []
     succeeded = False
     exchange: list[dict[str, Any]] = [_tool_call_message(step)] if step.tool_requests else []
     for request in step.tool_requests:
+        if request.name not in allowed:
+            message = json.dumps(
+                {
+                    "error": f"{request.name} is not offered in the journal step; call "
+                    f"{', '.join(sorted(allowed))} instead"
+                }
+            )
+            failed.append(f"{request.name}: {message}")
+            logger.warning("journal step refused %s: not a journal tool", request.name)
+            exchange.append(
+                {"role": "tool", "tool_call_id": request.id, "content": message}
+            )
+            continue
         result = await run_tool(run.tool_calls, request, ctx=run.ctx)
         if isinstance(result, Ask):
             raise LLMError("the journal step asked the player a question")

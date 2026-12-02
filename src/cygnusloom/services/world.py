@@ -311,6 +311,17 @@ def _with_article(phrase: str) -> str:
     return f"{'an' if phrase[:1].lower() in 'aeiou' else 'a'} {phrase}"
 
 
+def _threat_note(move: str, target: str, where: str) -> str:
+    """A threat's move as one record line: the move, who it was on, and where, with the
+    punctuation attached once instead of dangling after a full stop."""
+    text = move.strip().rstrip(".")
+    if target.strip():
+        text += f" on {target.strip().rstrip('.')}"
+    if where:
+        text += f" at {where}"
+    return text + "."
+
+
 def _turn_tool_names(messages: Sequence[Mapping[str, Any]]) -> list[str]:
     """The tool names called so far in the open turn, from its recorded messages."""
     names: list[str] = []
@@ -1413,9 +1424,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                     id=found.id,
                     name=found.name,
                     magnitude=found.magnitude,
-                    note=f"uses {move}"
-                    + (f" on {target}" if target else "")
-                    + (f" at {where}" if where else ""),
+                    note=_threat_note(move, target, where),
                     location=where or None,
                 ),
             )
@@ -1582,6 +1591,36 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 ),
             }
 
+    def park_vehicle(
+        self, vehicle: str, location: str, cause: str = "", force: bool = False
+    ) -> dict[str, Any]:
+        """Record a vehicle being somewhere without driving it: towed, pushed, rolled, or
+        brought over between scenes. Nothing is spent, so a car left behind can rejoin the
+        party without inventing a leg. A park only moves it a short way; covering ground is a
+        drive."""
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+            found = vehicles_service.find_vehicle(state, vehicle)
+            place = state.named(location)
+            if not isinstance(place, Place):
+                raise InvalidInput(f"there is no place named {location!r}")
+            distance = vehicles_service.leg_distance_km(state, found.location, place.name)
+            if distance is not None and distance > vehicles_service.PARK_KM and not force:
+                raise InvalidInput(
+                    f"{vehicles_service.vehicle_label(found.name)} is {distance:.0f} km from "
+                    f"{place.name}; park_vehicle only shoves or tows it a short way. Call "
+                    "drive_vehicle so the leg spends fuel and wear, or pass force true for a "
+                    "story exception"
+                )
+            spent = vehicles_service.apply_leg(
+                db,
+                self.campaign_id,
+                found.name,
+                location=place.name,
+                note=cause.strip() or f"brought to {place.name}",
+            )
+        return {"vehicle": found.name, "location": place.name, "spent": spent}
+
     def drive_vehicle(
         self,
         vehicle: str,
@@ -1592,9 +1631,11 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         quiet: bool = False,
         cause: str = "",
         fault: str = "",
+        force: bool = False,
     ) -> dict[str, Any]:
-        """Drive the party to another place. The leg spends fuel for the distance and puts wear
-        on the vehicle for the ground, the faults it has, and a poor Drive roll, then parks it
+        """Drive the party to another place. The vehicle must be where the party is, since a car
+        left behind cannot drive itself. The leg spends fuel for the distance and puts wear on
+        the vehicle for the ground, the faults it has, and a poor Drive roll, then parks it
         where they stop. The engine checks the tank and the wheels before anything moves, so a
         leg that cannot be paid for is refused rather than stranded, and a hard leg breaks
         something. The result also names the leg's origin, the driving time it charged, the
@@ -1604,9 +1645,21 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             state = load_state(db, self.campaign_id)
             found = vehicles_service.find_vehicle(state, vehicle)
             actor = _character_named(state, character)
+            if (
+                not force
+                and found.location
+                and actor.location
+                and not vehicles_service.same_ground(state, found.location, actor.location)
+            ):
+                raise InvalidInput(
+                    f"{vehicles_service.vehicle_label(found.name)} is at {found.location} and "
+                    f"{actor.name} is at {actor.location}; drive it from the car, or record it "
+                    "being brought over with park_vehicle. Pass force true for a story exception"
+                )
             if found.condition <= 0:
                 raise InvalidInput(
-                    f"the {found.name} is broken down; call repair_vehicle before driving it"
+                    f"{vehicles_service.vehicle_label(found.name)} is broken down; call "
+                    "repair_vehicle before driving it"
                 )
             mode = self._vehicle_travel_mode(found.travel_mode)
             distance = vehicles_service.leg_distance_km(state, actor.location, destination)
@@ -1622,17 +1675,18 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             )
             if plan["blocked_by"]:
                 raise InvalidInput(
-                    f"the {found.name} will not move: {', '.join(plan['blocked_by']).lower()}. "
+                    f"{vehicles_service.vehicle_label(found.name)} will not move: "
+                    f"{', '.join(plan['blocked_by']).lower()}. "
                     "Call repair_vehicle with that fault first"
                 )
             if plan["fuel"] > found.fuel:
                 raise InvalidInput(
-                    f"the {found.name} has {found.fuel} fuel and the leg needs {plan['fuel']}; "
-                    "refuel first or take a shorter leg"
+                    f"{vehicles_service.vehicle_label(found.name)} has {found.fuel} fuel and "
+                    f"the leg needs {plan['fuel']}; refuel first or take a shorter leg"
                 )
             name, noise = found.name, found.noise + plan["fault_noise"]
         moved = self.move_actor(actor.name, location=destination, travel=mode or None)
-        when = cause.strip() or f"driving the {name} to {destination}"
+        when = cause.strip() or f"driving {vehicles_service.vehicle_label(name)} to {destination}"
         if str(moved.get("note", "")).startswith(actor.name):
             return {
                 "vehicle": name,

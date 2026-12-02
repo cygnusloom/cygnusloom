@@ -449,7 +449,7 @@
       <img class="vehicle-icon" src="{{ icon_path(panel.icon or 'truck') }}" alt="">
       <div class="vehicle-title">
         <strong class="vehicle-name">{{ panel.name }}</strong>
-        <p class="vehicle-where muted">{{ panel.speed }}{% if panel.handling %} · handling {{ panel.handling }}{% endif %}{% if panel.location %} · {{ panel.location }}{% endif %}{% if panel.here and not compact %} · with the party{% endif %}</p>
+        <p class="vehicle-where muted">{% if panel.condition <= 0 %}broken down{% elif panel.fuel <= 0 %}out of fuel{% else %}{{ panel.speed }}{% endif %}{% if panel.handling %} · handling {{ panel.handling }}{% endif %}{% if panel.location %} · {{ panel.location }}{% endif %}{% if panel.here and not compact %} · with the party{% endif %}</p>
       </div>
     </header>
     {% if panel.description and not compact %}<p class="vehicle-description muted">{{ panel.description }}</p>{% endif %}

@@ -842,7 +842,7 @@
   {
     "type": "tool_call",
     "id": "drive_vehicle",
-    "description": "Drive the party to another place. The engine moves them, spends fuel for the distance, puts wear on the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Checks the tank and the wheels before anything moves. The result also gives the leg's distance and driving time, the known places it passes, and the road that reaches both ends.",
+    "description": "Drive the party to another place in the vehicle, which must be where they are. The engine moves them, spends fuel for the distance, puts wear on the vehicle for the road and for a poor Drive roll, parks it where they stop, and raises the noise clock. Checks the tank and the wheels before anything moves. The result also gives the leg's distance and driving time, the known places it passes, and the road that reaches both ends.",
     "parameters": {
       "properties": {
         "vehicle": {
@@ -885,12 +885,47 @@
           "type": "string",
           "description": "The part this hard leg breaks, when the story says which. The engine records a fault on a hard leg either way.",
           "enum_from": "vehicle_faults"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "True to drive when the vehicle is recorded somewhere else."
         }
       },
       "required": [
         "vehicle",
         "character",
         "destination"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "park_vehicle",
+    "description": "Record where a vehicle is without driving it: towed, pushed, rolled downhill, or brought over between scenes, within a couple of kilometres. Costs no fuel and no wear, and brings back a car the party left behind.",
+    "parameters": {
+      "properties": {
+        "vehicle": {
+          "type": "string",
+          "ref_kind": "vehicle",
+          "description": "The vehicle. Its ref, from find or the world state."
+        },
+        "location": {
+          "type": "string",
+          "ref_kind": "place",
+          "description": "Where it now is. Its ref, from find or the world state."
+        },
+        "cause": {
+          "type": "string",
+          "description": "How it got there."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "True to move it farther than a short park."
+        }
+      },
+      "required": [
+        "vehicle",
+        "location"
       ]
     }
   },
