@@ -440,6 +440,36 @@ def test_a_player_rewrites_their_own_characters_flavor(
     assert all(isinstance(event, CharacterFieldSet) for event in events)
 
 
+def test_a_player_can_clear_a_flavor_field(
+    client_factory: Callable[[], TestClient],
+):
+    client, campaign_id = _cairn_ready(client_factory)
+    assert character_named(client.app, campaign_id, PC).fields["physique"]
+
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    response = client.post(
+        f"/campaigns/{campaign_id}/character/fields",
+        data={
+            "csrf_token": token,
+            "character": PC,
+            "from": "play",
+            "field-physique": "",
+            "field-physique-freeform": "",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert "physique" not in character_named(client.app, campaign_id, PC).fields
+    with Session(client.app.state.engine) as db:
+        events = [
+            decode(row)
+            for row in events_since(db, campaign_id)
+            if row.kind == "character.field_set"
+        ]
+    assert [(event.label, event.value) for event in events] == [("Physique", "")]
+
+
 def test_a_hirelings_mechanical_fields_are_the_players_but_its_flavor_is_the_gms(
     client_factory: Callable[[], TestClient],
 ):
