@@ -1578,7 +1578,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         on the vehicle for the ground, the faults it has, and a poor Drive roll, then parks it
         where they stop. The engine checks the tank and the wheels before anything moves, so a
         leg that cannot be paid for is refused rather than stranded, and a hard leg breaks
-        something."""
+        something. The result also names the leg's origin, the driving time it charged, the
+        known places it passes as waysides, and the road that reaches both ends, so the GM can
+        narrate the distance and offer a detour instead of inventing the journey."""
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
             found = vehicles_service.find_vehicle(state, vehicle)
@@ -1589,6 +1591,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 )
             mode = self._vehicle_travel_mode(found.travel_mode)
             distance = vehicles_service.leg_distance_km(state, actor.location, destination)
+            origin = actor.location or ""
+            waysides = vehicles_service.leg_waysides(state, actor.location, destination)
+            road_name = vehicles_service.connecting_road(state, actor.location, destination)
             plan = vehicles_service.plan_leg(
                 found,
                 distance,
@@ -1631,6 +1636,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         result: dict[str, Any] = {
             "vehicle": name,
             "character": actor.name,
+            "origin": origin,
             "destination": destination,
             "moved": moved,
             "km": plan["km"],
@@ -1640,6 +1646,27 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             "spent": spent,
             "breakdown": plan["breakdown"],
         }
+        if moved.get("minutes") is not None:
+            result["minutes"] = moved["minutes"]
+            result["hours"] = round(moved["minutes"] / 60, 2)
+        if moved.get("clock") is not None:
+            result["clock"] = moved["clock"]
+        if waysides:
+            result["waysides"] = waysides
+        if road_name:
+            result["road_name"] = road_name
+        elif self.roads:
+            result["route_note"] = (
+                "No road on the map reaches both ends of this leg. Lay or extend one with "
+                "create_road or update_road so the route the party drives is the route the map "
+                "shows."
+            )
+        if distance is None:
+            result["map_note"] = (
+                f"{destination} has no position on the world map, so the drive cannot move the "
+                "map. Give it x and y with update_location, or put it inside a place that has a "
+                "position, so the journey shows."
+            )
         if plan["faults"]:
             result["faults"] = plan["faults"]
         if plan["breakdown"]:

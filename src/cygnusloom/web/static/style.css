@@ -653,6 +653,14 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
   z-index: 3;
 }
 .map-marker.here { color: var(--accent); border-color: var(--accent); }
+/* The player's own token is always on the chart, even when their place has no position: the
+   map is centered on the party. It hangs off the place token's corner so the icon and the
+   place's name stay readable. */
+.map-marker.party {
+  color: var(--accent); border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1))) translate(-72%, -72%);
+}
 .map-marker img {
   width: clamp(1.15rem, 4.3cqmin, 1.55rem); height: clamp(1.15rem, 4.3cqmin, 1.55rem);
   vertical-align: -0.2em;

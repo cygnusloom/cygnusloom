@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -25,6 +26,11 @@ from cygnusloom.services.state import Vehicle, VehicleFault, alias_key
 ROAD_WEAR = {"clear": 0, "rough": 1, "blocked": 2}
 # What a poor Drive move adds to that cost.
 DRIVE_WEAR = {10: 0, 7: 1, 6: 2}
+# How far off the straight line between two places a known place may sit and still be offered
+# as something the party passes on the way.
+WAYSIDE_KM = 2.0
+# How near a road's own line must come to a place for the road to be said to reach it.
+ROAD_REACH_KM = 1.5
 
 
 def _definition(name: str, definitions: Mapping[str, VehicleDefinition]) -> VehicleDefinition:
@@ -71,6 +77,78 @@ def _place_position(state: Any, name: str | None) -> tuple[float, float] | None:
     if place is None or place.position is None:
         return None
     return (place.position.x, place.position.y)
+
+
+def leg_waysides(state: Any, origin: str | None, destination: str) -> list[dict[str, Any]]:
+    """The discovered places a leg passes between its ends, nearest the start first. A place is a
+    wayside when it stands between the two ends and close to the straight line that joins them,
+    so a known stop on the road can be offered as a detour rather than left to the GM's memory."""
+    start = _place_position(state, origin)
+    end = _place_position(state, destination)
+    if start is None or end is None:
+        return []
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    distance = math.hypot(dx, dy)
+    if distance <= 0:
+        return []
+    leaving = alias_key(origin or "")
+    arriving = alias_key(destination)
+    found: list[dict[str, Any]] = []
+    for place in state.places.values():
+        if not place.discovered or place.position is None or place.parent:
+            continue
+        key = alias_key(place.name)
+        if key in (leaving, arriving):
+            continue
+        px = place.position.x - start[0]
+        py = place.position.y - start[1]
+        along = (px * dx + py * dy) / distance
+        if along <= 0.0 or along >= distance:
+            continue
+        off = abs(px * dy - py * dx) / distance
+        if off > WAYSIDE_KM:
+            continue
+        found.append(
+            {
+                "name": place.name,
+                "km": round(along, 1),
+                "off_road_km": round(off, 1),
+            }
+        )
+    found.sort(key=lambda item: item["km"])
+    return found
+
+
+def connecting_road(state: Any, origin: str | None, destination: str) -> str:
+    """The name of a road that reaches both ends of a leg, or an empty string. A leg with no road
+    under it is a drive across the chart rather than along it, so the GM is told to lay one."""
+    start = _place_position(state, origin)
+    end = _place_position(state, destination)
+    if start is None or end is None:
+        return ""
+    for road in state.roads.values():
+        if _near_line(start, road.points) and _near_line(end, road.points):
+            return road.name
+    return ""
+
+
+def _near_line(point: tuple[float, float], points: Any, tolerance: float = ROAD_REACH_KM) -> bool:
+    """Whether a point lies within `tolerance` of a road's path."""
+    corners = [(float(x), float(y)) for x, y in points]
+    for (x1, y1), (x2, y2) in itertools.pairwise(corners):
+        dx = x2 - x1
+        dy = y2 - y1
+        length = dx * dx + dy * dy
+        if length <= 0:
+            if math.hypot(point[0] - x1, point[1] - y1) <= tolerance:
+                return True
+            continue
+        t = ((point[0] - x1) * dx + (point[1] - y1) * dy) / length
+        t = max(0.0, min(1.0, t))
+        if math.hypot(point[0] - (x1 + t * dx), point[1] - (y1 + t * dy)) <= tolerance:
+            return True
+    return False
 
 
 def fault_costs(vehicle: Vehicle) -> dict[str, Any]:

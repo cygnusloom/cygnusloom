@@ -195,6 +195,12 @@
     {% for marker in view.markers %}
       <span class="map-marker{% if marker.here %} here{% endif %}" style="left: {{ marker.left }}%; top: {{ marker.top }}%" role="img" aria-label="{{ marker.name }}" data-tip="{{ marker.name }}{% if marker.here %} (you){% endif %}"><img src="{{ place_icon_path(marker.icon) }}" alt=""><span class="map-marker-name" data-name="{{ marker.name }}" aria-hidden="true">{{ marker.name }}</span></span>
     {% endfor %}
+    {# The player's own token is always drawn, even when their place has no position of its own:
+       the map is centered on the party. It sits off the place token's corner so neither the
+       badge nor the place's name covers the other. #}
+    {% if view.party %}
+      <span class="map-marker party" style="left: {{ view.party.left }}%; top: {{ view.party.top }}%" role="img" aria-label="{{ view.party.tip }}" data-tip="{{ view.party.tip }}"><img src="{{ token_icon_path(view.party.icon) }}" alt=""><span class="map-marker-name" data-name="You" aria-hidden="true">You</span></span>
+    {% endif %}
     {# A threat big enough to be a scale of its own, such as a horde, stands on the map where it
        is, so the player can see it coming. A single monster is a statblock in the place's list. #}
     {% for threat in view.threats %}
