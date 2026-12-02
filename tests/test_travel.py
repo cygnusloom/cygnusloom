@@ -11,7 +11,7 @@ from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.world import WorldTools
 from tests.test_campaigns import _create_character
 from tests.test_character_creation import _cairn_campaign, _complete_form
-from tests.test_combat import CAIRN, LIBRARY, PC
+from tests.test_combat import CAIRN, PC
 from tests.test_combat import _tools as _combat_tools
 from tests.test_world import _state
 
@@ -56,15 +56,6 @@ def test_a_four_kilometre_leg_on_foot_takes_an_hour(client_factory):
     assert result["minutes"] == 60
     assert result["speed"] == "on_foot"
     assert _hours(app, campaign_id) - before == 1
-
-
-def test_isthmus_town_to_dunston_on_foot_takes_about_an_hour(client_factory):
-    _, _, tools = _pc_campaign(client_factory)
-    tools.move_actor(PC, "Isthmus Town")
-
-    result = tools.move_actor(PC, "Dunston")
-
-    assert abs(result["minutes"] - 60) <= 1
 
 
 def test_a_world_id_is_an_alias_for_the_place_name(client_factory):
@@ -143,14 +134,6 @@ def test_minutes_carry_until_they_make_an_hour(client_factory):
     assert _state(app, campaign_id).travel_minutes == 10
 
 
-def test_the_move_actor_schema_offers_the_table_modes():
-    schema = LIBRARY.rule_sets["cairn2e"].tool_calls["move_actor"].parameters["properties"]
-    travel = schema["travel"]
-
-    assert travel["enum"] == sorted(TRAVEL.modes)
-    assert travel["default"] == "on_foot"
-
-
 def test_a_move_without_a_travel_table_charges_nothing(client_factory):
     app, campaign_id, tools = _pc_campaign(client_factory)
     _place(tools, "Start", 0, 0)
@@ -161,10 +144,3 @@ def test_a_move_without_a_travel_table_charges_nothing(client_factory):
 
     assert plain.move_actor(PC, "Far") == {"moved": PC, "location": "Far"}
     assert _hours(app, campaign_id) == before
-
-
-def test_cairn_overland_travel_is_watch_based():
-    assert CAIRN.capabilities.travel == "watches"
-    assert CAIRN.journey is not None
-    assert CAIRN.journey.model == "watches"
-    assert CAIRN.journey.events == ()

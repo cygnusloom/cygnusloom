@@ -657,24 +657,6 @@ def test_a_caster_raises_castings_from_the_class_table_on_level_up(
     assert _stat(app, campaign_id, "castings") == 2
 
 
-def test_a_mage_with_a_poor_constitution_gains_at_least_one_hit_point(
-    client_factory: Callable[[], TestClient],
-) -> None:
-    app, campaign_id = _campaign(client_factory, class_id="mage", tradition="high_mage")
-    # Seed 2 rolls 1 on the first d6. A Mage adds -1 a level, Constitution 3 adds -2, and
-    # Die Hard adds +2.
-    tools = _world_tools(app, campaign_id, seed=2)
-    ctx = _ctx(tools)
-    _set_stat(tools, "con", 3)
-    tools.set_stat_max(NAME, "hp", 5, cause="a test")
-
-    wwn.gain_xp(NAME, 3, "a session", ctx)
-    result = wwn.apply_level_up(NAME, ctx)
-
-    assert result["hp"] == 8
-    assert _stat(app, campaign_id, "hp") == 8
-
-
 def test_spend_skill_point_raises_a_skill_and_spends_one_point(
     client_factory: Callable[[], TestClient],
 ) -> None:

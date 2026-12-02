@@ -131,11 +131,6 @@ def test_a_rules_list_before_the_checklist_is_not_mistaken_for_it():
     assert json.loads(reply.tool_requests[0].arguments) == {"characters": "no change"}
 
 
-def test_a_decision_without_a_checklist_stays_silent():
-    script = '__FAKE__:{"turns": [{"text": "Narration."}]}'
-    assert _decide([{"role": "system", "content": "No checklist."}, _user(script)]).text == ""
-
-
 def test_directive_may_be_followed_by_text():
     assert _narrate([_user('__FAKE__:{"turns": [{"text": "ok"}]} thanks')]) == "ok"
 

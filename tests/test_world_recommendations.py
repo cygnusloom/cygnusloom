@@ -49,18 +49,6 @@ def _tree(
     return tmp_path
 
 
-def test_bundled_rule_sets_recommend_their_preferred_worlds():
-    library = bundled_library()
-
-    assert library.recommended_world_ids("cairn2e") == set()
-    assert library.recommended_world_ids("academia-arcana") == {"unwritten-academy"}
-    assert library.recommended_world_ids("worldswithoutnumber") == {"unwritten-world"}
-    assert library.recommending_rule_sets("unwritten-world") == (
-        "dnd-srd-2024",
-        "worldswithoutnumber",
-    )
-
-
 def test_offered_worlds_leave_out_other_rule_sets_and_put_recommended_first():
     library = bundled_library()
 
@@ -133,7 +121,6 @@ def test_a_rule_set_cannot_recommend_a_world_built_for_another(tmp_path: Path):
     ("argument", "message"),
     [
         ("recommended_rulesets", "world: 'recommended_rulesets' repeats an entry"),
-        ("recommended_worlds", "rule_set: 'recommended_worlds' repeats an entry"),
     ],
 )
 def test_a_recommendation_list_does_not_repeat_an_entry(

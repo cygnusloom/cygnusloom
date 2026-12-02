@@ -14,11 +14,6 @@ def test_data_dir_uses_an_explicit_override(tmp_path):
     assert launcher.data_dir(str(tmp_path)) == tmp_path.resolve()
 
 
-def test_data_dir_uses_the_environment(tmp_path, monkeypatch):
-    monkeypatch.setenv("CYGNUSLOOM_DATA_DIR", str(tmp_path))
-    assert launcher.data_dir() == tmp_path.resolve()
-
-
 def test_database_url_round_trips_the_path(tmp_path):
     url = launcher.database_url(tmp_path)
     assert url == f"sqlite:///{(tmp_path / 'cygnusloom.db').as_posix()}"

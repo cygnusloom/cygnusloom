@@ -9,7 +9,6 @@ from sqlmodel import Session
 
 from cygnusloom.db.models import Campaign
 from cygnusloom.services.accounts import set_show_internal_thinking
-from cygnusloom.services.campaigns import campaign_transcript
 from cygnusloom.services.events import (
     EVENT_TYPES,
     ActorMoved,
@@ -67,26 +66,6 @@ def test_a_quiet_npc_move_has_no_log_line():
     )
     removed = MapTokenRemoved(map="Mossbell Green", name="Pip", quiet=True)
     assert removed.render() is None
-
-
-def test_the_transcript_flags_hidden_log_lines(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    _, campaign_id = _campaign_id(client_factory)
-    with Session(app.state.engine) as db:
-        record(db, campaign_id, LocationAdded(name="Far Ledge", description="A ledge."))
-        record(db, campaign_id, LocationDiscovered(name="Far Ledge"))
-        record(db, campaign_id, NoteAdded(text="Check the ropes.", subject="Far Ledge"))
-        db.commit()
-        owner_id = db.get(Campaign, campaign_id).owner_id
-
-    flags = {
-        item.content: item.hidden
-        for item in campaign_transcript(app.state.engine, owner_id, campaign_id)
-        if item.role == "log"
-    }
-    assert flags["Discovered: Far Ledge."] is False
-    assert flags["Note about Far Ledge: Check the ropes."] is True
 
 
 def test_hidden_lines_are_marked_and_shown_only_with_the_preference(

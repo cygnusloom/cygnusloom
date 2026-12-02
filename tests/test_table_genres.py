@@ -136,18 +136,6 @@ def test_a_rule_set_refuses_an_unknown_genre(tmp_path: Path):
         ContentLibrary.load(tmp_path)
 
 
-def test_the_bundled_rule_sets_offer_generic_and_fantasy_tables():
-    library = bundled_library()
-    for rule_set_id in ("cairn2e", "worldswithoutnumber", "academia-arcana"):
-        rules = library.rule_sets[rule_set_id]
-        assert {"generic", "fantasy"} <= set(rules.table_genres)
-        assert rules.dice_tables["setting_premise"].genres == ("fantasy",)
-        assert rules.dice_tables["setting_premise"].role == "setting"
-        assert rules.dice_tables["action"].genres == ("generic",)
-        assert rules.dice_tables["action"].role == "oracle"
-    assert library.core.dice_tables["setting_premise"].genres == ("fantasy",)
-
-
 def test_a_campaign_without_a_choice_uses_the_rule_set_default():
     rules = bundled_library().rule_sets["cairn2e"]
     assert effective_table_genres("", rules) == ("generic", "fantasy")

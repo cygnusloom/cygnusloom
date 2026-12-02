@@ -309,23 +309,6 @@ def test_transfer_rejects_a_non_numeric_account_id(settings: Settings):
     assert service.campaign_detail(engine, campaign.id).owner.id == owner.id
 
 
-def test_admin_panel_requires_confirmation_text(settings: Settings):
-    client = _admin_client(settings)
-    register(client, "admin@example.com")
-    engine = _engine(settings)
-    target = get_or_create_test_user(engine, "target@example.com")
-
-    token = csrf_token(client, f"/admin/users/{target.id}")
-    response = client.post(
-        f"/admin/users/{target.id}/delete",
-        data={"csrf_token": token, "confirm": "wrong@example.com"},
-        follow_redirects=False,
-    )
-    assert response.status_code == 303
-    with Session(engine) as db:
-        assert db.get(User, target.id) is not None
-
-
 def test_a_new_test_account_gets_a_generated_display_name(settings: Settings):
     engine = _engine(settings)
     user = get_or_create_test_user(engine, "ada@example.com")

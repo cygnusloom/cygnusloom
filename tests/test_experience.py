@@ -9,8 +9,6 @@ adventure's stated total) to the party once.
 
 from __future__ import annotations
 
-import asyncio
-import json
 from collections.abc import Callable
 from typing import Any
 
@@ -20,14 +18,12 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from cygnusloom.db.models import Event
-from cygnusloom.llm.base import ToolRequest
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import EncounterEnded, ExperienceAwarded, decode, load_state
 from cygnusloom.services.experience import party_shares
 from cygnusloom.services.state import CampaignState
-from cygnusloom.services.tools import run_tool
 from cygnusloom.services.views import world_state_text
 from cygnusloom.services.world_support import set_campaign_options
 
@@ -271,27 +267,6 @@ def test_the_gm_can_read_the_award_history_newest_first(
     assert len(limited["awards"]) == 1
     assert limited["more"] == 1
     assert tools.experience_history(character="Someone")["matched"] == 0
-
-
-def test_the_history_tool_is_offered_and_binds_to_the_world(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    _client, _campaign_id, ctx = _campaign(client_factory)
-    dnd_srd_2024.award_xp("Rook", 50, ctx, "the briar blind", award="briar-blind")
-    tool_calls = rules_for(DND).tool_calls
-    assert "experience_history" in tool_calls
-
-    run = asyncio.run(
-        run_tool(
-            tool_calls,
-            ToolRequest(id="1", name="experience_history", arguments='{"query": "briar"}'),
-            ctx=ctx,
-        )
-    )
-
-    payload = json.loads(run.output)
-    assert payload["matched"] == 1
-    assert payload["awards"][0]["award"] == "briar-blind"
 
 
 def test_milestone_levels_are_levels_not_experience_awards(

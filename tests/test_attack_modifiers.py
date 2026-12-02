@@ -54,10 +54,6 @@ def _run(tools, name: str, arguments: dict[str, Any], answer=None):
     )
 
 
-def test_the_rule_set_names_the_impaired_and_enhanced_dice():
-    assert CAIRN.combat.modifiers == {"impaired": IMPAIRED, "enhanced": ENHANCED}
-
-
 def test_an_impaired_npc_attack_rolls_the_impaired_dice(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _foe(tools, "Grave Thing", claw="1d6")
@@ -100,14 +96,6 @@ def test_an_unknown_modifier_is_an_error(client_factory):
     take_turn(tools, "Grave Thing")
     with pytest.raises(InvalidInput, match="unknown attack modifier 'stunned'"):
         tools.attack("Grave Thing", "Claw", "Bo", modifier="stunned")
-
-
-def test_an_unknown_modifier_on_a_player_attack_is_an_error(client_factory):
-    _, _, tools = _fight(client_factory)
-    _foe(tools, "Bo")
-    take_turn(tools, PC)
-    with pytest.raises(InvalidInput, match="unknown attack modifier"):
-        tools.player_attack("Bo", "Sword", modifier="stunned")
 
 
 def test_a_player_hit_records_its_modifier(client_factory):

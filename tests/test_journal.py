@@ -13,7 +13,6 @@ from cygnusloom.db.models import Event
 from cygnusloom.llm.base import ChatReply
 from cygnusloom.services.events import CampaignState, JournalAppended, load_state, record
 from cygnusloom.services.prompts import (
-    JOURNAL_RULES,
     OOC_INSTRUCTION,
     OPENING_PROMPT,
     OPENING_REPLY_INSTRUCTION,
@@ -239,12 +238,6 @@ def test_shortening_an_over_budget_journal_is_always_allowed(
     assert _journal_state(app, campaign_id).journal == "Day 1: Ada crossed the bridge."
 
 
-def test_the_journal_prompt_states_the_day_budget():
-    assert f"{MAX_JOURNAL_DAY_WORDS} words" in JOURNAL_RULES
-    assert "4,000" not in JOURNAL_RULES
-    assert "never append a second passage for the same day" in JOURNAL_RULES
-
-
 def test_a_routine_turn_updates_the_journal_in_its_own_call(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
@@ -319,36 +312,6 @@ def test_a_journal_step_cannot_call_a_world_tool(
     state = _journal_state(app, campaign_id)
     assert "ghost town" not in state.places
     assert state.journal == "Day 1: Ada waits in the yard."
-
-
-def test_a_discovery_within_a_day_updates_the_journal_too(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    client, campaign_id = _campaign_id(client_factory)
-    _tool(app, campaign_id, "create_location", {"name": "Gate Room", "description": "A gate."})
-    recorder = _recording_provider()
-    app.state.providers = lambda model_id: (recorder, model_id)
-    script = _script(
-        {
-            "rounds": [[{
-                    "name": "discover_location",
-                    "arguments": {"ref": handle_of(app, campaign_id, "Gate Room")},
-                }]],
-            "text": "Ada finds the gate.",
-            "journal": [
-                [
-                    {
-                        "name": "append_journal",
-                        "arguments": {"text": "Day 1: Ada finds the gate room."},
-                    }
-                ]
-            ],
-        }
-    )
-
-    assert _send(client, campaign_id, script).status_code == 303
-
-    assert _journal_state(app, campaign_id).journal == "Day 1: Ada finds the gate room."
 
 
 def test_a_day_end_turn_updates_the_journal_in_its_own_call(

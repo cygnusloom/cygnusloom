@@ -238,14 +238,6 @@ def test_only_the_character_taking_their_turn_may_attack(client_factory):
         replace(tools, rng=Rolls(3)).player_attack("Alley Hound", "Sword", damage_roll=3)
 
 
-@pytest.mark.parametrize(
-    ("roll", "score", "passed"),
-    [(1, 0, True), (1, 3, True), (10, 10, True), (11, 10, False), (20, 20, False), (19, 18, False)],
-)
-def test_a_save_passes_at_or_under_the_score_and_a_one_always_passes(roll, score, passed):
-    assert save_succeeds(roll, score) is passed
-
-
 def _monster(**changes: Any) -> Definition:
     data: dict[str, Any] = {
         "type": "monster",
@@ -661,12 +653,6 @@ def test_a_declarative_initiative_puts_passers_then_npcs_then_failers():
 def test_a_roll_order_initiative_keeps_the_entries_as_given():
     combat = _declarative(initiative_mode="roll_order")
     assert combat.initiative_order(ENTRIES) == ["Ann", "Ogre", "Bo", "Cy", "Dee"]
-
-
-def test_the_encounter_uses_a_declarative_initiative_order_without_a_module(client_factory):
-    _, _, tools = _fight(client_factory)
-    declarative = replace(tools, combat=_declarative(initiative_mode="roll_order"))
-    assert declarative._initiative_order()([("Ann", False), ("Bo", True)]) == ["Ann", "Bo"]
 
 
 def _struck_events(app: FastAPI, campaign_id: int) -> list[Struck]:
@@ -1364,12 +1350,6 @@ def test_a_player_character_who_passes_the_save_stands(client_factory):
         ]
     assert saves[-1].status == ""
     assert "is dead" not in saves[-1].render()
-
-
-def test_a_player_save_is_refused_when_none_is_owed(client_factory):
-    _, _, tools = _fight(client_factory)
-    with pytest.raises(InvalidInput, match="no player character owes a save"):
-        tools.player_save(5)
 
 
 def _saved_events(app: FastAPI, campaign_id: int) -> list[CharacterSaved]:

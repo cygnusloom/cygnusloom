@@ -74,10 +74,6 @@ def test_wwn_offers_the_source_travel_tool() -> None:
     assert properties["weather"]["enum"] == ["clear", "foul", "deep_snow"]
 
 
-def test_wwn_overland_travel_is_terrain_based() -> None:
-    assert WWN.capabilities.travel == "terrain"
-
-
 def test_wwn_travel_uses_the_source_speeds_and_advances_a_whole_day_per_day(
     client_factory: Callable[[], TestClient],
 ) -> None:

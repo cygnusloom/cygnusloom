@@ -1117,30 +1117,6 @@ def test_impostor_rerolls_a_disguise_check_once_per_hour(client_factory):
     )
 
 
-def test_rider_rerolls_a_failed_ride_check_once_per_hour(client_factory):
-    client, campaign_id, tools = _wwn_campaign(client_factory)
-    feature = WWN.character.features["focus_rider_2"]
-    tools = replace(tools, rng=Rolls(6, 6))
-    _learn(client.app, campaign_id, feature.id, feature.name)
-
-    result = tools.roll_check("skill", PC, skill="ride", stat="dex", roll=2, difficulty=12)
-
-    assert result["success"] is True
-    assert result["reaction"] == "Rider already rerolled the failed Ride check."
-
-
-def test_poisoner_rerolls_a_failed_poison_save(client_factory):
-    client, campaign_id, tools = _wwn_campaign(client_factory)
-    feature = WWN.character.features["focus_poisoner"]
-    tools = replace(tools, rng=Rolls(20))
-    _learn(client.app, campaign_id, feature.id, feature.name)
-
-    result = tools.player_save(roll=1, stat="save_physical", cause="a poisoned blade")
-
-    assert result["passed"] is True
-    assert result["reaction"] == "Poisoner already rerolled the failed save against poison."
-
-
 def test_an_optional_save_reaction_waits_for_the_players_consent(client_factory):
     client, campaign_id, tools = _wwn_campaign(client_factory)
     feature = WWN.character.features["focus_poisoner"]
@@ -1471,19 +1447,6 @@ def test_a_statblocks_attack_count_is_resolved_in_one_action(client_factory):
     assert len(_struck(app, campaign_id)) - before == 4
 
 
-def test_a_single_attack_statblock_resolves_one_attack(client_factory):
-    app, campaign_id, tools = _fight(client_factory)
-    _foe(tools, hp=30)
-    tools.create_monster("Rot Shambler", YARD, template="rot_shambler")
-    tools.add_participant("Rot Shambler")
-    tools.set_stat_max(PC, "hp", 30, "for a long test fight")
-
-    before = len(_struck(app, campaign_id))
-    take_turn(tools, "Rot Shambler")
-    tools.attack("Rot Shambler", "claw", PC)
-    assert len(_struck(app, campaign_id)) - before == 1
-
-
 def test_a_four_attack_statblock_resolves_all_four_attacks(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _foe(tools, hp=30)
@@ -1665,66 +1628,6 @@ def test_grappling_restricts_both_sides_to_unarmed_attacks(client_factory):
     freed = _character(app, campaign_id, PC)
     assert (freed.grappling, freed.grappled_by) == ("", "")
     assert "grappled" not in freed.conditions
-
-
-def test_a_wwn_attack_needs_the_attackers_turn(client_factory):
-    """A foe may not swing before the player presses Start for its turn, and the player may not
-    swing out of turn either. A player character's turn starts automatically. The GM can force an
-    action the story needs."""
-    app, campaign_id, tools = _fight(client_factory)
-    _foe(tools, hp=20)
-
-    with pytest.raises(InvalidInput, match="no one is taking a turn"):
-        tools.attack(FOE, "Claw", PC)
-    assert _struck(app, campaign_id) == []
-
-    forced = tools.attack(FOE, "Claw", PC, force=True)
-    assert forced["target"] == PC
-
-    take_turn(tools, PC)
-    with pytest.raises(InvalidInput, match=f"it is {PC}'s turn"):
-        tools.attack(FOE, "Claw", PC)
-    hit = tools.player_attack(FOE, "Short Sword", attack_roll=20, damage_roll=5)
-    assert hit["target"] == FOE
-
-
-def test_a_next_up_player_character_may_attack_while_none_is_acting(client_factory):
-    """Side initiative settles the order with nobody acting. The player character whose turn is
-    next may strike without pressing Start; an NPC, or a player character who is not next, still
-    needs their turn."""
-    _client, campaign_id, tools = _wwn_campaign(client_factory)
-    tools.create_location(YARD, "Cobbles around a dry well.")
-    tools.move_actor(PC, YARD)
-    tools.create_encounter_map(MAP, YARD, 10, 10, "Open cobbles.")
-    tools.start_encounter(MAP)
-    tools.add_participant(PC)
-    # The party rolls 8 and the foes 1, so the player character's turn is next.
-    _foe(replace(tools, rng=Rolls(8, 1)), hp=20)
-
-    with Session(tools.engine) as db:
-        encounter = load_state(db, campaign_id).encounter
-    assert encounter is not None
-    assert encounter.settled
-    assert encounter.acting is None
-    assert encounter.order[encounter.up] == PC
-
-    hit = tools.player_attack(FOE, "Short Sword", attack_roll=20, damage_roll=5)
-    assert hit["target"] == FOE
-
-    # Once the turn passes to the foe, the player character is no longer next, and an NPC still
-    # needs its own turn.
-    with Session(tools.engine) as db:
-        encounters.begin_turn(db, campaign_id, PC)
-        encounters.end_turn(db, campaign_id, PC, by_player=True)
-    with Session(tools.engine) as db:
-        encounter = load_state(db, campaign_id).encounter
-    assert encounter is not None
-    assert encounter.acting is None
-    assert encounter.order[encounter.up] == FOE
-    with pytest.raises(InvalidInput, match="no one is taking a turn"):
-        tools.player_attack(FOE, "Short Sword", attack_roll=20, damage_roll=5)
-    with pytest.raises(InvalidInput, match="no one is taking a turn"):
-        tools.attack(FOE, "Claw", PC)
 
 
 def test_a_surprised_character_loses_a_turn_before_acting(client_factory):

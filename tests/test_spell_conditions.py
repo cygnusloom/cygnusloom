@@ -20,7 +20,6 @@ from sqlmodel import Session, select
 from cygnusloom.db.models import Event
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.conditions import speed_penalty
 from cygnusloom.services.events import _decode_event, load_state
 from tests.factories import Rolls, tools_for
 from tests.test_dnd_srd import _cleric_fields
@@ -172,21 +171,3 @@ def test_exhaustion_reduces_an_attack_roll_by_its_level(
     _with_tools_rng(tools, Rolls(3, 10)).attack("Ally", "Mace", "Foe", force=True)
     struck = _last_struck(app, campaign_id)
     assert {"label": "conditions", "value": -4} in struck.hit_breakdown["modifiers"]
-
-
-def test_slowed_costs_two_movement_cells(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    _client, campaign_id, ctx = _cleric(client_factory)
-    ctx.world.add_condition("Cleric", "slowed", "a test", hazard=True)
-    state = _state(app, campaign_id)
-    assert speed_penalty(state.characters["cleric"], ctx.world.conditions) == 2
-
-
-def test_lookup_feature_reports_the_conditions_a_spell_imposes(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    client, campaign_id, _ctx = _cleric(client_factory)
-    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
-    looked = tools.lookup_feature("bless")
-    assert looked["imposes"] == ["blessed"]

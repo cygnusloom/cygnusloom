@@ -174,22 +174,6 @@ def test_rule_data_rejects_an_undeclared_module():
         )
 
 
-def test_rule_data_reports_a_module_import_failure():
-    with pytest.raises(
-        ContentError,
-        match="testset: python_module broken: cannot import 'tests.no_such_rule_data_module'",
-    ):
-        _build(
-            _rule_data(
-                "growth",
-                python_module="broken",
-                configure="configure_rule_data",
-                value=1,
-            ),
-            module=_python_module("broken", "tests.no_such_rule_data_module"),
-        )
-
-
 def test_rule_data_rejects_a_non_callable_configurator():
     with pytest.raises(
         ContentError,

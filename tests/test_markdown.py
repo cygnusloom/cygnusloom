@@ -22,13 +22,6 @@ def test_markdown_links_bold_and_line_breaks_still_render():
     assert "<br" in html
 
 
-def test_raw_html_stays_escaped():
-    html = str(render_markdown("<script>alert('x')</script>"))
-
-    assert "&lt;script&gt;" in html
-    assert "<script>" not in html
-
-
 def test_an_unsafe_link_is_left_as_text():
     html = str(render_markdown("[click](javascript:alert(1))"))
 

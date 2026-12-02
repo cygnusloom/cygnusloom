@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import random
 import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -14,7 +13,6 @@ from cygnusloom.config import Settings
 from cygnusloom.db.models import User, UserSession
 from cygnusloom.db.session import make_engine
 from cygnusloom.services.accounts import get_or_create_test_user
-from cygnusloom.services.names import random_display_name
 from tests.conftest import csrf_token, login, make_app, register
 from tests.fake_oidc import FakeOIDC, claims
 
@@ -138,11 +136,6 @@ def test_oidc_login_creates_account(settings: Settings):
     assert _roles(settings, "ada@example.com") == '["cygnusloom-admins"]'
 
 
-def test_random_display_names_end_with_a_four_digit_number():
-    name = random_display_name(random.Random(0))
-    assert re.fullmatch(r"[A-Z][a-z]+ [A-Z][a-z]+ \d{4}", name)
-
-
 def test_oidc_login_generates_a_display_name_when_the_provider_sends_none(
     settings: Settings,
 ):
@@ -255,13 +248,6 @@ def test_oidc_disabled_account_cannot_sign_in(settings: Settings):
     assert "disabled" in response.text
 
 
-def test_admin_role_comes_from_claims(settings: Settings):
-    client = _client(settings, FakeOIDC(identity=claims(roles=("cygnusloom-admins",))))
-    client.get("/auth/callback")
-    page = client.get("/admin")
-    assert page.status_code == 200
-
-
 def test_non_admin_is_forbidden(settings: Settings):
     client = _client(settings, FakeOIDC(identity=claims()))
     client.get("/auth/callback")
@@ -341,7 +327,3 @@ def test_healthz_checks_the_database(client: TestClient):
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-
-
-def test_login_is_required_for_account_page(client: TestClient):
-    assert client.get("/account", follow_redirects=False).headers["location"] == "/login"

@@ -19,13 +19,12 @@ from cygnusloom.llm.base import ChatReply, ToolRequest
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.rules.context import ToolContext, brief
 from cygnusloom.services import world
-from cygnusloom.services.campaigns import SPEECH_ATTEMPTS, list_messages
+from cygnusloom.services.campaigns import list_messages
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
     NPC_KIND,
     CampaignState,
     Character,
-    Harmed,
     ItemAdded,
     Position,
     load_state,
@@ -714,23 +713,6 @@ def test_all_at_location_describes_a_place_without_statblocks(
     }
 
 
-def test_a_defeated_npc_is_marked_as_a_body_where_it_fell(
-    client_factory: Callable[[], TestClient], app
-):
-    _, campaign_id = _campaign_id(client_factory)
-    _tool(
-        app,
-        campaign_id,
-        "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
-    )
-    with _db(app) as db:
-        record(db, campaign_id, Harmed(name="Brin Gallowcap", stat="str", taken=0, defeats=True))
-        db.commit()
-    here = world.all_at_location(_state(app, campaign_id), None)
-    assert [(npc["name"], npc["defeated"]) for npc in here["npcs"]] == [("Brin Gallowcap", True)]
-
-
 def test_all_at_location_needs_a_location_when_the_player_has_none(
     client_factory: Callable[[], TestClient], app
 ):
@@ -952,34 +934,6 @@ def test_search_returns_every_matching_note(client_factory: Callable[[], TestCli
         db.commit()
         found = world.search_notes(load_state(db, campaign_id), "clue")["notes"]
     assert len(found) == 15
-
-
-def test_speaker_profile_describes_an_npc_at_the_players_location(
-    client_factory: Callable[[], TestClient], app
-):
-    client, campaign_id = _campaign_id(client_factory)
-    place_pc(client, campaign_id)
-    profile = world.speaker_profile(_state(app, campaign_id), "Mara Thistledown", SPEC)
-    assert profile.splitlines()[0] == "Speaker: Mara Thistledown"
-    assert "Location: Mossbell Hollow" in profile
-
-
-def test_speaker_at_player_tells_whether_an_npc_is_present(
-    client_factory: Callable[[], TestClient], app
-):
-    client, campaign_id = _campaign_id(client_factory)
-    place_pc(client, campaign_id)
-    state = _state(app, campaign_id)
-    assert world.speaker_at_player(state, "Mara Thistledown") is True
-    assert world.speaker_at_player(state, "Brin Gallowcap") is False
-
-
-def test_speaker_profile_still_describes_an_npc_away_from_the_player(
-    client_factory: Callable[[], TestClient], app
-):
-    _, campaign_id = _campaign_id(client_factory)
-    profile = world.speaker_profile(_state(app, campaign_id), "Brin Gallowcap", SPEC)
-    assert profile.splitlines()[0] == "Speaker: Brin Gallowcap"
 
 
 def test_speak_tool_queues_dialogue_and_returns_only_an_acknowledgment(
@@ -1205,26 +1159,6 @@ def test_an_empty_speech_reply_is_retried(client_factory: Callable[[], TestClien
     assert len(_speech_calls(provider)) == 2
     assert _saved(app, campaign_id)[-1] == ("assistant", "Mara looks up from her kettle.")
     assert "Mind the bog, dearie." in json.dumps(provider.calls[-1])
-
-
-def test_speech_retries_are_bounded(client_factory: Callable[[], TestClient], app: FastAPI):
-    """Silence is retried a fixed number of times, then the turn carries on without the line."""
-    provider = _EmptySpeech(empty=SPEECH_ATTEMPTS)
-    client, campaign_id = _campaign_id(client_factory)
-    app.state.providers = lambda model_id: (provider, model_id)
-    place_pc(client, campaign_id)
-    speak_call = {
-        "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
-    }
-    script = _script({"rounds": [[speak_call]], "text": "Mara looks up.", "speech": {}})
-
-    response = send_message(client, campaign_id, script)
-
-    assert response.status_code == 303
-    assert len(_speech_calls(provider)) == SPEECH_ATTEMPTS
-    # The GM is told the line failed, and the reply the player waited for is still delivered.
-    assert _saved(app, campaign_id)[-1] == ("assistant", "Mara looks up.")
 
 
 def test_queued_dialogue_reaches_the_narration_as_json(

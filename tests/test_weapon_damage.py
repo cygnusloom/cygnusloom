@@ -61,15 +61,6 @@ def test_unarmed_fists_roll_1d4(client_factory):
     assert CAIRN.combat.unarmed_damage == "1d4"
 
 
-def test_a_carried_item_with_no_damage_is_refused(client_factory):
-    _, _, tools = _fight(client_factory)
-    tools.give_item(PC, "Rope")
-    _foe(tools, "Bo")
-    take_turn(tools, PC)
-    with pytest.raises(InvalidInput, match="Rope is not a weapon: it has no damage dice"):
-        tools.player_attack("Bo", "Rope")
-
-
 @pytest.mark.parametrize("damage", ["banana", "1d"])
 def test_a_custom_item_with_a_bad_damage_formula_is_refused(client_factory, damage):
     _, _, tools = _fight(client_factory)

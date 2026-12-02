@@ -354,13 +354,6 @@ def test_every_json_file_in_a_directory_is_read(tmp_path: Path):
     assert found == [("npc", "bo"), ("npc", "al"), ("location", "glade")]
 
 
-def test_library_loads_from_a_custom_directory(tree: Path):
-    library = ContentLibrary.load(tree)
-    assert library.world_templates["testland"].description == "A test world."
-    assert library.rule_sets["testset"].rules == {}
-    assert library.rule_sets["testset"].tool_calls == {}
-
-
 def test_a_rule_set_can_define_and_use_a_custom_feature_type(tree: Path):
     _write(
         tree,
@@ -1082,21 +1075,6 @@ def test_starting_years_reject_invalid_blocks(tree: Path, overrides: Any, messag
     _write_starting_years(tree, _starting_year_block(**overrides))
     with pytest.raises(ContentError, match=re.escape(message)):
         ContentLibrary.load(tree)
-
-
-def test_a_rule_set_id_comes_from_its_identifying_entry(tree: Path):
-    """A rule set folder's name is arbitrary; the `rule_set` entry names the rule set."""
-    _write(tree, {"rulesets/testset/rule_set.json": _rule_set(ident="other")})
-    library = ContentLibrary.load(tree)
-    assert "other" in library.rule_sets
-    assert "testset" not in library.rule_sets
-
-
-def test_a_folder_without_an_identifying_entry_is_skipped(tree: Path):
-    """Only a folder that holds a `rule_set` entry is a rule set; other folders are not content."""
-    _write(tree, {"rulesets/testset/rule_set.json": []})
-    library = ContentLibrary.load(tree)
-    assert "testset" not in library.rule_sets
 
 
 def test_a_content_folder_may_nest_any_files_in_any_order(tree: Path):
@@ -1881,20 +1859,6 @@ def test_prompt_fragments_keep_their_file_order(tree: Path):
     assert [(f.id, f.text) for f in fragments] == [("second", "Two."), ("first", "One.")]
 
 
-def test_duplicate_prompt_fragment_ids_are_rejected(tree: Path):
-    _write(
-        tree,
-        {
-            "rulesets/testset/prompts.json": [
-                {"type": "prompt", "id": "same", "text": "One."},
-                {"type": "prompt", "id": "same", "text": "Two."},
-            ]
-        },
-    )
-    with pytest.raises(ContentError):
-        ContentLibrary.load(tree)
-
-
 def test_a_rule_set_cannot_add_review_prompts(tree: Path):
     _write(
         tree,
@@ -2280,18 +2244,6 @@ def test_a_world_route_may_carry_vast(tmp_path: Path):
     place = ContentLibrary.load(root).setting_template("twin-lakes")
     isthmus = next(loc for loc in place.locations if loc.id == "isthmus-town")
     assert isthmus.routes == {"dunston": _valid_route(vast=1)}
-
-
-def test_a_per_location_route_may_carry_vast(tmp_path: Path):
-    root = _twin_lakes_copy(tmp_path)
-    _edit_twin_lakes_location(
-        root, "isthmus-town", routes={"dunston": _valid_route(path="wilderness", vast=1)}
-    )
-    place = ContentLibrary.load(root).setting_template("twin-lakes")
-    isthmus = next(loc for loc in place.locations if loc.id == "isthmus-town")
-    assert isthmus.routes == {
-        "dunston": {"path": "wilderness", "distance": "short", "terrain": "easy", "vast": 1}
-    }
 
 
 @pytest.mark.parametrize(

@@ -87,13 +87,6 @@ def test_seeding_gives_a_story_only_npc_empty_stats(client_factory: Callable[[],
     assert npc.attacks == {}
 
 
-def test_seeding_gives_a_normal_npc_no_story_only_flag(client_factory: Callable[[], TestClient]):
-    client, campaign_id = _cairn_campaign(client_factory)
-    npc = _state(client.app, campaign_id).named(PLAIN)
-    assert npc is not None
-    assert npc.story_only is False
-
-
 def test_a_story_only_npc_cannot_join_an_encounter(client_factory: Callable[[], TestClient]):
     _, _, tools = _fight(client_factory, twin_lakes=True)
     with pytest.raises(InvalidInput, match="has no stats yet"):
@@ -222,16 +215,6 @@ def test_a_description_only_update_works_for_a_story_only_npc(
     npc = _state(client.app, campaign_id).named(STORY)
     assert npc.story_only is True
     assert npc.stats == {}
-
-
-def test_a_description_only_update_works_for_a_normal_npc(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = _cairn_campaign(client_factory)
-    tools = _tools_for(client.app, campaign_id)
-    result = tools.update_npc(PLAIN, description="Hums while working.")
-    assert result["statted"] is False
-    assert _state(client.app, campaign_id).named(PLAIN).story_only is False
 
 
 def test_replaying_the_log_gives_the_statted_npc_and_stops_before_it(

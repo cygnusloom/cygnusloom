@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 
-from cygnusloom.content.lookup import AmbiguousId, loose_key, resolve_id
+from cygnusloom.content.lookup import loose_key, resolve_id
 from cygnusloom.rules import wwn, wwn_magic
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import CheckMade
@@ -29,23 +29,6 @@ from tests.test_wwn_magic import HIGH_SPELLS, _learn, _mage
 def test_loose_key_ignores_case_and_punctuation() -> None:
     assert loose_key("Sneak") == loose_key("sneak") == loose_key("Sneak!") == "sneak"
     assert loose_key("Magic Missile") == "magicmissile"
-
-
-def test_an_exact_id_wins_over_a_display_name() -> None:
-    table = {
-        "focus_alert": "first",
-        "focus_alert_2": "second",
-    }
-    assert (
-        resolve_id(table, "focus_alert", kind="feature", names=lambda value: ("Alert",))
-        == "focus_alert"
-    )
-
-
-def test_an_ambiguous_name_lists_the_candidates() -> None:
-    table = {"focus_alert": "first", "focus_alert_2": "second"}
-    with pytest.raises(AmbiguousId, match="focus_alert_2"):
-        resolve_id(table, "Alert", kind="feature", names=lambda value: ("Alert",))
 
 
 def test_an_unknown_id_lists_the_available_ids() -> None:

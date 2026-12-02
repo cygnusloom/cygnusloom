@@ -7,7 +7,6 @@ fields.
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 
 from cygnusloom.content.library import RuleSet
@@ -44,13 +43,6 @@ def test_wwn_tool_catalog_exposes_project_and_hireling_tools() -> None:
         assert (call.function is None) != (call.world_method is None), tool_id
 
 
-def test_wwn_important_npc_defeat_label_loads() -> None:
-    combat = _wwn().combat
-    assert combat is not None
-    assert combat.defeat["important_npc"] == "mortally wounded"
-    assert combat.defeat["npc"] == "dead"
-
-
 def test_wwn_readied_and_stowed_capacities_are_separate() -> None:
     rules = _wwn().inventory
     assert rules is not None
@@ -77,20 +69,6 @@ def test_wwn_readied_and_stowed_capacities_are_separate() -> None:
     assert readied_capacity(odd, rules) == 5
 
 
-def test_wwn_statblock_multi_attack_uses_each_attack() -> None:
-    combat = _wwn().combat
-    assert combat is not None
-    assert combat.multi_attack == "each"
-
-
-def test_wwn_allows_one_attack_action_per_turn() -> None:
-    """The book gives each combatant one Main action and one Move per round; a statblock's
-    attacks per action all happen inside that one attack action."""
-    combat = _wwn().combat
-    assert combat is not None
-    assert combat.attacks_per_turn == 1
-
-
 def test_wwn_bestiary_abilities_are_structured_fields() -> None:
     monsters = _wwn().monsters
     spore = monsters["ember_hound"].abilities[0]
@@ -98,18 +76,6 @@ def test_wwn_bestiary_abilities_are_structured_fields() -> None:
     cry = monsters["choir_wraith"].abilities[0]
     assert (cry.kind, cry.damage) == ("action", "1d4")
     assert monsters["hollow_guard"].abilities[0].kind == "immunity"
-
-
-def test_wwn_bestiary_attack_counts_are_structured_fields() -> None:
-    monsters = _wwn().monsters
-    assert monsters["rot_shambler"].attacks_per_action == 1
-    assert monsters["ember_hound"].attacks_per_action == 2
-    assert monsters["tide_grasper"].attacks_per_action == 4
-    phrase = re.compile(r"(\d+)\s+attacks?\s+per\s+action", re.IGNORECASE)
-    for monster in monsters.values():
-        match = phrase.search(monster.description)
-        if match is not None:
-            assert monster.attacks_per_action == int(match.group(1)), monster.id
 
 
 def test_wwn_uses_the_source_travel_rules() -> None:

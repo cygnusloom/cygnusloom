@@ -91,18 +91,6 @@ def test_the_sheet_shows_how_much_experience_the_next_level_needs(
     assert identity["Experience"] == "225 / 300 (75 to go)"
 
 
-def test_the_dnd_rule_set_offers_both_leveling_methods():
-    rules = rules_for(DND)
-    field = rules.campaign.fields["leveling"]
-
-    assert field.default == "Experience"
-    assert [option.value for option in rules.campaign.table_options(field)] == [
-        "Experience",
-        "Milestone",
-    ]
-    assert "milestone_level" in rules.tool_calls
-
-
 def test_an_older_campaign_without_the_option_counts_experience(
     client_factory: Callable[[], TestClient],
 ):

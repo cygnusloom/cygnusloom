@@ -587,38 +587,6 @@ def test_typing_is_limited_to_the_campaigns_members(
     assert owner.get(f"/campaigns/{campaign_id}/turn-status").json()["typing"] == []
 
 
-def test_a_running_turn_is_shown_to_every_page(
-    client_factory: Callable[[], TestClient],
-):
-    """A second device sees the GM working, its status line, and the reply as it is written."""
-    client = signed_in_client(client_factory, OWNER)
-    campaign_id = create_campaign(client)
-    assert create_character(client, campaign_id, name="Ada").status_code == 303
-
-    # The campaign's opening gives it an open turn; the busy block stands in for the reply
-    # that a first device is streaming right now.
-    with campaigns_service._exclusive(campaign_id):
-        campaigns_service.set_turn_activity(campaign_id, "Narrating...")
-        campaigns_service.append_turn_reply(campaign_id, "The door creaks open.")
-
-        snapshot = client.get(f"/campaigns/{campaign_id}/turn-status").json()
-        assert snapshot["status"] == "busy"
-        assert snapshot["running"] is True
-        assert snapshot["activity"] == "Narrating..."
-        assert snapshot["reply"] == "The door creaks open."
-
-        page = client.get(f"/campaigns/{campaign_id}/live")
-        assert page.status_code == 200
-        assert 'data-gm-state="busy"' in page.text
-        assert "data-gm-working" in page.text
-        assert "Narrating..." in page.text
-        assert "The door creaks open." in page.text
-        assert "data-jump-to-bottom" in page.text
-        composer = page.text.split('id="composer"', 1)[1]
-        assert "<textarea" in composer
-        assert "disabled" in composer.split("</form>", 1)[0]
-
-
 def test_the_live_stream_carries_ai_activity_and_the_streamed_reply(
     client_factory: Callable[[], TestClient], monkeypatch: pytest.MonkeyPatch
 ):

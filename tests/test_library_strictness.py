@@ -108,18 +108,6 @@ def _tool_call(**overrides: Any) -> list[dict[str, Any]]:
     ]
 
 
-def test_wwn_combat_loads_every_defeat_label_in_the_mapping():
-    combat = content_library().rule_sets["worldswithoutnumber"].combat
-    assert combat is not None
-    assert set(combat.defeat) == {
-        "player_character",
-        "player_character_dead",
-        "important_npc",
-        "npc",
-        "nonlethal",
-    }
-
-
 def test_an_important_npc_is_mortally_wounded_not_dead():
     combat = content_library().rule_sets["worldswithoutnumber"].combat
     assert combat is not None

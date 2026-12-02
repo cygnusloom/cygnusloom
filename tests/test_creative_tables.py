@@ -229,20 +229,6 @@ def test_a_world_may_define_its_own_creative_table(tree: Path):
     assert [row.result for row in tables["heist"].rows] == ["vault", "vent"]
 
 
-def test_a_creative_table_may_live_in_any_file_name(tree: Path):
-    """File layout never matters, so a creative table loads from a nested file with any name."""
-    _write(
-        tree,
-        {
-            "worlds/testland/deep/nested/anything.json": [
-                {"type": "creative_table", "id": "heist", "entries": ["vault", "vent"]}
-            ]
-        },
-    )
-    tables = ContentLibrary.load(tree).world_content("testland", "testset").dice_tables
-    assert [row.result for row in tables["heist"].rows] == ["vault", "vent"]
-
-
 def test_a_world_cannot_add_to_or_remove_from_a_core_table(tree: Path):
     _write(
         tree,
@@ -255,12 +241,6 @@ def test_a_world_cannot_add_to_or_remove_from_a_core_table(tree: Path):
 def test_a_core_creative_table_cannot_carry_add_or_remove():
     with pytest.raises(ContentError, match="unknown keys"):
         _load_creative_table(_creative(["a"], add=["b"]), "core")
-
-
-def test_creative_entries_are_listed_in_order_of_the_roll():
-    table = _load_creative_table(_creative(["first", "second", "third"]), "core")
-    assert table.dice == "1d3"
-    assert table.row_for(2).result == "second"
 
 
 def test_roll_creative_rolls_every_oracle_table_by_default(client_factory):

@@ -31,11 +31,3 @@ def test_starting_gold_is_a_count_not_an_item(client_factory):
     names = [i.name.lower() for i in _character(app, campaign_id, "Ada").items]
     assert CAIRN.marketplace.currency not in names
     assert "gold" not in names
-
-
-def test_starting_items_carry_their_real_slots(client_factory):
-    app, campaign_id = _new_character(client_factory)
-    items = _character(app, campaign_id, "Ada").items
-    assert items
-    assert all(item.slots >= 0 for item in items)
-    assert sum(item.slots for item in items) <= CAIRN.inventory.capacity

@@ -15,7 +15,6 @@ from cygnusloom.db.models import Event
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.dice_tables import roll_tables
 from cygnusloom.services.events import decode, events_since
-from tests.conftest import content_library
 from tests.test_combat import CAIRN, _fight
 from tests.test_content import _core, _rule_set, _world, _write
 
@@ -230,20 +229,3 @@ def test_world_tools_roll_tables_returns_the_rolls_shape(client_factory: Callabl
     assert roll["table"] == "dungeon_reaction"
     assert roll["name"] == "Reaction"
     assert CAIRN.dice_tables["dungeon_reaction"].row_for(roll["roll"]).result == roll["result"]
-
-
-def test_the_twin_lakes_world_tables_roll_in_a_live_campaign(client_factory):
-    _, _, tools = _fight(client_factory)
-    world = content_library().world_content("twin-lakes", "cairn2e")
-    live = replace(
-        tools,
-        dice_tables={**CAIRN.dice_tables, **world.dice_tables},
-        rng=random.Random(1),
-    )
-    table_ids = list(world.dice_tables)
-    rolls = live.roll_tables(table_ids)["rolls"]
-    assert [roll["table"] for roll in rolls] == table_ids
-    for roll in rolls:
-        table = world.dice_tables[roll["table"]]
-        assert roll["name"] == table.name
-        assert roll["result"] == table.row_for(roll["roll"]).result

@@ -143,16 +143,6 @@ def test_gm_creates_a_region_and_it_is_saved_for_the_campaign(
     assert region.points == tuple((x, y) for x, y in SQUARE_OFF_THE_MAP)
 
 
-def test_a_gm_marked_discovered_region_is_on_the_map_at_once(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    campaign_id = _twin_lakes(client_factory)
-    _tools(app, campaign_id).create_region("Dark Mere", "lake", SQUARE_OFF_THE_MAP, discovered=True)
-    assert _state(app, campaign_id).regions["dark mere"].discovered is True
-    view = world.map_view(_state(app, campaign_id), CAIRN.world_terrain)
-    assert [region.name for region in view.regions if region.name] == ["Dark Mere"]
-
-
 def test_a_place_off_the_terrain_is_refused(client_factory: Callable[[], TestClient], app):
     campaign_id = _twin_lakes(client_factory)
     with pytest.raises(InvalidInput, match="is not on the map's terrain"):

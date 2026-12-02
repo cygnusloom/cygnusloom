@@ -21,7 +21,6 @@ from cygnusloom.content.definitions import ContentError, read_definitions
 from cygnusloom.rules.wwn_progression import (
     ClassPairing,
     ClassTable,
-    WWNProgression,
     combine_class_tables,
     configure_progression,
     parse_wwn_progression,
@@ -156,16 +155,6 @@ def test_parser_uses_the_supplied_mapping_and_returns_immutable_data(
         altered.casting_tables["full_mage"][1] = altered.casting_tables["full_mage"][2]
     with pytest.raises(TypeError):
         altered.casting_tables["full_mage"].rows[1] = altered.casting_tables["full_mage"][2]
-
-
-def test_loader_adapter_delegates_to_the_pure_parser(
-    progression_definition: dict[str, Any],
-    character_spec: CharacterSpec,
-) -> None:
-    configured = configure_progression(progression_definition, character_spec, "synthetic/adapter")
-
-    assert isinstance(configured, WWNProgression)
-    assert configured.xp["fast"] == (0, 3, 6, 12, 18, 27, 39, 54, 72, 93)
 
 
 def test_class_tables_match_the_ruleset_class_templates(

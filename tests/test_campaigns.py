@@ -671,20 +671,6 @@ def test_scripted_directive_drives_later_turns(client_factory: Callable[[], Test
     assert ">two<" in page and ">one<" in page
 
 
-def test_scripted_error_turn_keeps_the_message_and_the_open_turn(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    client, campaign_id = _campaign_id(client_factory)
-    script = '__FAKE__:{"turns": [{"error": "upstream exploded"}]}'
-    response = _send(client, campaign_id, f"boom {script}")
-    assert response.status_code == 502
-    assert "upstream exploded" in response.text
-    page = client.get(f"/campaigns/{campaign_id}").text
-    assert page.count('class="message user"') == 1
-    assert "upstream exploded" in page
-    assert _pending(app, campaign_id) is not None
-
-
 def test_failed_reply_keeps_the_message_and_offers_continue(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):

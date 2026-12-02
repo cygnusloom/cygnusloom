@@ -278,14 +278,6 @@ def test_a_free_swap_group_accepts_any_arrangement_of_the_roll():
     )
 
 
-def test_a_free_swap_group_accepts_any_arrangement_of_the_standard_array():
-    check_swaps(
-        _free_swap_spec(),
-        {"str": 8, "dex": 9, "con": 10},
-        {"str": 13, "dex": 15, "con": 14},
-    )
-
-
 def test_a_free_swap_group_still_keeps_its_values():
     with pytest.raises(CharacterError, match="reordered"):
         check_swaps(

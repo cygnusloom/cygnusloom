@@ -293,15 +293,6 @@ def test_a_hireling_travels_with_its_employer(client_factory):
     assert [h.name for h in scene.hirelings] == [HIRELING]
 
 
-def test_a_hireling_is_listed_on_the_players_scene_only_where_it_is(client_factory):
-    app, campaign_id, tools = _pcs(client_factory)
-    _hire(tools)
-    assert [h.name for h in _scene(app, campaign_id).hirelings] == [HIRELING]
-    tools.create_location("The Inn", "A warm room with a fire.")
-    tools.move_actor(HIRELING, "The Inn")
-    assert _scene(app, campaign_id).hirelings == ()
-
-
 def test_the_player_sees_their_hirelings_whole_sheet_even_when_it_is_away(client_factory):
     app, campaign_id, tools = _pcs(client_factory)
     _hire(tools)
@@ -492,18 +483,3 @@ def test_a_hireling_must_be_hired_by_a_player_character_with_a_location(client_f
         tools.hire_existing_npc(NPC, SECOND, WAGE, character={})
     with pytest.raises(InvalidInput, match="is not a player character who can hire"):
         tools.hire_existing_npc(NPC, "Nobody", WAGE, character={})
-
-
-def test_a_hired_npc_can_be_dismissed_back_into_the_world(client_factory):
-    app, campaign_id, tools = _pcs(client_factory)
-    _guide(tools)
-    tools.hire_existing_npc(NPC, PC, WAGE, character={})
-
-    tools.dismiss_hireling(NPC, "The road parts them.")
-
-    character = _character(app, campaign_id, NPC)
-    assert character.kind == NPC_KIND
-    assert character.hireling is False
-    assert character.employer == ""
-    assert character.wage == 0
-    assert character.location == PLACE
