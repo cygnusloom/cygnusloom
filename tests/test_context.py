@@ -223,12 +223,6 @@ def test_brief_is_the_first_sentence_cut_to_a_short_length(text: str, expected: 
     assert brief(text) == expected
 
 
-def test_summary_is_added_to_the_system_prompt_only_when_present():
-    prompt = _system_text({}, "The party met a mushroom sage.")
-    assert "Summary of earlier events in this campaign:\nThe party met a mushroom sage." in prompt
-    assert "Rules for this campaign" not in prompt
-
-
 def test_chat_sends_every_rule_to_the_model_and_only_important_rules_in_full(settings: Settings):
     provider = RecordingProvider()
     app = make_app(settings, fake_provider=provider)

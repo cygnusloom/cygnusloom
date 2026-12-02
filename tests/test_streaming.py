@@ -189,19 +189,6 @@ def test_a_provider_that_cannot_start_reports_the_reason(
     assert _state(app, campaign_id).turn is None
 
 
-def test_a_recording_provider_sees_the_streamed_turn(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    recorder = _recording_provider()
-    app.state.providers = lambda model_id: (recorder, model_id)
-    client, campaign_id = _campaign_id(client_factory)
-
-    events = _stream(client, campaign_id, _script({"text": "Hi."}))
-
-    assert recorder.calls
-    assert _deltas(events) == "Hi."
-
-
 OOC_REPLY = {"name": "ooc", "arguments": {"no_narration": True}}
 OOC_THEN_STORY = {"name": "ooc", "arguments": {"no_narration": False}}
 

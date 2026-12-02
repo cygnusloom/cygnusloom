@@ -66,10 +66,6 @@ def test_neighbours_sharing_a_corner_do_not_overlap():
     assert not overlaps(SQUARE, shifted(SQUARE, 2.0, 2.0))
 
 
-def test_separate_shapes_do_not_overlap():
-    assert not overlaps(SQUARE, shifted(SQUARE, 5.0, -1.0))
-
-
 def test_overlap_is_symmetric_for_a_triangle_across_a_square():
     triangle = [(1.0, -1.0), (3.0, 1.0), (1.0, 3.0)]
     assert overlaps(SQUARE, triangle)

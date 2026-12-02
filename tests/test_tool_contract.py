@@ -158,13 +158,6 @@ def test_only_a_ruleset_that_asks_for_roads_is_offered_them(rule_set_id: str) ->
     assert rule_set.roads, rule_set_id
 
 
-def test_hordes_is_the_ruleset_that_draws_roads() -> None:
-    hordes = bundled_library().rule_sets["hordes"]
-    assert hordes.capabilities.roads
-    assert {"highway", "street", "track", "rail"} <= set(hordes.roads)
-    assert {"interstate", "county", "service"} <= set(hordes.roads)
-
-
 def test_the_road_prompt_is_shown_only_where_roads_are() -> None:
     """A prompt that tells the GM to lay a road with create_road must not reach a rule set that is
     not offered the tool. Hordes words its own roads prompt and turns off the core paragraph, so

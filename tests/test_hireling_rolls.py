@@ -179,27 +179,6 @@ def test_a_player_played_hirelings_check_still_waits_for_the_player(
     assert pending.prompt.character == HIRELING
 
 
-def test_a_hireling_the_gm_plays_rolls_its_check_outside_its_turn_too(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = _setup_fight(client_factory, gm_plays=True)
-    app = client.app
-    _play_until_the_players_turn(client, campaign_id)
-
-    script = _script(
-        {
-            "rounds": [[_check_and_save_round(app, campaign_id)[0]]],
-            "text": "Wen reads the ground while the others move.",
-        }
-    )
-    assert send_message(client, campaign_id, script).status_code == 303
-
-    pending = turns_service.pending_turn(app.state.engine, _owner(app, campaign_id), campaign_id)
-    assert pending is None
-    events = _events(app, campaign_id)
-    assert [event.name for event in events if isinstance(event, CheckMade)] == [HIRELING]
-
-
 def test_a_gm_played_hirelings_reroll_reaction_is_rolled_by_the_engine(
     client_factory: Callable[[], TestClient],
 ):

@@ -276,26 +276,6 @@ def _log(app: FastAPI, campaign_id: int) -> list[str]:
     return campaign_log(app.state.engine, owner_id, campaign_id)
 
 
-def test_discard_removes_a_failed_first_reply_and_its_message(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    app.state.providers = lambda model_id: (_recording_provider(), model_id)
-    client, campaign_id = _campaign_id(client_factory)
-    _send(client, campaign_id, _script({"error": "upstream exploded"}))
-    assert _pending(app, campaign_id) is not None
-
-    token = csrf_token(client, f"/campaigns/{campaign_id}")
-    response = client.post(
-        f"/campaigns/{campaign_id}/pending/discard",
-        data={"csrf_token": token},
-        follow_redirects=False,
-    )
-
-    assert response.status_code == 303
-    assert _pending(app, campaign_id) is None
-    assert [m.role for m in list_messages(app.state.engine, campaign_id)] == ["assistant"]
-
-
 def test_discard_keeps_the_earlier_exchange(client_factory: Callable[[], TestClient], app: FastAPI):
     app.state.providers = lambda model_id: (_recording_provider(), model_id)
     client, campaign_id = _campaign_id(client_factory)

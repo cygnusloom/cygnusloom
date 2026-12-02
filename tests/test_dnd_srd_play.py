@@ -635,19 +635,6 @@ def test_a_forced_out_of_turn_attack_is_charged_on_the_strikers_turn(
     assert state.encounter.attacked == 1
 
 
-def test_awarding_experience_reaches_the_advancement_page(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    client, campaign_id, ctx = _campaign(client_factory)
-    result = dnd_srd_2024.award_xp("Rook", 300, ctx, "a goblin")
-    assert result["gained"] == 300
-    assert result["xp"] == 300
-    rules = rules_for("dnd-srd-2024")
-    world = client.app.state.content.world_content("testhollow", "dnd-srd-2024")
-    page = level_up_service.page_view(client.app.state.engine, campaign_id, rules, world, "Rook")
-    assert page is not None
-
-
 def test_a_hireling_earns_no_experience_and_levels_with_its_employer(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:

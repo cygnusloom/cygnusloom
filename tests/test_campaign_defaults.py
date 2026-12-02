@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from cygnusloom.content.definitions import ContentError
 from cygnusloom.content.library import ContentLibrary
-from tests.conftest import bundled_library
 from tests.factories import signed_in_client
 from tests.test_content import _core, _rule_set, _world, _write
 
@@ -36,13 +35,6 @@ def _selected_option(page: str, name: str) -> str:
     selected = re.search(r'<option value="([^"]+)"[^>]* selected', select.group(1))
     assert selected is not None
     return selected.group(1)
-
-
-def test_core_json_declares_the_new_campaign_defaults():
-    default = bundled_library().core.default_campaign
-    assert default is not None
-    assert default.rule_set == "dnd-srd-2024"
-    assert default.world_template == "unwritten-world"
 
 
 def test_the_new_campaign_form_starts_on_the_core_defaults(

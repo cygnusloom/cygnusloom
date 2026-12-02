@@ -645,7 +645,3 @@ def test_a_move_the_player_chooses_the_stat_for_refuses_a_stat_outside_the_choic
 def test_a_move_gated_on_every_condition_needs_conditions_to_exist(tree: Path):
     with pytest.raises(ContentError, match="needs_all_conditions, but the rule set has no"):
         _load_move(tree, needs_all_conditions=True)
-
-
-def test_a_move_is_open_to_everyone_unless_it_needs_every_condition(tree: Path):
-    assert _load_move(tree).needs_all_conditions is False

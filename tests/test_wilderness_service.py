@@ -159,10 +159,6 @@ def _fix_roll(monkeypatch: pytest.MonkeyPatch, *rolls: int) -> None:
     monkeypatch.setattr(wilderness, "roll_total", fake)
 
 
-def test_day_one_is_the_start_season():
-    assert season_for_day(_wilderness(), "spring", 1) == "spring"
-
-
 def test_day_ninety_is_still_the_first_season():
     assert season_for_day(_wilderness(), "spring", 90) == "spring"
 

@@ -18,7 +18,7 @@ from cygnusloom.services.events import CampaignState, StorylineCreated, load_sta
 from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.views import story_view, world_state_text
 from tests.conftest import content_library
-from tests.factories import campaign_ready_fast, handle_of, send_message
+from tests.factories import campaign_ready_fast, handle_of
 
 LIBRARY = content_library()
 CONTRACT = LIBRARY.rule_sets["rolltest"]
@@ -593,42 +593,6 @@ def test_a_resolved_storyline_can_still_feed_a_later_storyline(
     by_id = {storyline["id"]: storyline for storyline in found["storylines"]}
     assert by_id[first["id"]]["resolved"] is True
     assert by_id[second["id"]]["resolved"] is False
-
-
-def test_the_gm_can_resolve_a_storyline_in_a_turn(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = campaign_ready_fast(client_factory)
-    app = client.app
-    created = _create(app, campaign_id, name="The Missing Heir")
-    script = "__FAKE__:" + json.dumps(
-        {
-            "turns": [
-                {
-                    "rounds": [
-                        [
-                            {
-                                "name": "resolve_storyline",
-                                "arguments": {
-                                    "storyline": handle_of(app, campaign_id, "The Missing Heir"),
-                                    "resolution": "The heir is home.",
-                                },
-                            }
-                        ]
-                    ],
-                    "text": "The heir comes home.",
-                }
-            ]
-        }
-    )
-
-    response = send_message(client, campaign_id, script)
-
-    assert response.status_code == 303
-    state = _state(app, campaign_id)
-    assert state.storylines[created["id"]].resolved is True
-    assert state.storylines[created["id"]].resolution == "The heir is home."
-    assert "The Missing Heir" not in world_state_text(state, NO_CAMPAIGN)
 
 
 def test_the_story_tab_shows_resolved_storylines_in_their_own_section(

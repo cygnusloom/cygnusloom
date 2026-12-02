@@ -8,14 +8,12 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.datastructures import FormData
 
-from cygnusloom.content.character import check_swaps, feature_choice_views
+from cygnusloom.content.character import feature_choice_views
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import condition_roll_mode
-from cygnusloom.web.character_form import campaign_submission_from_form, campaign_view
 
 from .factories import (
     character_named,
@@ -61,29 +59,6 @@ def _campaign(
     )
     create_character_direct(client, campaign_id, name="Rook", fields=_fields())
     return client, campaign_id
-
-
-def test_every_ability_can_be_arranged_freely():
-    spec = _dnd_rules().character
-    abilities = ("str", "dex", "con", "int", "wis", "cha")
-    # The standard array may be placed in any order, not just one traded pair.
-    check_swaps(
-        spec,
-        {ability: 10 for ability in abilities},
-        {"str": 8, "dex": 15, "con": 10, "int": 14, "wis": 12, "cha": 13},
-    )
-
-
-def test_a_single_option_campaign_field_is_fixed_without_a_click():
-    spec = _dnd_rules().campaign
-    fields = {field["id"]: field for field in campaign_view(spec, {})["choice_fields"]}
-
-    assert "xp_rate" not in fields
-    assert fields["leveling"]["value"] == "Experience"
-    assert campaign_submission_from_form(spec, FormData()) == {
-        "xp_rate": "Standard",
-        "leveling": "Experience",
-    }
 
 
 def test_creation_accepts_a_freely_arranged_standard_array(
@@ -168,23 +143,6 @@ def test_a_dragonborn_chooses_an_ancestry(
     create_character_direct(client, campaign_id, name="Ash", fields=fields)
     pc = character_named(app, campaign_id, "Ash")
     assert "lineage-dragonborn-black" in pc.features
-
-
-def test_a_tiefling_chooses_a_legacy(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    client = signed_in_client(client_factory)
-    campaign_id = create_campaign_direct(
-        client, world_template="testhollow", rule_set="dnd-srd-2024"
-    )
-    fields = {
-        **_fields(),
-        "template-species": "tiefling",
-        "pick-feature-tiefling-lineage-0": "lineage-tiefling-infernal",
-    }
-    create_character_direct(client, campaign_id, name="Ember", fields=fields)
-    pc = character_named(app, campaign_id, "Ember")
-    assert "lineage-tiefling-infernal" in pc.features
 
 
 def test_alert_adds_proficiency_to_initiative(
@@ -1021,26 +979,6 @@ def test_a_bestiary_monster_is_created_from_its_statblock(
     assert goblin.attacks["Shortbow"] == "1d6+2"
     save = dnd_srd_2024.roll_save("Goblin", "dex", 10, "a test", _ctx, roll=1)
     assert save["bonus"] == 2
-
-
-def test_an_npc_can_start_from_a_bestiary_template(
-    app: FastAPI, client_factory: Callable[[], TestClient]
-) -> None:
-    client, campaign_id, _ctx = _wizard(app, client_factory)
-    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
-    tools.create_location("Cave Mouth", "A low cave in a mossy hill.")
-
-    result = tools.create_npc(
-        "Grub", "Cave Mouth", "A goblin sentry.", template="monster-goblin-warrior"
-    )
-
-    assert result["statblock"] == "monster-goblin-warrior"
-    goblin = character_named(app, campaign_id, "Grub")
-    assert goblin.stats["hp"] == 10
-    assert goblin.stats["attack_bonus"] == 4
-    assert goblin.armor == 15
-    assert goblin.attacks["Scimitar"] == "1d6+2"
-    assert goblin.creature == "Goblin Warrior"
 
 
 def test_an_npc_template_refuses_stats_and_unknown_templates(

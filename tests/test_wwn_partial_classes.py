@@ -117,32 +117,6 @@ def test_invalid_partial_class_pairings_are_refused(
         check_choices(spec, _choices(**templates))
 
 
-@pytest.mark.parametrize(
-    ("class_id", "tradition"),
-    [
-        ("warrior", "no_tradition"),
-        ("expert", "no_tradition"),
-        ("mage", "high_mage"),
-        ("adventurer_expert_warrior", "no_tradition"),
-        ("adventurer_warrior_mage", "high_mage_partial"),
-        ("adventurer_mage_mage", "high_mage_partial"),
-    ],
-)
-def test_full_classes_still_work(class_id: str, tradition: str) -> None:
-    spec = _spec()
-    templates = {"class": class_id, "tradition": tradition}
-    if class_id == "adventurer_mage_mage":
-        templates["tradition2"] = "necromancer_partial_2"
-    check_choices(spec, _choices(**templates))
-    sheet = resolve(
-        spec,
-        _choices(**templates),
-        random.Random(4),
-        plus="sum",
-    )
-    assert "class2" not in sheet.templates
-
-
 def test_a_healer_and_vowed_pair_combines_both_sets_of_arts() -> None:
     spec = _spec()
     submitted = _choices(

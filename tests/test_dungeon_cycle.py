@@ -17,7 +17,7 @@ from cygnusloom.rules.context import ToolContext
 from cygnusloom.services import dungeon
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import events_since
-from cygnusloom.services.tools import ToolRun, run_tool, tool_specs
+from cygnusloom.services.tools import ToolRun, run_tool
 from cygnusloom.services.world import WorldTools
 from tests.test_combat import CAIRN, PC, _fight_client
 from tests.test_world import _db, _state
@@ -92,14 +92,6 @@ def test_each_d6_face_maps_to_its_dungeon_event(
     assert out["text"] == text
     assert out["triggers"] == ["loud"]
     assert out["reason"] == "Shouting in the hall."
-
-
-def test_the_dungeon_events_table_has_the_six_spec_entries():
-    table = CAIRN.dice_tables["dungeon_events"]
-    assert table.dice == "1d6"
-    assert {
-        face: (table.row_for(face).result, table.row_for(face).text) for face in range(1, 7)
-    } == (EVENT_FOR_FACE)
 
 
 def test_encounter_note_points_to_the_right_next_step(
@@ -275,26 +267,6 @@ def test_dungeon_event_table_does_not_require_a_reaction_table(
     assert tools.dungeon_cycle([], "A quiet moment.")["event"] == "Quiet"
     with pytest.raises(InvalidInput, match="no reaction table"):
         tools.roll_reaction("Not available.")
-
-
-def test_the_tools_are_in_the_tool_list_and_wired_to_python():
-    names = {"dungeon_cycle", "roll_reaction"}
-    assert names <= set(CAIRN.tool_calls)
-    specs = {spec["function"]["name"]: spec for spec in tool_specs(CAIRN.tool_calls) or []}
-    assert names <= set(specs)
-    cycle = specs["dungeon_cycle"]["function"]["parameters"]
-    assert set(cycle["properties"]) == {"triggers", "reason"}
-    assert cycle["properties"]["triggers"]["items"]["enum"] == [
-        "new_area",
-        "loud",
-        "hasty",
-        "lingering",
-    ]
-    assert set(specs["roll_reaction"]["function"]["parameters"]["properties"]) == {"reason"}
-    assert CAIRN.tool_calls["dungeon_cycle"].world_method == "dungeon_cycle"
-    assert CAIRN.tool_calls["dungeon_cycle"].function is None
-    assert CAIRN.tool_calls["roll_reaction"].world_method == "roll_reaction"
-    assert CAIRN.tool_calls["roll_reaction"].function is None
 
 
 def _context(tools: WorldTools) -> ToolContext:

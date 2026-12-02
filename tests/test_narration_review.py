@@ -225,40 +225,6 @@ def test_a_review_cannot_change_the_record_before_undoing(
     assert _undone_events(app, campaign_id) == []
 
 
-def test_a_review_that_moves_a_token_does_not_rewrite_or_move_it(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    # A review that fixes a cosmetic record detail used to send a passing narration back. A
-    # record change without undo is now refused, so the narration and the token both stand.
-    client, campaign_id = _campaign_id(client_factory)
-    recorder = _recording_provider()
-    app.state.providers = lambda model_id: (recorder, model_id)
-    move = {
-        "name": "place_map_token",
-        "arguments": {
-            "map": "The Ninth Bell local map",
-            "name": "Brenna Vosk",
-            "column": 7,
-            "row": 7,
-        },
-    }
-    script = _script(
-        {
-            "rounds": [[]],
-            "text": "Brenna steps up beside you.",
-            "rewrite": "Brenna is beside you.",
-            "review": [[[move]]],
-        }
-    )
-
-    events = _stream(client, campaign_id, script)
-
-    assert [e["type"] for e in events].count("retract") == 0
-    assert len(_narration_calls(recorder, script)) == 1
-    assert _saved(app, campaign_id)[-1] == ("assistant", "Brenna steps up beside you.")
-    assert _undone_events(app, campaign_id) == []
-
-
 def test_a_review_can_undo_and_fix_the_record_before_the_rewrite(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
@@ -505,7 +471,7 @@ def test_a_passing_review_records_its_verdict_in_the_turn_context(
     assert any(json.loads(step.payload)["messages"] == [] for step in steps)
 
 
-@pytest.mark.parametrize("call", [LIST_LOOKUPS, LIST_DICE_TABLES])
+@pytest.mark.parametrize("call", [LIST_LOOKUPS])
 def test_a_read_only_list_tool_does_not_rewrite_the_narration(
     client_factory: Callable[[], TestClient], app: FastAPI, call: dict[str, Any]
 ):

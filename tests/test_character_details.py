@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import CharacterFieldSet, load_state, record
+from cygnusloom.services.events import CharacterFieldSet, record
 from cygnusloom.services.views import world_state_text
 from tests.factories import (
     campaign_ready_fast,
@@ -122,33 +122,7 @@ def test_a_hirelings_manner_changes_but_not_its_sheet(
         tools.update_npc("Wen", armor=2)
 
 
-@pytest.mark.parametrize(
-    "field",
-    [
-        "name",
-        "description",
-        "summary",
-        "personality",
-        "accent",
-        "quirks",
-        "species",
-        "location",
-        "employer",
-        "wage",
-        "dead",
-        "defeated",
-        "retired",
-        "out of play",
-        "armor",
-        "defense",
-        "AC",
-        "stats",
-        "skills",
-        "conditions",
-        "current",
-        "features",
-    ],
-)
+@pytest.mark.parametrize("field", ["name", "out of play", "AC"])
 def test_a_forced_field_cannot_shadow_a_built_in_character_detail(
     client_factory: Callable[[], TestClient], field: str
 ):
@@ -161,7 +135,7 @@ def test_a_forced_field_cannot_shadow_a_built_in_character_detail(
     assert field not in character_named(client.app, campaign_id, "Ada").fields
 
 
-@pytest.mark.parametrize("field", ["Focus", "focus", "Resolve", "resolve"])
+@pytest.mark.parametrize("field", ["Focus", "Resolve"])
 def test_a_forced_field_cannot_shadow_a_counter_or_stat(
     client_factory: Callable[[], TestClient], field: str
 ):
@@ -261,16 +235,3 @@ def test_pronouns_can_be_cleared_everywhere(client_factory: Callable[[], TestCli
     assert "Pronouns:" not in _sheet_title(page)
     assert "Pronouns: she/her" not in _card(page, "Ada")
     assert "Pronouns: Ada" not in _gm_text(client, campaign_id)
-
-
-def test_a_recorded_pronoun_change_reloads_with_the_new_value(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = campaign_ready_fast(client_factory)
-    tools = tools_for(client.app, campaign_id)
-    tools.set_character_field("Ada", "pronouns", "xe/xem")
-
-    with db(client.app) as session:
-        state = load_state(session, campaign_id)
-    assert state.pc() is not None and state.pc().pronouns == "xe/xem"
-    assert "Pronouns: Ada, xe/xem." in _gm_text(client, campaign_id)

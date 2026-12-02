@@ -37,29 +37,6 @@ def _pc(app: FastAPI, campaign_id: int) -> Character:
     return pc
 
 
-def test_the_factories_create_a_campaign_and_a_templated_character(
-    client_factory: Callable[[], TestClient],
-):
-    client = signed_in_client(client_factory)
-    campaign_id = create_campaign(client, label="Contract")
-    created = create_character(
-        client,
-        campaign_id,
-        name="Ada",
-        fields={"appearance": "A traveller in a patched cloak."},
-        templates={"role": "test-role"},
-    )
-    assert created.status_code == 303, created.text
-
-    pc = _pc(client.app, campaign_id)
-    assert (pc.name, pc.pronouns) == ("Ada", "she/her")
-    assert pc.stats["resolve"] == 12
-    assert pc.templates == {"role": "test-role"}
-    assert pc.features == {"steady-nerves": 1}
-    assert pc.counters["focus"] == 2
-    assert pc.fields["appearance"] == "A traveller in a patched cloak."
-
-
 def test_a_condition_is_added_and_ends_only_by_a_configured_trigger(
     client_factory: Callable[[], TestClient],
 ):

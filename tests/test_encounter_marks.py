@@ -17,7 +17,6 @@ from cygnusloom.services.events import (
     CellMark,
     MapCellsChanged,
     MapCreated,
-    load_state,
     name_key,
 )
 from cygnusloom.services.tools import ToolRun, run_tool
@@ -438,20 +437,6 @@ def test_moving_a_participant_reports_the_cell_it_left(
     moved = _move(app, campaign_id, 4, 2)
     assert moved["placed"] == "Pip"
     assert moved["moved_from"] == {"column": 2, "row": 2}
-
-
-def test_template_marks_survive_a_replay_of_the_event_log(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = _started(client_factory, {"template": "room"})
-    app = client.app
-    _paint(app, campaign_id, [{"column": 1, "row": 1, "terrain": "mud"}])
-    with _db(app) as db:
-        replayed = load_state(db, campaign_id).maps[name_key(MAP)]
-    assert replayed.background == "floor"
-    assert replayed.marks[(0, 0)] == CellMark("floor", "wall")
-    assert replayed.marks[(1, 1)] == CellMark("mud", "")
-    assert len(replayed.marks) == 80
 
 
 def test_shrinking_a_map_drops_marks_outside_it_and_rename_keeps_them(

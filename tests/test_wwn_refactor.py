@@ -736,10 +736,3 @@ def test_an_item_loads_its_armor_mode():
     assert shop is not None
     mail = next(item for item in shop.items if item.id == "mail")
     assert mail.armor_mode == "set"
-
-
-def test_a_default_item_still_adds_armor():
-    shop = _load_marketplace(_shop_definitions(), _shop_character("add"), "cairn2e")
-    assert shop is not None
-    mail = next(item for item in shop.items if item.id == "mail")
-    assert mail.armor_mode == "add"

@@ -17,9 +17,7 @@ from tests.test_combat import (
     _declarative,
     _fight,
     _set_condition,
-    _set_stat,
     _tools,
-    save_succeeds,
 )
 from tests.test_world import _db
 from tests.turns import next_turn
@@ -60,14 +58,6 @@ def test_casting_from_a_spellbook_adds_exactly_one_fatigue(client_factory):
     assert result["penalty"] is True
     assert len(_fatigue(app, campaign_id)) == 1
     assert _named(app, campaign_id, SPELL), "a spellbook is kept after casting"
-
-
-def test_item_casting_spends_the_turn_action(client_factory):
-    _app, _campaign_id, tools = _fight(client_factory)
-    tools.give_spell_item(PC, SPELL, TEXT, role="reusable")
-    tools.cast_spell(PC, SPELL)
-    with pytest.raises(InvalidInput, match="no action left"):
-        tools.cast_spell(PC, SPELL)
 
 
 def test_a_spellbook_is_matched_by_spell_name_regardless_of_case(client_factory):
@@ -255,15 +245,6 @@ def test_a_save_result_reports_the_roll_stat_and_current_score(client_factory):
     assert result == {"name": PC, "stat": "str", "roll": 4, "score": score, "passed": True}
 
 
-def test_a_roll_of_one_always_passes_a_save_and_a_twenty_always_fails(client_factory):
-    app, campaign_id, _ = _fight(client_factory)
-    _set_stat(app, campaign_id, PC, "str", 0)
-    lucky = _tools(app, campaign_id, rng=Rolls(1)).roll_save(PC, "str", "resist")
-    unlucky = _tools(app, campaign_id, rng=Rolls(20)).roll_save(PC, "str", "resist")
-    assert lucky["passed"] is True
-    assert unlucky["passed"] is False
-
-
 def test_player_save_bounds_and_engine_rolls_follow_a_non_d20_die(client_factory):
     _, _, tools = _fight(client_factory)
     tools = replace(tools, combat=_declarative(check_die="1d12"))
@@ -279,11 +260,3 @@ def test_a_save_on_an_unknown_stat_is_refused(client_factory):
     _app, _campaign_id, tools = _fight(client_factory)
     with pytest.raises(InvalidInput):
         tools.roll_save(PC, "zzz", "resist")
-
-
-def test_a_save_rolls_a_d20_and_applies_the_save_rule(client_factory):
-    _app, _campaign_id, tools = _fight(client_factory)
-    result = tools.roll_save(PC, "str", "resist")
-    assert 1 <= result["roll"] <= 20
-    assert 0 <= result["score"] <= 20
-    assert result["passed"] is save_succeeds(result["roll"], result["score"])

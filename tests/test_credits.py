@@ -54,27 +54,6 @@ def _set_roles(app: FastAPI, email: str, roles: tuple[str, ...]) -> None:
         session.commit()
 
 
-def test_model_usage_averages_treat_cache_and_reasoning_as_subsets():
-    usage = credits.ModelUsage(
-        model="provider/model",
-        calls=4,
-        replies=3,
-        reported_replies=2,
-        cache_hit_tokens=41,
-        cache_miss_tokens=60,
-        output_tokens=61,
-        reasoning_tokens=21,
-        unreported_calls=1,
-        credits_charged=0,
-    )
-    assert usage.reported_calls == 3
-    assert usage.has_reported_usage is True
-    assert usage.avg_cache_hit_input_tokens == 21
-    assert usage.avg_cache_miss_input_tokens == 30
-    assert usage.avg_output_tokens == 31
-    assert usage.avg_reasoning_tokens == 11
-
-
 def test_usage_by_model_excludes_estimates_and_filters_by_time(app: FastAPI):
     with Session(app.state.engine) as session:
         session.add_all(

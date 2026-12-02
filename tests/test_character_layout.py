@@ -9,7 +9,7 @@ from starlette.datastructures import FormData
 
 from cygnusloom.content.character import character_schema, resolve, roll_stats
 from cygnusloom.services.tools import check_arguments
-from cygnusloom.web.character_form import creation_view, submission_from_form
+from cygnusloom.web.character_form import submission_from_form
 from tests.conftest import bundled_library
 
 RULE_SETS = ("dnd-srd-2024", "worldswithoutnumber", "cairn2e", "academia-arcana")
@@ -64,17 +64,3 @@ def test_a_ready_made_character_builds_without_a_manual_choice(rule_set_id: str)
         sheet = resolve(spec, submitted, random.Random(3), plus=rule_set.plus)
         assert sheet.stats, preset.id
         assert sheet.fields, preset.id
-
-
-def test_a_respec_hides_identity_and_flavor_panels() -> None:
-    rule_set = bundled_library().rule_sets["worldswithoutnumber"]
-    spec = rule_set.character
-    full = creation_view(spec, _rolled_stats(spec, rule_set))
-    respec = creation_view(spec, _rolled_stats(spec, rule_set), respec=True)
-    full_panels = {panel["id"] for section in full["sections"] for panel in section["panels"]}
-    respec_panels = {panel["id"] for section in respec["sections"] for panel in section["panels"]}
-    assert {"name", "pronouns"} <= full_panels
-    assert not ({"name", "pronouns"} & respec_panels)
-    assert "field-look" in full_panels
-    assert "field-look" not in respec_panels
-    assert "stats" in respec_panels

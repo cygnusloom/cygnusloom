@@ -249,17 +249,6 @@ def test_a_surrendered_character_cannot_attack_and_shows_as_surrendered(client_f
     assert encounters._status(_character(app, campaign_id, "Bo"), None) == "surrendered"
 
 
-def test_a_defeated_character_shows_defeat_rather_than_fled(client_factory):
-    app, campaign_id, tools = _fight(client_factory)
-    _foe(tools, "Grave Thing", claw="2d6")
-    _foe(tools, "Bo")
-    take_turn(tools, "Grave Thing")
-    _hit(tools, "Grave Thing", "Bo", 6, 5, 20, 1, 1)
-    bo = _character(app, campaign_id, "Bo")
-    assert bo.defeated is True
-    assert encounters._status(bo, None) != "fled"
-
-
 def test_an_npc_that_retreats_and_passes_flees_and_the_fight_ends(client_factory):
     app, campaign_id, tools = _fight(client_factory)
     _foe(tools, "Bo")

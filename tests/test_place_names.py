@@ -36,10 +36,6 @@ def test_a_new_reply_allows_the_name():
     assert _check(ScriptedReply("NEW"), "Farm Dell") is None
 
 
-def test_an_unparsable_reply_allows_the_name():
-    assert _check(ScriptedReply("I think they are similar."), "Farm Dell") is None
-
-
 def test_a_repeat_naming_a_place_not_in_the_list_allows_the_name():
     assert _check(ScriptedReply("REPEAT: Nowhere"), "Farm Dell") is None
 

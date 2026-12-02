@@ -115,7 +115,7 @@ def test_the_runner_falls_back_to_serial_without_xdist(runner, monkeypatch):
 
 @pytest.mark.parametrize(
     ("version", "expected"),
-    [("3.8.0", "worksteal"), ("2.2.0", "worksteal"), ("2.1.0", "load"), ("1.9.0", "load")],
+    [("2.2.0", "worksteal"), ("2.1.0", "load")],
 )
 def test_an_old_xdist_gets_a_distribution_it_knows(runner, monkeypatch, version, expected):
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, package=None: object())

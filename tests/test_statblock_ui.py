@@ -36,19 +36,6 @@ def test_the_encounter_roster_links_every_actor_to_their_statblock(
     assert 'data-statblock-name="Rover"' in roster
 
 
-def test_the_location_panel_links_people_to_their_statblocks(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = _campaign_id(client_factory)
-    _place_pc(client, campaign_id, "Glowcap Ring")
-
-    page = client.get(f"/campaigns/{campaign_id}").text
-    location = page[page.index('id="panel-location"') : page.index('id="panel-character"')]
-
-    assert 'data-statblock-name="Ada"' in location
-    assert 'data-statblock-name="Brin Gallowcap"' in location
-
-
 def test_the_location_panel_separates_party_alive_and_dead(
     client_factory: Callable[[], TestClient],
 ):

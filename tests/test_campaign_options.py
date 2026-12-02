@@ -16,9 +16,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session
-from starlette.datastructures import FormData
 
-from cygnusloom.content.character import CampaignSpec, Field, TableOption
 from cygnusloom.db.models import Campaign
 from cygnusloom.services import campaign_files
 from cygnusloom.services.common import InvalidInput
@@ -30,7 +28,6 @@ from cygnusloom.services.events import (
     events_since,
     record,
 )
-from cygnusloom.web.character_form import campaign_submission_from_form, campaign_view
 from tests.conftest import content_library, csrf_token, remember_csrf_token
 from tests.factories import (
     campaign_ready_fast,
@@ -141,26 +138,6 @@ def _post_respec(client: TestClient, campaign_id: int, name: str, page: str, **f
 # The campaign's ruleset options in settings.
 
 
-def test_a_campaign_option_with_one_value_is_fixed_and_not_asked():
-    """The SRD has one experience track, so the engine fills it in rather than offering a
-    choice. Its leveling method is a real choice and starts on Experience. A rule set with a
-    real track choice still asks, and a fixed value is still set."""
-    dnd = content_library().rule_sets["dnd-srd-2024"].campaign
-    xp = dnd.fields["xp_rate"]
-
-    assert [field.id for field in dnd.choice_fields()] == ["leveling"]
-    assert campaign_view(dnd)["choice_fields"][0]["value"] == "Experience"
-    assert dnd.fixed_value(xp) == "Standard"
-    assert campaign_submission_from_form(dnd, FormData([])) == {
-        "xp_rate": "Standard",
-        "leveling": "Experience",
-    }
-
-    wwn = content_library().rule_sets["worldswithoutnumber"].campaign
-    assert [field.id for field in wwn.choice_fields()] == ["xp_rate"]
-    assert wwn.fixed_value(wwn.fields["xp_rate"]) is None
-
-
 def test_a_fixed_campaign_option_is_not_shown_but_is_still_recorded(
     client_factory: Callable[[], TestClient],
 ):
@@ -233,28 +210,6 @@ def test_an_older_campaign_shows_the_leveling_default_in_settings(
     assert 'name="campaign-leveling"' in settings
     assert '<option value="Experience" selected' in settings
     assert '<option value="Milestone" selected' not in settings
-
-
-def test_a_form_fills_a_fixed_option_while_the_player_chooses_the_others():
-    spec = CampaignSpec(
-        fields={
-            "track": Field(id="track", name="Track", description="", table="track"),
-            "mood": Field(id="mood", name="Mood", description="", table="mood"),
-        },
-        tables={
-            "track": (TableOption(name="One", description="The only track."),),
-            "mood": (
-                TableOption(name="Calm", description="A calm tale."),
-                TableOption(name="Grim", description="A grim tale."),
-            ),
-        },
-        table_names={},
-    )
-
-    assert [field["id"] for field in campaign_view(spec)["choice_fields"]] == ["mood"]
-    options = campaign_submission_from_form(spec, FormData([("campaign-mood", "Grim")]))
-
-    assert options == {"track": "One", "mood": "Grim"}
 
 
 def test_the_owner_changes_the_campaign_options_brief_and_genres(

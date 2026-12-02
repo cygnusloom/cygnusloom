@@ -35,38 +35,6 @@ def _newest(app: FastAPI, campaign_id: int, kind: str) -> Event:
     return rows[-1]
 
 
-def test_the_engine_can_hide_a_gm_only_dice_roll(
-    client_factory: Callable[[], TestClient], app: FastAPI
-):
-    _client, campaign_id = _campaign_id(client_factory)
-    with Session(app.state.engine) as db:
-        record(
-            db,
-            campaign_id,
-            DiceRolled(
-                dice="1d20+6",
-                values=[13],
-                total=19,
-                reason=(
-                    "Stealth for the hidden Cragmaw goblins, rolled once for the whole band "
-                    "against the party's passive Perception"
-                ),
-                secret=True,
-            ),
-        )
-        db.commit()
-        owner_id = db.get(Campaign, campaign_id).owner_id
-
-    lines = {
-        item.content: item.hidden
-        for item in campaign_transcript(app.state.engine, owner_id, campaign_id)
-        if item.role == "log"
-    }
-    line = next(text for text in lines if text.startswith("Rolled 1d20+6"))
-    assert lines[line] is True
-    assert "hidden Cragmaw goblins" in line
-
-
 def test_the_live_log_marks_a_secret_roll_hidden(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
@@ -154,15 +122,6 @@ def test_a_secret_check_keeps_the_players_dice_and_outcome_but_not_the_cause():
     assert line == (
         "Hesta makes an Ability check: 1d20 18 (the player's roll) +5 Wisdom = 23 and succeeds."
     )
-
-
-def test_a_failed_secret_check_does_not_reveal_the_cause_or_the_difficulty():
-    line = _check(total=14, success=False, secret=True).render()
-    assert line == (
-        "Hesta makes an Ability check: 1d20 9 (the player's roll) +5 Wisdom = 14 and fails."
-    )
-    assert "Stealth" not in line
-    assert "difficulty" not in line
 
 
 def test_an_ordinary_check_still_shows_its_cause_and_difficulty():

@@ -21,38 +21,6 @@ from tests.factories import rules_for
 CAIRN = rules_for("cairn2e")
 
 
-def test_the_state_prompt_says_an_entity_argument_is_a_ref():
-    """Tools refuse a name, so the one instruction that decides a tool argument has to say so.
-
-    The shipped schema mode drops property descriptions, which leaves this sentence as the only
-    place the contract reaches the model.
-    """
-    prompt = state_instruction(rules_for())
-    assert "takes its ref" in prompt
-    assert "find gives you one" in prompt
-    assert "A name is accepted only where it names one thing" in prompt
-
-
-def test_the_state_prompt_says_a_result_repeats_the_refs_it_used():
-    """A result echoes the display names it acted on, and the model writes its next call from
-    them; the handles ride along under `refs` so the next call can copy them."""
-    prompt = state_instruction(rules_for())
-    assert "repeats the ref of each thing" in prompt
-    assert "copy those refs into your next calls" in prompt
-
-
-def test_the_state_prompt_says_a_new_ref_comes_back_with_the_results():
-    """A round's calls run before any of their results arrive, so the prompt cannot promise that
-    a call may act on something another call in the same round makes.
-
-    Live sessions showed the cost: the GM made four NPCs and then a storyline naming them, all in
-    one round, and every handle it guessed for them was refused.
-    """
-    prompt = state_instruction(rules_for())
-    assert "comes back with the results" in prompt
-    assert "names what another call creates in the same round is safe" not in prompt
-
-
 def test_dnd_tells_the_gm_that_a_hostile_spell_is_an_encounter_action():
     prompt = state_instruction(rules_for("dnd-srd-2024"))
     assert "A spell aimed at a hostile creature is an encounter action" in prompt

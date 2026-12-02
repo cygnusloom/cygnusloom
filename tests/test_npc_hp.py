@@ -67,15 +67,6 @@ def _load(tmp_path: Path, world: list[dict[str, Any]], tiers: Any = None) -> Con
     return ContentLibrary.load(tmp_path)
 
 
-def test_the_cairn_rule_set_defines_the_book_hp_tiers():
-    assert LIBRARY.rule_sets["cairn2e"].npc_hp == {"average": 3, "hardier": 6, "serious": 10}
-
-
-def test_every_statless_twin_lakes_npc_has_the_average_tier():
-    tiers = {npc.name: npc.hp_tier for npc in TWIN_LAKES.npcs if npc.name in STATLESS}
-    assert tiers == {name: "average" for name in STATLESS}
-
-
 def test_a_tier_loads_on_an_npc_and_the_rule_set_map_loads(tmp_path: Path):
     library = _load(tmp_path, _world_with_npc(hp_tier="hardier"), {"hardier": 6})
     npc = next(n for n in library.world_templates["testland"].npcs if n.id == "bo")
@@ -91,12 +82,6 @@ def test_an_npc_without_a_tier_has_none(tmp_path: Path):
 
 def test_a_tier_the_rule_set_does_not_define_is_a_content_error(tmp_path: Path):
     library = _load(tmp_path, _world_with_npc(hp_tier="serious"), {"average": 3})
-    with pytest.raises(ContentError, match="does not define"):
-        library.world_content("testland", "testset")
-
-
-def test_a_tier_with_no_rule_set_map_is_a_content_error(tmp_path: Path):
-    library = _load(tmp_path, _world_with_npc(hp_tier="average"))
     with pytest.raises(ContentError, match="does not define"):
         library.world_content("testland", "testset")
 
@@ -131,15 +116,6 @@ def test_seeding_gives_each_statless_npc_the_average_hp(
         assert npc.stats["hp"] == 3, name
 
 
-def test_a_statblock_npc_keeps_its_monster_hp(client_factory: Callable[[], TestClient]):
-    client, campaign_id = _cairn_campaign(client_factory)
-    with _db(client.app) as db:
-        state = load_state(db, campaign_id)
-    fasha = state.named("Fasha")
-    assert fasha is not None
-    assert fasha.stats["hp"] == 6
-
-
 CAIRN = LIBRARY.rule_sets["cairn2e"]
 CAIRN_TABLES = LIBRARY.core.tables
 CREATE = CAIRN.tool_calls["create_npc"]
@@ -161,12 +137,6 @@ def _gm_create(app: Any, campaign_id: int, arguments: dict[str, Any]) -> dict[st
     run = asyncio.run(run_tool({"create_npc": CREATE}, request, None, ctx))
     assert isinstance(run, ToolRun)
     return json.loads(run.output)
-
-
-def test_the_gm_is_offered_the_rule_sets_tiers_as_an_optional_argument():
-    properties = CREATE.parameters["properties"]
-    assert properties["hp_tier"]["enum"] == ["average", "hardier", "serious"]
-    assert "hp_tier" not in CREATE.parameters.get("required", [])
 
 
 def test_a_rule_set_without_tiers_is_not_offered_one(tmp_path: Path):

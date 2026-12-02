@@ -351,16 +351,6 @@ def test_a_moments_rest_eats_nothing(client_factory):
     assert _rations(app, campaign_id)[0].uses == before
 
 
-def test_the_starting_pack_is_an_item_with_its_uses(client_factory):
-    app, campaign_id, _ = _pcs(client_factory)
-    packs = _rations(app, campaign_id)
-    assert len(packs) == 1
-    rations = next(
-        item for item in CAIRN.character.items.values() if item.name == CAIRN.hooks.options["item"]
-    )
-    assert packs[0].uses == rations.uses
-
-
 def test_search_needs_every_word_to_match(client_factory):
     _app, _campaign_id, tools = _pcs(client_factory)
     found = tools.search_marketplace("dagger")

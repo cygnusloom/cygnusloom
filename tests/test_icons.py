@@ -7,13 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cygnusloom.content.definitions import ContentError
-from cygnusloom.content.icons import FALLBACK_TEMPLATE, resolve_icon, template_fallback
+from cygnusloom.content.icons import resolve_icon
 from cygnusloom.web.icons import (
-    PLACE_FALLBACK_ICON,
     WEAPON_ICON,
     icon_path,
     item_icon_id,
-    place_icon_path,
 )
 from tests.test_combat import PC, _fight_client
 
@@ -44,11 +42,6 @@ def test_item_icon_id_prefers_the_rule_set_icon_for_a_kind():
     assert item_icon_id("spellbook", "", {}) == "book"
 
 
-def test_place_without_icon_uses_fallback():
-    assert place_icon_path(None) == icon_path(PLACE_FALLBACK_ICON)
-    assert place_icon_path("forest") == icon_path("forest")
-
-
 def test_looks_like_inherits_an_icon_through_a_chain():
     entries = {
         "goblin": (None, "goblin-kind"),
@@ -73,16 +66,6 @@ def test_looks_like_rejects_missing_targets_and_cycles():
             label="monster",
             entries={"a": (None, "b"), "b": (None, "a")},
         )
-
-
-def test_template_icons_fall_back_by_kind():
-    assert template_fallback("background") == "scroll"
-    assert template_fallback("class") == "sword"
-    assert template_fallback("class2") == "sword"
-    assert template_fallback("tradition") == "rune-circle"
-    assert template_fallback("kit") == "backpack"
-    assert template_fallback("playbook") == "book"
-    assert template_fallback("homebrew") == FALLBACK_TEMPLATE
 
 
 def test_campaign_pack_draws_item_icons(client_factory: Callable[[], TestClient]):

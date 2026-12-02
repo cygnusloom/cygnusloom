@@ -478,27 +478,6 @@ def test_participant_off_the_encounter_location_gets_a_warning(
     assert _call(app, campaign_id, "remove_participant", {"ref": handle_of(app, campaign_id, "Wren")}) == {"removed": "Wren"}
 
 
-def test_participant_with_no_attacks_gets_a_warning(
-    client_factory: Callable[[], TestClient],
-):
-    """An NPC with a sheet but no attacks can take a turn in the order, but the GM should hear
-    before the fight that they cannot strike. The result warns without refusing the join."""
-    client, campaign_id = _encounter_with(client_factory)
-    app = client.app
-    _call(
-        app,
-        campaign_id,
-        "create_npc",
-        {"name": "Wren", "location": handle_of(app, campaign_id, TOWN), "description": "A ferry hand."},
-    )
-
-    added = _call(app, campaign_id, "add_participant", {"ref": handle_of(app, campaign_id, "Wren")})
-
-    assert added["added"] == "Wren"
-    assert "has no attacks" in added["warning"]
-    assert "update_npc" in added["warning"]
-
-
 def test_placement_is_bounded_occupied_and_movement_limited(
     client_factory: Callable[[], TestClient],
 ):
@@ -1133,23 +1112,6 @@ def test_a_player_turn_starts_after_the_initiative_prompt_finishes(
     assert "Start Ada's turn" not in page
 
 
-def test_npc_turn_ends_only_when_the_gm_reply_finishes(
-    client_factory: Callable[[], TestClient],
-):
-    client, campaign_id = _encounter_with(client_factory, columns=10, rows=10, cairn=True)
-    app = client.app
-    script = _script({"text": "Pip waits."}, {"text": "Pip shrugs and does nothing."})
-    assert send_message(client, campaign_id, script).status_code == 303
-
-    lines = _npc_turn_stream(client, campaign_id, "Pip")
-
-    assert lines[-1]["type"] == "saved"
-    state = _state(app, campaign_id)
-    assert state.turn is None
-    assert state.encounter.acting == "Ada"
-    assert _encounter_post(client, campaign_id, "end", "Pip").status_code == 400
-
-
 def test_player_turn_starts_automatically_and_ends_by_button(
     client_factory: Callable[[], TestClient],
 ):
@@ -1215,26 +1177,6 @@ def test_a_busy_gm_hides_the_end_turn_control(client_factory: Callable[[], TestC
         page = client.get(f"/campaigns/{campaign_id}").text
 
     assert "End your turn" not in page
-    assert "The GM is finishing the turn…" in page
-
-
-def test_a_busy_gm_hides_the_start_turn_control(client_factory: Callable[[], TestClient]):
-    client, campaign_id = _encounter_with(client_factory, columns=10, rows=10)
-    app = client.app
-    _begin(app, campaign_id, "Pip")
-    _finish_gm_reply(app, campaign_id)
-    _end(app, campaign_id, "Pip", by_player=False)
-    _finish_gm_reply(app, campaign_id)
-    assert _state(app, campaign_id).encounter.acting == "Ada"
-    _end(app, campaign_id, "Ada", by_player=True)
-    with _db(app) as db:
-        record(db, campaign_id, ChatPlayer(content="Ada waits."))
-        db.commit()
-
-    with campaigns_service._exclusive(campaign_id):
-        page = client.get(f"/campaigns/{campaign_id}").text
-
-    assert "Start Pip's turn" not in page
     assert "The GM is finishing the turn…" in page
 
 

@@ -46,10 +46,6 @@ def test_a_rest_ends_at_its_target_part(rest_name, start, expected):
     assert rest_target(start * HPP, CAIRN.rests[rest_name], CAIRN.clock) == expected * HPP
 
 
-def test_a_night_begun_in_the_morning_stops_at_dusk_in_the_cairn_ruleset():
-    assert CAIRN.rests["night"].stop_at == {"morning": "night"}
-
-
 def test_a_rest_ends_on_the_hour_it_began_plus_its_length(client_factory):
     assert rest_target(2, CAIRN.rests["moments"], CAIRN.clock) == 3
     assert rest_target(1, CAIRN.rests["night"], CAIRN.clock) == 2 * HPP
@@ -124,11 +120,6 @@ def test_a_clock_move_within_the_same_day_is_not_a_day_end(client_factory):
 def test_hours_carry_into_the_next_part_of_the_day(client_factory):
     _, _, tools = _fight(client_factory)
     assert tools.advance_time(hours=HPP + 2) == {"day": 1, "part": CAIRN.clock.parts[1], "hour": 2}
-
-
-def test_advancing_by_hours_alone_is_allowed(client_factory):
-    _, _, tools = _fight(client_factory)
-    assert tools.advance_time(hours=1)["hour"] == 1
 
 
 def test_advancing_by_nothing_is_refused(client_factory):

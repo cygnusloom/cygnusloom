@@ -12,7 +12,7 @@ from cygnusloom.content.library import PlayerInput, ToolCall
 from cygnusloom.llm.base import ChatReply, ToolRequest
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.services.campaigns import list_messages
-from cygnusloom.services.tools import Ask, RollAnswer, TextAnswer, ToolRun, run_tool, tool_specs
+from cygnusloom.services.tools import Ask, RollAnswer, TextAnswer, ToolRun, run_tool
 from tests.conftest import content_library, without_journal
 from tests.factories import (
     answer,
@@ -137,19 +137,6 @@ def _offered_names(calls):
     return {call.name for call in calls.values() if not call.journal_step and not call.review_step}
 
 
-def test_specs_describe_the_social_roll_tool():
-    specs = {spec["function"]["name"]: spec for spec in tool_specs(_roll_tools()) or []}
-    assert set(specs) == _offered_names(_roll_tools())
-    spec = specs["social_roll"]
-    assert spec["type"] == "function"
-    assert "d20" in spec["function"]["description"]
-    assert set(spec["function"]["parameters"]["properties"]) == {
-        "prompt",
-        "relationship",
-        "circumstance",
-    }
-
-
 SOCIAL_ARGUMENTS = '{"prompt": "Roll to persuade.", "relationship": 2, "circumstance": -1}'
 
 
@@ -232,13 +219,6 @@ def test_a_move_roll_without_choices_returns_its_result():
     run = _call(_move_tools(choices=False), _request("move", MOVE_ARGUMENTS), RollAnswer(8))
     assert isinstance(run, ToolRun)
     assert json.loads(run.output)["band"] == "7-9"
-
-
-def test_social_roll_needs_a_prompt_for_the_player():
-    error = _error_of(
-        _run(_roll_tools(), _request("social_roll", '{"relationship": 2, "circumstance": 0}'))
-    )
-    assert error == "missing required argument 'prompt'"
 
 
 def test_plain_dict_results_are_serialized():

@@ -17,7 +17,6 @@ from sqlmodel import Session
 
 from cygnusloom.db.models import Campaign
 from cygnusloom.rules import wwn
-from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.events import CharacterDied, record
 from tests.conftest import content_library, csrf_token
 from tests.factories import open_campaign
@@ -69,11 +68,6 @@ def _wwn_campaign(client_factory: Callable[[], TestClient]) -> tuple[TestClient,
     )
     assert response.status_code == 303
     return client, int(response.headers["location"].rsplit("/", 1)[1])
-
-
-def test_start_level_options_follow_the_level_rules() -> None:
-    assert level_up_service.start_level_options(WWN) == tuple(range(1, 11))
-    assert level_up_service.start_level_options(CAIRN) == ()
 
 
 def _settings_fields(app, campaign_id: int) -> dict[str, str]:

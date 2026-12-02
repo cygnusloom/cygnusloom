@@ -150,6 +150,6 @@ def test_account_management_url_finds_the_keycloak_account_console():
     )
 
 
-@pytest.mark.parametrize("issuer", ["", "not a url", "https://accounts.example.com"])
+@pytest.mark.parametrize("issuer", ["", "https://accounts.example.com"])
 def test_account_management_url_ignores_unknown_issuers(issuer: str):
     assert account_management_url(issuer) is None

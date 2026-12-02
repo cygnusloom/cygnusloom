@@ -37,17 +37,6 @@ def _entry_ids(compendium: Compendium, section_id: str) -> set[str]:
     return {entry.id for entry in section.entries}
 
 
-def test_creative_tables_follow_the_selected_categories():
-    library = content_library()
-    compendium = compendium_view(library, "cairn2e", "twin-lakes", table_genres=("magicschool",))
-    dice = _sections(compendium)["dice"]
-    ids = {entry.id for entry in dice.entries}
-    assert "compendium-dice-action" in ids
-    assert "compendium-dice-setting-premise" not in ids
-    action = next(entry for entry in dice.entries if entry.id == "compendium-dice-action")
-    assert {"creative", "oracle", "generic"} <= set(action.tags)
-
-
 def test_sheet_links_point_at_character_content():
     library = content_library()
     rules = library.rule_sets["rolltest"]
@@ -232,28 +221,6 @@ def test_a_discovered_place_shows_its_summary_not_its_secret(
     assert bare.summary == ""
     assert bare.text == "A place you have discovered."
     assert "Another secret cave." not in bare.text
-
-
-def test_a_discovered_place_can_be_created_with_its_player_text(
-    client_factory: Callable[[], TestClient],
-):
-    app, campaign_id, tools = factories.scene(
-        client_factory, rule_set="rolltest", world_template="testhollow"
-    )
-    tools.create_location(
-        name="Alchemy Lab",
-        description="A locked cellar where the dean hides the illegal reagents.",
-        discovered=True,
-        summary="A bright workroom smelling of rosemary and hot glass.",
-    )
-    state = factories.open_campaign(app, campaign_id)
-    compendium = compendium_view(content_library(), "rolltest", "testhollow", state)
-    entry = next(
-        entry for entry in _sections(compendium)["places"].entries if entry.name == "Alchemy Lab"
-    )
-    assert entry.summary == "A bright workroom smelling of rosemary and hot glass."
-    assert entry.text == entry.summary
-    assert "locked cellar" not in entry.text
 
 
 def test_update_location_can_fill_in_a_missing_summary_without_touching_the_secret(

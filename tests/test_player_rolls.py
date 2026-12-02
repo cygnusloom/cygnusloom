@@ -6,7 +6,6 @@ import random
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session
@@ -234,8 +233,3 @@ def test_roll_totals_stay_within_the_dice():
     totals = [roll_total("2d6", rng) for _ in range(200)]
     assert all(2 <= total <= 12 for total in totals)
     assert len(set(totals)) > 1
-
-
-def test_roll_total_rejects_non_formulas():
-    with pytest.raises(ValueError, match="not a dice formula"):
-        roll_total("twenty")

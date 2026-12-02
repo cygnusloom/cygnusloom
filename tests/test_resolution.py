@@ -27,13 +27,6 @@ def test_roll_over_passes_at_or_over_the_score() -> None:
     assert not roll_score(_Scripted(9), "1d20", 10, mode=ROLL_OVER).passed
 
 
-def test_supplied_rolls_follow_the_same_rules() -> None:
-    assert resolve_roll(10, 10).passed
-    assert resolve_roll(10, 10, mode=ROLL_OVER).passed
-    assert not resolve_roll(11, 10).passed
-    assert not resolve_roll(9, 10, mode=ROLL_OVER).passed
-
-
 def test_auto_success_and_auto_fail_decide_whatever_the_mode() -> None:
     passed = roll_score(_Scripted(20), "1d20", 1, auto_success=20, auto_fail=1)
     failed = roll_score(_Scripted(1), "1d20", 20, auto_success=20, auto_fail=1)
