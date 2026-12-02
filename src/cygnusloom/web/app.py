@@ -23,6 +23,7 @@ from cygnusloom.llm.catalog import ModelCatalog
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.llm.registry import ProviderFactory
 from cygnusloom.services.common import NotFound
+from cygnusloom.tls import warm_tls_context
 from cygnusloom.web.accounts import router as accounts_router
 from cygnusloom.web.admin import router as admin_router
 from cygnusloom.web.campaigns import router as campaigns_router
@@ -59,6 +60,7 @@ def create_app(
     to reuse an already-loaded library, and `oidc_provider` to bypass a live identity provider."""
     if not settings.secret_key:
         raise RuntimeError("CYGNUSLOOM_SECRET_KEY is required")
+    warm_tls_context()
     app = FastAPI(title="Cygnus Loom")
     app.state.settings = settings
     app.state.engine = make_engine(settings.database_url)

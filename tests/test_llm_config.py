@@ -10,6 +10,7 @@ from cygnusloom.db.models import LlmModel
 from cygnusloom.db.session import create_schema, make_engine
 from cygnusloom.llm.base import LLMError
 from cygnusloom.llm.catalog import ModelCatalog, decrypt_api_key
+from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.llm.registry import ProviderFactory
 from cygnusloom.services.common import Conflict, InvalidInput
 
@@ -32,6 +33,25 @@ def test_a_provider_that_cannot_be_built_is_reported_as_an_llm_error(settings: S
 
     assert "provider 'ollama' could not start" in str(found.value)
     assert "SSLError" in str(found.value)
+
+
+def test_a_one_time_tls_failure_rebuilds_the_provider(settings: Settings):
+    """The first TLS context in a process can fail once; the next attempt works."""
+
+    attempts = []
+
+    class OnceFailingFactory(ProviderFactory):
+        def _build(self, *_args):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise ssl.SSLError("unknown error (_ssl.c:3036)")
+            return FakeProvider()
+
+    provider, model = OnceFailingFactory(settings)("ollama/test-model")
+
+    assert isinstance(provider, FakeProvider)
+    assert model == "test-model"
+    assert len(attempts) == 2
 
 
 def test_environment_models_seed_the_catalog_once(settings: Settings):

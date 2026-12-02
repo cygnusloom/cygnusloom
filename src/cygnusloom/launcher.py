@@ -23,6 +23,7 @@ from alembic import command as alembic_command
 from cygnusloom import __version__
 from cygnusloom.cli import migration_config
 from cygnusloom.desktop import DesktopUnavailable, run_window
+from cygnusloom.tls import warm_tls_context
 
 APP_TITLE = "Cygnus Loom"
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -378,6 +379,10 @@ def play(
     log_path = _configure_logging(root, level)
     _install_exception_logging()
     log = logging.getLogger(__name__)
+    # The window and the local server share this process. Create the first TLS context on the
+    # main thread, before the server thread starts, so a host OpenSSL configuration quirk cannot
+    # surface as a provider that fails to start on the first turn.
+    warm_tls_context()
     log.info("Cygnus Loom %s starting; data folder %s; log file %s", __version__, root, log_path)
     server: _Server | None = None
     thread: threading.Thread | None = None
