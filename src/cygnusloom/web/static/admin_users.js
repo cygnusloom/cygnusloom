@@ -2,18 +2,20 @@
   const fields = [...document.querySelectorAll("[data-user-search]")];
   if (!fields.length) return;
 
+  // Display names are player-chosen and may be blank; an email is not unique, so the account
+  // number is the unambiguous fallback.
   const nameFor = (user) => {
     const name = (user.display_name || "").trim();
-    const email = (user.email || "").trim();
-    const subject = (user.subject || "").trim();
-    return name || email || subject || `Account ${user.id}`;
+    return name || `Account #${user.id}`;
   };
 
   const metaFor = (user) => {
-    const parts = [`#${user.id}`];
+    const parts = [];
     const name = (user.display_name || "").trim();
     const email = (user.email || "").trim();
     const subject = (user.subject || "").trim();
+    // The fallback label already carries the number, so do not print it twice.
+    if (name) parts.push(`#${user.id}`);
     if (email && email !== name) parts.push(email);
     if (subject && subject !== email && subject !== name) parts.push(subject);
     if (Number(user.campaigns) === 1) parts.push("1 campaign");

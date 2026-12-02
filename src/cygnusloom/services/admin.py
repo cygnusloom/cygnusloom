@@ -7,6 +7,7 @@ provider, and records every administrative change in an append-only audit table.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -46,7 +47,7 @@ class UserSummary:
 @dataclass(frozen=True)
 class CampaignSummary:
     campaign: Campaign
-    owner_email: str
+    owner: User
     event_count: int
     last_event_at: datetime | None
 
@@ -152,7 +153,7 @@ def dashboard(engine: Engine) -> Dashboard:
             db,
             select(
                 Campaign,
-                User.email,
+                User,
                 func.coalesce(stats.c.events, 0),
                 stats.c.last_event_at,
             )
@@ -178,11 +179,11 @@ def _campaign_summaries(db, statement) -> tuple[CampaignSummary, ...]:
     return tuple(
         CampaignSummary(
             campaign=campaign,
-            owner_email=owner_email,
+            owner=owner,
             event_count=int(event_count),
             last_event_at=last_event_at,
         )
-        for campaign, owner_email, event_count, last_event_at in db.exec(statement).all()
+        for campaign, owner, event_count, last_event_at in db.exec(statement).all()
     )
 
 
@@ -249,7 +250,7 @@ def user_detail(engine: Engine, user_id: int) -> UserDetail:
         rows = db.exec(
             select(
                 Campaign,
-                User.email,
+                User,
                 func.coalesce(stats.c.events, 0),
                 stats.c.last_event_at,
             )
@@ -261,11 +262,11 @@ def user_detail(engine: Engine, user_id: int) -> UserDetail:
         campaigns = tuple(
             CampaignSummary(
                 campaign=campaign,
-                owner_email=owner_email,
+                owner=owner,
                 event_count=int(event_count),
                 last_event_at=last_event_at,
             )
-            for campaign, owner_email, event_count, last_event_at in rows
+            for campaign, owner, event_count, last_event_at in rows
         )
         audit_rows = (
             db.execute(
@@ -321,7 +322,7 @@ def search_campaigns(
         statement = (
             select(
                 Campaign,
-                User.email,
+                User,
                 func.coalesce(stats.c.events, 0),
                 stats.c.last_event_at,
             )
@@ -642,6 +643,20 @@ def delete_campaign(engine: Engine, actor: User, campaign_id: int, *, ip: str = 
         details={"name": name, "owner_id": owner_id},
         ip=ip,
     )
+
+
+def actor_accounts(engine: Engine, entries: Iterable[AdminAudit]) -> dict[int, User]:
+    """The current accounts behind audit actors, so pages can show display names.
+
+    An audit row keeps its actor email as a snapshot. The email is not unique, so the account
+    ID stays the identity; an actor that has since been deleted has no live account to look up.
+    """
+    actor_ids = {entry.actor_id for entry in entries if entry.actor_id}
+    if not actor_ids:
+        return {}
+    with session_scope(engine) as db:
+        users = db.exec(select(User).where(User.id.in_(actor_ids))).scalars().all()
+    return {int(user.id): user for user in users if user.id is not None}
 
 
 def audit_entries(

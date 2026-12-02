@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "admin/_macros.html" import account_address, account_name %}
 {% block title %}Accounts · Administration{% endblock %}
 {% block content %}
   {% include "admin/nav.html" %}
@@ -24,6 +25,7 @@
     </form>
     <p class="muted">Search by account ID, email, display name, or identity-provider subject. Suggestions open the matching account.</p>
     {% if rows %}
+      <div class="table-wrap">
       <table>
         <thead>
           <tr><th>ID</th><th>Account</th><th>Roles</th><th>Status</th>{% if not single_player %}<th>Credits</th>{% endif %}<th>Campaigns</th><th>Sessions</th><th>Last sign-in</th><th>Created</th></tr>
@@ -33,8 +35,8 @@
             <tr>
               <td class="mono">{{ row.user.id }}</td>
               <td>
-                <a href="/admin/users/{{ row.user.id }}">{{ row.user.email or row.user.subject }}</a>
-                {% if row.user.display_name %}<div class="muted">{{ row.user.display_name }}</div>{% endif %}
+                <a href="/admin/users/{{ row.user.id }}">{{ account_name(row.user) }}</a>
+                <div class="muted">{{ account_address(row.user) }}</div>
               </td>
               <td>{% for role in row.user.roles|roles %}<span class="tag">{{ role }}</span>{% endfor %}</td>
               <td>{{ "disabled" if row.user.disabled else "active" }}</td>
@@ -47,6 +49,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       <p class="pager">
         {% if page > 1 %}<a href="/admin/users?q={{ query|urlencode }}&status={{ status|urlencode }}&page={{ page - 1 }}">Previous</a>{% endif %}
         <span>Page {{ page }} of {{ pages }}</span>

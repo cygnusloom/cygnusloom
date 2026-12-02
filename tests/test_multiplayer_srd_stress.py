@@ -81,6 +81,11 @@ def _account_id(app: FastAPI, email: str) -> int:
         return session.exec(select(User).where(User.email == email)).one().id
 
 
+def _account_name(app: FastAPI, email: str) -> str:
+    with Session(app.state.engine) as session:
+        return session.exec(select(User).where(User.email == email)).one().display_name
+
+
 def _party(
     client_factory: Callable[[], TestClient], size: int = len(EMAILS)
 ) -> tuple[list[TestClient], int]:
@@ -162,9 +167,11 @@ def test_a_full_table_shares_one_srd_campaign(client_factory: Callable[[], TestC
     clients, campaign_id = _party(client_factory)
     app = clients[0].app
     account_ids = [_account_id(app, email) for email in EMAILS]
+    account_names = [_account_name(app, email) for email in EMAILS]
 
     members = list_members(app.state.engine, campaign_id)
-    assert [member.display_name for member in members] == [email.split("@")[0] for email in EMAILS]
+    assert [member.display_name for member in members] == account_names
+    assert all(name and "@" not in name for name in account_names)
     assert [member.character for member in members] == NAMES
     assert all(member.owner is (index == 0) for index, member in enumerate(members))
 
@@ -217,7 +224,7 @@ def test_a_full_table_shares_one_srd_campaign(client_factory: Callable[[], TestC
     # under the account's public name rather than its email.
     conversation = json.dumps(fake.calls)
     assert "Several players share this campaign" in conversation
-    assert f"{NAMES[-1]} ({EMAILS[-1].split('@')[0]})" in conversation
+    assert f"{NAMES[-1]} ({account_names[-1]})" in conversation
     assert all(email not in conversation for email in EMAILS)
 
 
@@ -226,6 +233,7 @@ def test_an_srd_fight_moves_between_players_in_initiative_order(
 ):
     clients, campaign_id = _party(client_factory, size=5)
     account_ids = [_account_id(app, email) for email in EMAILS[:5]]
+    account_names = [_account_name(app, email) for email in EMAILS[:5]]
     player_names = NAMES[:5]
     _start_srd_fight(app, campaign_id, player_names)
 
@@ -246,7 +254,7 @@ def test_an_srd_fight_moves_between_players_in_initiative_order(
         for viewer_index, client in enumerate(clients):
             status = client.get(f"/campaigns/{campaign_id}/turn-status").json()
             assert (status["actor"], status["actor_id"]) == (
-                EMAILS[index].split("@")[0],
+                account_names[index],
                 account_ids[index],
             )
             page = client.get(f"/campaigns/{campaign_id}").text
@@ -310,6 +318,7 @@ def test_the_live_stream_follows_an_srd_turn_handoff(
     monkeypatch.setattr(campaigns_web, "EVENT_POLL_SECONDS", 0.01)
     _clients, campaign_id = _party(client_factory, size=3)
     account_ids = [_account_id(app, email) for email in EMAILS[:3]]
+    account_names = [_account_name(app, email) for email in EMAILS[:3]]
     player_names = NAMES[:3]
     _start_srd_fight(app, campaign_id, player_names)
 
@@ -324,12 +333,12 @@ def test_the_live_stream_follows_an_srd_turn_handoff(
 
     first, second = asyncio.run(handoff())
     assert (first["actor"], first["actor_id"]) == (
-        EMAILS[0].split("@")[0],
+        account_names[0],
         account_ids[0],
     )
     assert second["event"] > first["event"]
     assert (second["actor"], second["actor_id"]) == (
-        EMAILS[1].split("@")[0],
+        account_names[1],
         account_ids[1],
     )
 

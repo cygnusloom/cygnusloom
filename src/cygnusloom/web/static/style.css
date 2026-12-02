@@ -1271,6 +1271,12 @@ dialog.choice-dialog[open] { display: flex; flex-direction: column; }
 .context-part pre { margin: 0.35rem 0 0; padding: 0.5rem 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); border-radius: 4px; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; }
 
 table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+/* A wide table scrolls inside its own box instead of stretching the page. The wrapping box
+   keeps its min-content width at zero, so a grid or card can shrink around it. Tables with
+   five or more columns keep a readable floor rather than squeezing every cell; the wrapper
+   scrolls when the card is narrower. */
+.table-wrap { overflow-x: auto; min-width: 0; }
+.table-wrap > table:has(thead th:nth-child(5)) { min-width: 52rem; }
 th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .mono { font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
@@ -1288,7 +1294,7 @@ th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-s
 .admin-nav { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .admin-nav a { color: var(--muted); text-decoration: none; }
 .admin-nav a:hover { color: var(--text); }
-.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr)); gap: 1rem; margin-top: 1rem; }
 .admin-grid .card { margin: 0; }
 .admin-search { display: flex; gap: 0.5rem; align-items: center; margin-top: 1rem; }
 .admin-search input { flex: 1; }
@@ -1326,6 +1332,9 @@ th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-s
 .cost-calculator .heading h2 { margin: 0; font-size: 1.1rem; }
 .calculator-peak { margin: 1rem 0 0; padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
 .calculator-peak legend { padding: 0 0.35rem; color: var(--muted); }
+/* A fieldset defaults to a min-content floor, which would push the price table (and the dialog)
+   wider than a phone. Let the table's own scroll box take the squeeze. */
+.cost-calculator fieldset { min-width: 0; }
 .calculator-timefields { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .calculator-timefields label { flex: 1 1 10rem; margin: 0; }
 .calculator-peak p:last-child { margin-bottom: 0; }
@@ -1487,6 +1496,11 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 
   .admin-search { flex-wrap: wrap; align-items: stretch; }
   .admin-search input { flex: 1 1 100%; }
+  /* Phones always stack the dashboard cards; a 24rem track would be wider than the screen. */
+  .admin-grid { grid-template-columns: minmax(0, 1fr); }
+  /* The account searcher is wrapped for its suggestion list; give that wrapper a full row so
+     the field does not shrink to a sliver beside the status select. */
+  .admin-search .user-search { flex: 1 1 100%; }
   .admin-search select { flex: 1 1 auto; min-width: 0; }
   .pager { flex-wrap: wrap; gap: 0.5rem 1rem; }
 

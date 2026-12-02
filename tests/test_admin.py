@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -31,6 +32,7 @@ def _user(
     roles: tuple[str, ...] = (),
     disabled: bool = False,
     subject: str | None = None,
+    display_name: str | None = None,
 ) -> User:
     with Session(engine) as db:
         user = User(
@@ -38,7 +40,7 @@ def _user(
             subject=subject or email,
             email=email,
             email_verified=True,
-            display_name=email.split("@", 1)[0],
+            display_name=email.split("@", 1)[0] if display_name is None else display_name,
             roles=encode_roles(roles),
             disabled=disabled,
         )
@@ -322,6 +324,116 @@ def test_admin_panel_requires_confirmation_text(settings: Settings):
     assert response.status_code == 303
     with Session(engine) as db:
         assert db.get(User, target.id) is not None
+
+
+def test_a_new_test_account_gets_a_generated_display_name(settings: Settings):
+    engine = _engine(settings)
+    user = get_or_create_test_user(engine, "ada@example.com")
+    assert re.fullmatch(r"[A-Z][a-z]+ [A-Z][a-z]+ \d{4}", user.display_name)
+
+    again = get_or_create_test_user(engine, "ada@example.com")
+    assert again.display_name == user.display_name
+
+
+def test_an_email_derived_test_account_name_is_repaired_but_a_chosen_one_is_kept(
+    settings: Settings,
+):
+    engine = _engine(settings)
+    user = get_or_create_test_user(engine, "ada@example.com")
+    with Session(engine) as db:
+        row = db.get(User, user.id)
+        row.display_name = "ada"
+        db.add(row)
+        db.commit()
+
+    repaired = get_or_create_test_user(engine, "ada@example.com")
+    assert repaired.display_name != "ada"
+    assert "@" not in repaired.display_name
+
+    with Session(engine) as db:
+        row = db.get(User, user.id)
+        row.display_name = "Ada Lovelace"
+        db.add(row)
+        db.commit()
+
+    kept = get_or_create_test_user(engine, "ada@example.com")
+    assert kept.display_name == "Ada Lovelace"
+
+
+def test_admin_account_views_lead_with_display_names_and_keep_shared_emails_apart(
+    settings: Settings,
+):
+    client = _admin_client(settings)
+    register(client, "admin@example.com")
+    engine = client.app.state.engine
+    named = _user(engine, "shared@example.com", subject="first", display_name="Tamsin Reed 9911")
+    unnamed = _user(engine, "shared@example.com", subject="second", display_name="")
+    _campaign(engine, named, "A Dark Night")
+
+    page = client.get("/admin/users")
+    assert f'href="/admin/users/{named.id}">Tamsin Reed 9911</a>' in page.text
+    assert f'href="/admin/users/{unnamed.id}">Account #{unnamed.id}</a>' in page.text
+    assert page.text.count("shared@example.com") >= 2
+
+    campaigns = client.get("/admin/campaigns")
+    assert f'href="/admin/users/{named.id}">Tamsin Reed 9911</a>' in campaigns.text
+    assert f"Account #{named.id} · shared@example.com" in campaigns.text
+
+    dashboard = client.get("/admin")
+    assert "Tamsin Reed 9911" in dashboard.text
+    assert f"Account #{named.id} · shared@example.com" in dashboard.text
+
+
+def test_an_audit_row_names_its_actor_with_the_display_name_and_account_id(
+    settings: Settings,
+):
+    client = _admin_client(settings)
+    register(client, "admin@example.com")
+    engine = client.app.state.engine
+    actor = _user(engine, "shared@example.com", subject="actor", display_name="Tamsin Reed 9911")
+    target = _user(engine, "target@example.com")
+    service.record_audit(
+        engine,
+        actor=actor,
+        action="user.disabled",
+        target_type="user",
+        target_id=str(target.id),
+    )
+
+    page = client.get("/admin/audit")
+    assert "Tamsin Reed 9911" in page.text
+    assert f"Account #{actor.id} · shared@example.com" in page.text
+
+
+def test_deleting_an_account_requires_its_unique_account_id(settings: Settings):
+    client = _admin_client(settings)
+    register(client, "admin@example.com")
+    engine = client.app.state.engine
+    first = _user(engine, "shared@example.com", subject="first", display_name="First Person 1111")
+    second = _user(
+        engine, "shared@example.com", subject="second", display_name="Second Person 2222"
+    )
+
+    token = csrf_token(client, f"/admin/users/{first.id}")
+    email_attempt = client.post(
+        f"/admin/users/{first.id}/delete",
+        data={"csrf_token": token, "confirm": "shared@example.com"},
+        follow_redirects=False,
+    )
+    assert email_attempt.status_code == 303
+    with Session(engine) as db:
+        assert db.get(User, first.id) is not None
+
+    token = csrf_token(client, f"/admin/users/{first.id}")
+    deleted = client.post(
+        f"/admin/users/{first.id}/delete",
+        data={"csrf_token": token, "confirm": str(first.id)},
+        follow_redirects=False,
+    )
+    assert deleted.status_code == 303
+    with Session(engine) as db:
+        assert db.get(User, first.id) is None
+        assert db.get(User, second.id) is not None
 
 
 def test_audit_page_shows_admin_actions(settings: Settings):
@@ -690,7 +802,7 @@ def test_admin_delete_prompts_offer_their_names_to_copy(settings: Settings):
     campaign = _campaign(engine, target, "A Dark Night")
 
     assert 'data-copy="A Dark Night"' in client.get(f"/admin/campaigns/{campaign.id}").text
-    assert 'data-copy="target@example.com"' in client.get(f"/admin/users/{target.id}").text
+    assert f'data-copy="{target.id}"' in client.get(f"/admin/users/{target.id}").text
     assert 'data-copy="fake/scripted"' in client.get("/admin/models").text
 
 

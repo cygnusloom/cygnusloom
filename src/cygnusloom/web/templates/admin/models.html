@@ -87,6 +87,7 @@
         <p class="muted" data-calc-status role="status">Loading reported usage…</p>
         <p class="form-error" data-calc-error hidden></p>
         <div class="calculator-usage" data-calc-usage hidden>
+          <div class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -117,10 +118,12 @@
               </tr>
             </tbody>
           </table>
+          </div>
           <p class="muted" data-calc-averages hidden></p>
         </div>
         <fieldset class="calculator-prices">
           <legend>Token prices per 1M tokens</legend>
+          <div class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -147,6 +150,7 @@
               </tr>
             </tbody>
           </table>
+          </div>
         </fieldset>
         <p class="muted" data-calc-save-status role="status" hidden></p>
         <dl class="details calculator-results">
@@ -366,6 +370,7 @@
       {% endif %}
     </p>
     {% if usage %}
+      <div class="table-wrap">
       <table class="usage-table">
         <thead>
           <tr>
@@ -406,6 +411,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="muted">No replies have been measured yet.</p>
     {% endif %}

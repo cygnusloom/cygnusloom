@@ -85,6 +85,20 @@ def _initial_display_name(claims: IdentityClaims) -> str:
     return clean_display_name(claims.display_name) or random_display_name()
 
 
+def _test_account_display_name(email: str, current: str = "") -> str:
+    """The public name for a development account.
+
+    This account used to be named after the email's local part, which is wrong: a display name is
+    what other players and the GM see. Repair that legacy value on the next sign-in, and leave a
+    name the account chose alone.
+    """
+    name = clean_display_name(current)
+    local_part = email.split("@", 1)[0].strip()
+    if name and name.lower() != local_part.lower():
+        return name
+    return random_display_name()
+
+
 class AccountDisabled(Exception):
     """The account exists but a Cygnus Loom administrator has suspended it."""
 
@@ -199,16 +213,15 @@ def get_or_create_test_user(
                 subject=email,
                 email=email,
                 email_verified=True,
-                display_name=clean_display_name(email.split("@", 1)[0]) or random_display_name(),
+                # A display name is chosen by the player, seeded from the provider's name, or
+                # generated. It is never taken from the email: other players see this name.
+                display_name=_test_account_display_name(email),
                 roles=encode_roles(roles or ()),
             )
             db.add(user)
         else:
             user.email = email
-            if not clean_display_name(user.display_name):
-                user.display_name = (
-                    clean_display_name(email.split("@", 1)[0]) or random_display_name()
-                )
+            user.display_name = _test_account_display_name(email, user.display_name)
             if roles is not None:
                 user.roles = encode_roles(roles)
         user.last_login_at = utcnow()
