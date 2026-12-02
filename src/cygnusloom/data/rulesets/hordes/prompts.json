@@ -177,5 +177,10 @@
     "id": "scenario_start",
     "step": "state",
     "text": "The campaign scenario, shown in the world state, says only where play begins. Holed Up opens with the party in a small base they already hold: build it, give it one fragile improvement and a few days of stores, and open on something that cannot wait. On the Go opens with the party living out of a small camper: create it with create_vehicle using the rv, give it the party's stores packed into it, park it where they sleep, and if the opening hangs on the vehicle failing, pass the fault it already has (a failing starter, a dead battery) rather than only describing it. Open on a road pressure that cannot wait. The scenario is a starting point, not a rule: after the opening the story may leave the base or the road behind, and the GM never enforces it."
+  },
+  {
+    "type": "prompt",
+    "id": "world_map_roads",
+    "disabled": true
   }
 ]

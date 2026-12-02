@@ -28,8 +28,17 @@ def test_the_state_prompt_says_an_entity_argument_is_a_ref():
     place the contract reaches the model.
     """
     prompt = state_instruction(rules_for())
-    assert "takes its ref, never its name" in prompt
+    assert "takes its ref" in prompt
     assert "find gives you one" in prompt
+    assert "A name is accepted only where it names one thing" in prompt
+
+
+def test_the_state_prompt_says_a_result_repeats_the_refs_it_used():
+    """A result echoes the display names it acted on, and the model writes its next call from
+    them; the handles ride along under `refs` so the next call can copy them."""
+    prompt = state_instruction(rules_for())
+    assert "repeats the ref of each thing" in prompt
+    assert "copy those refs into your next calls" in prompt
 
 
 def test_the_state_prompt_says_a_new_ref_comes_back_with_the_results():

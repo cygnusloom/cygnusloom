@@ -10,6 +10,7 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, is_dataclass, replace
+from dataclasses import field as dataclass_field
 from typing import Any
 
 from cygnusloom.content.library import (
@@ -185,8 +186,10 @@ _CHARACTER_OPTIONS_SCHEMA = {
     ),
     "additionalProperties": True,
 }
-# Short choice lists are cheaper to keep than to have the model guess and retry a tool round.
-_WIRE_SMALL_ENUM = 20
+# Short choice lists are cheaper to keep than to have the model guess and retry a tool round. The
+# line is set to hold a tool's whole fixed vocabulary — `find`'s kinds are the longest at 21 — and
+# stays far below a rule set's content ids, which the lookup tools hand out one call at a time.
+_WIRE_SMALL_ENUM = 24
 
 
 @dataclass(frozen=True)
@@ -251,6 +254,10 @@ class ChoiceAnswer:
 class ToolRun:
     output: str
     activity: str | None
+    # The handle behind each ref argument the call used, by argument name. The message the model
+    # reads carries them (see `turns._tool_ran`), which is what lets it copy a handle into its
+    # next call instead of writing the name it just read.
+    refs: Mapping[str, str] = dataclass_field(default_factory=dict)
 
 
 def tool_specs(
@@ -676,7 +683,8 @@ async def run_tool(
     if problem:
         return ToolRun(_error(problem), None)
     ctx = _asking_context(ctx, reaction_confirmed)
-    problem = _resolve_refs(tool, arguments, ctx)
+    handles: dict[str, str] = {}
+    problem = _resolve_refs(tool, arguments, ctx, handles)
     if problem:
         return ToolRun(_error(problem), None)
     if ctx is not None and not _allowed_after_refusal(tool):
@@ -690,7 +698,7 @@ async def run_tool(
                 None,
             )
     if tool.player_input is None:
-        return await _run_checked(tool, arguments, ctx)
+        return await _run_checked(tool, arguments, ctx, handles)
     character_param = tool.player_input.character_param
     character = str(arguments.get(character_param, "") or "") if character_param else ""
     if answer is None:
@@ -712,7 +720,7 @@ async def run_tool(
             # tool rolls its own dice, exactly as it does for an NPC, and a reroll reaction the
             # rule set would hand back to the player is finished here as well.
             arguments.pop(PROMPT_ARGUMENT, None)
-            checked = await _run_checked(tool, arguments, ctx)
+            checked = await _run_checked(tool, arguments, ctx, handles)
             return checked if isinstance(checked, Ask) else _gm_answers(checked, ctx)
         shown = dict(arguments)
         if tool.player_input.dice_param:
@@ -773,7 +781,7 @@ async def run_tool(
         arguments[tool.player_input.param] = answer.total
     if tool.player_input.weapon_roll_param is not None:
         arguments[tool.player_input.weapon_roll_param] = answer.total
-    result = await _run_checked(tool, arguments, ctx)
+    result = await _run_checked(tool, arguments, ctx, handles)
     if isinstance(result, Ask):
         return result
     # A check or save reaction that rerolls waits for the player's own roll, not the engine's.
@@ -852,12 +860,15 @@ def _reported_roll_answer(
 
 
 async def _run_checked(
-    tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
+    tool: ToolCall,
+    arguments: dict[str, Any],
+    ctx: ToolContext | None,
+    refs: Mapping[str, str] | None = None,
 ) -> ToolRun | Ask:
     """Run a tool, turning an engine reaction choice into the player's prompt. Nothing has been
     spent when the choice is raised: the engine asks before it records anything."""
     try:
-        return await _call(tool, arguments, ctx)
+        return await _call(tool, arguments, ctx, refs)
     except ReactionChoice as choice:
         return _reaction_choice_ask(choice)
 
@@ -1202,7 +1213,12 @@ def _bound_arguments(tool: ToolCall, arguments: Mapping[str, Any]) -> dict[str, 
     return call_arguments
 
 
-async def _call(tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None) -> ToolRun:
+async def _call(
+    tool: ToolCall,
+    arguments: dict[str, Any],
+    ctx: ToolContext | None,
+    refs: Mapping[str, str] | None = None,
+) -> ToolRun:
     call_arguments = _bound_arguments(tool, arguments)
     if tool.world_method is not None:
         if ctx is None:
@@ -1243,6 +1259,27 @@ async def _call(tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | No
     return ToolRun(
         json.dumps(result, separators=(",", ":"), ensure_ascii=False),
         _activity(tool, arguments, result),
+        dict(refs or {}),
+    )
+
+
+def output_with_refs(output: str, refs: Mapping[str, str]) -> str:
+    """A tool result as the model reads it, naming the handle behind every ref it used.
+
+    The model writes its next call from what it just read, and a result that says only
+    `{"speaker": "Pell Tallow"}` invites it to name that speaker again. Repeating the handle the
+    call itself used puts it in front of the model at the moment it needs it, which is the one
+    place a name-to-ref mistake can be caught before it is made.
+    """
+    if not refs:
+        return output
+    payload = _json_object(output)
+    if not isinstance(payload, dict) or "error" in payload:
+        return output
+    return json.dumps(
+        {**payload, "refs": {**payload.get("refs", {}), **refs}},
+        separators=(",", ":"),
+        ensure_ascii=False,
     )
 
 
@@ -1363,7 +1400,10 @@ def _resolved(
 
 
 def _resolve_refs(
-    tool: ToolCall, arguments: dict[str, Any], ctx: ToolContext | None
+    tool: ToolCall,
+    arguments: dict[str, Any],
+    ctx: ToolContext | None,
+    handles: dict[str, str] | None = None,
 ) -> str | None:
     """Turn every ref argument into the name or id the tool's handler expects.
 
@@ -1388,6 +1428,8 @@ def _resolve_refs(
                 resolved = resolver(value.strip(), str(prop["ref_kind"]))
             except InvalidInput as exc:
                 return str(exc)
+            if handles is not None:
+                handles[key] = value.strip()
             if prop.get(PASS_REF_KEY):
                 # The handler changes the name, so it is given the handle that names the thing
                 # rather than the name it currently has.
@@ -1406,16 +1448,18 @@ def _resolve_refs(
             # A plain array of handles, such as the characters a service is bought for.
             if resolver is None:
                 return f"the tool {tool.name!r} has nowhere to look up a ref"
-            resolved: list[Any] = []
+            collected: list[Any] = []
             for entry in value:
                 if not isinstance(entry, str) or not entry.strip():
-                    resolved.append(entry)
+                    collected.append(entry)
                     continue
                 try:
-                    resolved.append(resolver(entry.strip(), str(items["ref_kind"])))
+                    collected.append(resolver(entry.strip(), str(items["ref_kind"])))
                 except InvalidInput as exc:
                     return str(exc)
-            arguments[key] = resolved
+            if handles is not None:
+                handles[key] = ", ".join(entry.strip() for entry in value)
+            arguments[key] = collected
             continue
         inner = items.get("properties")
         if not isinstance(inner, Mapping):

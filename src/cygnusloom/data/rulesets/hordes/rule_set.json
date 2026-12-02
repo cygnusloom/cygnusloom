@@ -88,6 +88,7 @@
       "dungeon": false,
       "combat": true,
       "combat_mode": "moves",
+      "roads": true,
       "social": [
         "conditions",
         "counters",

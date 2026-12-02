@@ -13,7 +13,7 @@ import json
 import pytest
 
 from cygnusloom.content.library import DATA_DIR, ContentLibrary
-from cygnusloom.services.tools import tool_specs
+from cygnusloom.services.tools import WIRE_TOOL_SCHEMA_MODES, tool_specs, wire_tool_specs
 from cygnusloom.services.world import WorldTools
 from tests.conftest import bundled_library
 from tests.support import content_tree
@@ -117,6 +117,65 @@ def test_item_size_choices_come_from_each_rulesets_item_data() -> None:
                 continue
             size = call.parameters["properties"]["size"]
             assert size["enum"] == list(rule_set.item_sizes), (rule_set_id, tool_id)
+
+
+@pytest.mark.parametrize("rule_set_id", RULE_SETS)
+def test_find_states_the_kinds_it_accepts_on_the_wire(rule_set_id: str) -> None:
+    """`find` is how every other tool's argument is looked up, so nothing can look it up itself: the
+    wire schema is the only place a model can read its kinds. A kind it has to guess is a refused
+    call, so every wire mode names them, as an enum or in the description.
+
+    A live run wrote `kind: location` for `place` and lost a round to it; that is the failure this
+    guards."""
+    calls = bundled_library().rule_sets[rule_set_id].tool_calls
+    kinds = list(calls["find"].parameters["properties"]["kind"]["enum"])
+    for mode in WIRE_TOOL_SCHEMA_MODES:
+        wired = {
+            spec["function"]["name"]: spec["function"]["parameters"]
+            for spec in wire_tool_specs(calls, mode=mode) or []
+        }
+        kind = wired["find"]["properties"]["kind"]
+        stated = kind.get("enum") or [
+            option for option in kinds if option in str(kind.get("description", ""))
+        ]
+        assert stated == kinds, f"{mode} hides {sorted(set(kinds) - set(stated))}"
+
+
+@pytest.mark.parametrize("rule_set_id", RULE_SETS)
+def test_only_a_ruleset_that_asks_for_roads_is_offered_them(rule_set_id: str) -> None:
+    """A road's kind comes from the rule set's own roads, so a rule set with none can only refuse
+    the call: live play spent two of them in one turn, inventing a kind for each. Roads are
+    therefore a capability, not a default — core authors the tools and a rule set opts in by
+    declaring `roads` and defining its kinds."""
+    rule_set = bundled_library().rule_sets[rule_set_id]
+    road_tools = {"create_road", "update_road"}
+    offered = road_tools & set(rule_set.tool_calls)
+    if not rule_set.capabilities.roads:
+        assert offered == set(), rule_set_id
+        assert not rule_set.roads, rule_set_id
+        return
+    assert offered == road_tools, rule_set_id
+    assert rule_set.roads, rule_set_id
+
+
+def test_hordes_is_the_ruleset_that_draws_roads() -> None:
+    hordes = bundled_library().rule_sets["hordes"]
+    assert hordes.capabilities.roads
+    assert list(hordes.roads) == ["highway", "street", "track", "rail"]
+
+
+def test_the_road_prompt_is_shown_only_where_roads_are() -> None:
+    """A prompt that tells the GM to lay a road with create_road must not reach a rule set that is
+    not offered the tool. Hordes words its own roads prompt and turns off the core paragraph, so
+    what every road-drawing rule set shares is the sentence, not the fragment id."""
+    for rule_set_id in RULE_SETS:
+        rule_set = bundled_library().rule_sets[rule_set_id]
+        prompts = {fragment.id for fragment in rule_set.prompt_fragments}
+        assert "world_map" in prompts, rule_set_id
+        mentions = any("create_road" in fragment.text for fragment in rule_set.prompt_fragments)
+        assert mentions == rule_set.capabilities.roads, rule_set_id
+        if not rule_set.capabilities.roads:
+            assert "world_map_roads" not in prompts, rule_set_id
 
 
 @pytest.mark.parametrize("rule_set_id", RULE_SETS)

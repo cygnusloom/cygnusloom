@@ -28,10 +28,16 @@ def _basin(tools) -> None:
 
 def test_a_world_with_no_roads_says_the_road_is_narrated(client_factory):
     """A rule set that draws no roads cannot be given one, and telling the GM only that the kinds
-    are "none" made it try trail, road, and path in turn across three live sessions."""
+    are "none" made it try trail, road, and path in turn across three live sessions.
+
+    Roads are a rule set capability, so such a world is not offered the road tools at all; the
+    refusal is what a direct call gets."""
     _client, campaign_id = campaign_ready_fast(client_factory)
     tools = tools_for(_client.app, campaign_id)
     assert not rules_for().roads, "the neutral rule set draws no roads"
+    # Roads are a rule set capability, so a shipped world that draws none is not offered the tools.
+    assert "create_road" not in rules_for("dnd-srd-2024").tool_calls
+    assert "create_road" in rules_for(RULE_SET).tool_calls
 
     with pytest.raises(InvalidInput) as refused:
         tools.create_road("The Old Road", "trail", ROAD)
@@ -140,7 +146,9 @@ def test_a_local_map_can_be_restyled(client_factory):
 def test_the_world_map_page_draws_the_roads(client_factory):
     client, campaign_id, tools = _campaign(client_factory)
     _basin(tools)
-    tools.create_location("Nine Bridge", "A rail bridge over the narrows.", discovered=True, x=4, y=1)
+    tools.create_location(
+        "Nine Bridge", "A rail bridge over the narrows.", discovered=True, x=4, y=1
+    )
     tools.create_road("Route 9", "highway", ROAD, discovered=True)
     body = client.get(f"/campaigns/{campaign_id}").text
     assert 'class="map-road"' in body
