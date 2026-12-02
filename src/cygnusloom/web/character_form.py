@@ -455,8 +455,9 @@ def campaign_submission_from_form(
 def submission_from_form(
     spec: CharacterSpec, form: FormData, *, only_fields: Collection[str] | None = None
 ) -> dict[str, Any]:
-    """The arguments a player's form stands for. Every template, table, and choice must be
-    given: the player picks each one or rolls it with a dice button. Text fields may be blank.
+    """The arguments a player's form stands for. Every template, table, and mechanical choice
+    must be given: the player picks each one or rolls it with a dice button. Text fields and
+    flavor fields may be blank, and a blank flavor field is recorded empty rather than rolled.
     Groups the rule set does not define are left out, since the schema does not allow them.
     A blank skill or feature pick is left out, so `resolve` rolls it. `fields` limits the
     rule set's fields to the ones the form shows, such as a respec's mechanical fields.
@@ -516,6 +517,9 @@ def submission_from_form(
                 value = written
         if value:
             fields[field.id] = value
+        elif field.table is not None and field.flavor:
+            # A flavor detail may stay empty. The blank is recorded, so the field is not rolled.
+            fields[field.id] = ""
         elif field.table is not None:
             raise InvalidInput(f"Choose {field.name}")
     features: list[str] = []

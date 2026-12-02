@@ -5991,7 +5991,8 @@ def _field_value(
     rng: random.Random,
 ) -> str:
     """The value of a table field: the one given, or else rolled. A group roll picks a group
-    first, so the group picked is as likely as any other."""
+    first, so the group picked is as likely as any other. The given value wins even when it is
+    blank, so a flavor field a player left empty stays empty instead of being rolled."""
     options = allowed_options(spec, field_spec, fields)
     if field_spec.id in given_fields:
         value = given_fields[field_spec.id]

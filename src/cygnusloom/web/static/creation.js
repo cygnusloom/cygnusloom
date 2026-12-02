@@ -1747,9 +1747,9 @@
     const missing = [...form.querySelectorAll("[data-choice-panel]")].filter((panel) => {
       if (panel.closest("[hidden]")) return false;
       if (panel.querySelector('input[type="radio"]:checked') !== null) return false;
-      // A flavor table accepts the player's own words instead of one of its options.
-      const freeform = panel.querySelector('input[name$="-freeform"]');
-      if (freeform && freeform.value.trim() !== "") return false;
+      // A flavor table accepts the player's own words instead of one of its options, and it may
+      // stay empty: the server records the detail blank rather than rolling it.
+      if (panel.querySelector('input[name$="-freeform"]')) return false;
       return !(panel.dataset.optional === "true" && panel.dataset.required !== "true");
     });
     for (const panel of form.querySelectorAll("[data-choice-panel].is-missing")) {
