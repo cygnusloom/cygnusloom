@@ -682,6 +682,18 @@ def test_admin_model_page_requires_confirmation_to_delete(settings: Settings):
     assert "model.deleted" in client.get("/admin/audit").text
 
 
+def test_admin_delete_prompts_offer_their_names_to_copy(settings: Settings):
+    client = _admin_client(settings)
+    register(client, "admin@example.com")
+    engine = _engine(settings)
+    target = get_or_create_test_user(engine, "target@example.com")
+    campaign = _campaign(engine, target, "A Dark Night")
+
+    assert 'data-copy="A Dark Night"' in client.get(f"/admin/campaigns/{campaign.id}").text
+    assert 'data-copy="target@example.com"' in client.get(f"/admin/users/{target.id}").text
+    assert 'data-copy="fake/scripted"' in client.get("/admin/models").text
+
+
 def test_no_models_blocks_campaign_creation_until_one_is_added(settings: Settings):
     empty = replace(settings, llm_models=(), llm_default_model="", test_login_admin=True)
     client = TestClient(make_app(empty))

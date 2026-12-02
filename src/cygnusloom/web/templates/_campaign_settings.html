@@ -1,4 +1,4 @@
-{% from "macros.html" import optional_panel %}
+{% from "macros.html" import confirm_value, optional_panel %}
 <section class="view settings-page" id="view-settings" data-view="settings" aria-labelledby="settings-title" hidden>
   <h2 id="settings-title">Settings</h2>
   <section class="settings-section" aria-labelledby="settings-view-title">
@@ -131,7 +131,7 @@
       <summary>Delete this campaign</summary>
       <form method="post" action="/campaigns/{{ campaign.id }}/delete" class="campaign-delete-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p class="muted">This permanently deletes the campaign and everything in it. Type <strong>{{ campaign.name }}</strong> to confirm.</p>
+        <p class="muted">This permanently deletes the campaign and everything in it. Type {{ confirm_value(campaign.name) }} to confirm.</p>
         <label>Campaign label <input type="text" name="confirm" required autocomplete="off"></label>
         <button type="submit" class="danger">Delete campaign</button>
       </form>

@@ -201,6 +201,22 @@ def test_export_and_delete_are_owner_only_and_members_see_a_summary(
     assert "Contract Hollow" in member_page
 
 
+def test_the_delete_prompt_offers_the_campaign_name_to_copy(
+    client_factory: Callable[[], TestClient],
+):
+    client, campaign_id = campaign_ready_fast(client_factory)
+
+    page = client.get(f"/campaigns/{campaign_id}")
+
+    assert page.status_code == 200
+    assert '<span class="confirm-value"><strong>Contract Hollow</strong>' in page.text
+    # A button, not a submit: copying must not send the deletion it is confirming.
+    assert '<button type="button" class="copy-button" data-copy="Contract Hollow"' in page.text
+    script = client.get("/static/copy_text.js")
+    assert script.status_code == 200
+    assert "navigator.clipboard.writeText" in script.text
+
+
 def test_the_owner_resets_a_campaign_to_its_starting_party(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):

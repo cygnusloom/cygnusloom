@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import confirm_value %}
 {% block title %}Account · Administration{% endblock %}
 {% block content %}
   {% include "admin/nav.html" %}
@@ -72,7 +73,7 @@
     {% if detail.user.id != admin.id %}
       <details class="danger-zone">
         <summary>Delete this account</summary>
-        <p>The account must have no campaigns. Type <strong>{{ detail.user.email or detail.user.subject }}</strong> to confirm.</p>
+        <p>The account must have no campaigns. Type {{ confirm_value(detail.user.email or detail.user.subject) }} to confirm.</p>
         <form method="post" action="/admin/users/{{ detail.user.id }}/delete">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>Account email <input type="text" name="confirm" required autocomplete="off"></label>

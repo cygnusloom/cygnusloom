@@ -273,6 +273,18 @@ def test_delete_campaign_requires_the_exact_label(client_factory: Callable[[], T
         assert db.get(Campaign, campaign_id) is not None
 
 
+def test_a_label_with_quotes_is_safe_in_the_delete_prompts_copy_button(
+    client_factory: Callable[[], TestClient],
+):
+    client = _signed_in(client_factory)
+    _new_campaign(client, label='Quill "and" Ink')
+
+    page = client.get("/campaigns").text
+
+    assert 'data-copy="Quill &#34;and&#34; Ink"' in page
+    assert "<strong>Quill &#34;and&#34; Ink</strong>" in page
+
+
 def test_other_accounts_cannot_delete_a_campaign(client_factory: Callable[[], TestClient]):
     owner = _signed_in(client_factory)
     response = _new_campaign(owner, label="Owner's chat")
