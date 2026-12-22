@@ -825,8 +825,8 @@ def test_the_roster_and_sheets_show_current_and_maximum_hit_points(client_factor
     roster = location[location.index('class="encounter-roster"') :]
     assert f"HP {hp - 1}/{hp}" in roster
     assert "HP 6/6" in roster
-    sheet = page[page.index('class="sheet-hp"') :]
-    assert f"<strong>HP</strong> {hp - 1} / {hp}" in sheet
+    sheet = page[page.index("sheet-hp") :]
+    assert f"{hp - 1} <small>/ {hp}</small>" in sheet
 
 
 def test_the_encounter_view_names_the_statblock_a_monster_was_built_from(client_factory):

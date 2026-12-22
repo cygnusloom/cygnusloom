@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import random
-import re
 from collections.abc import Callable, Mapping
 from types import SimpleNamespace
 
@@ -414,7 +413,8 @@ def test_the_character_tab_shows_active_conditions(
 
     page = client.get(f"/campaigns/{campaign_id}").text
 
-    assert re.search(r"Conditions: (?:<a[^>]*>)?Burnout", page)
+    assert 'class="sheet-conditions"' in page
+    assert '<span class="sheet-condition-chip">Burnout</span>' in page
 
 
 def test_school_year_stops_at_seven(

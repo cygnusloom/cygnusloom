@@ -161,7 +161,7 @@ def test_a_fighters_statblock_dialog_drops_the_zero_counters(client_factory: Cal
 
     assert "Player character" in block
     assert 'class="sheet-vitals"' in block
-    assert "<strong>AC</strong>" in block
+    assert 'class="sheet-vital sheet-ac"' in block and "Armor Class" in block
     assert "<dt>Attacks</dt>" in block
     assert "Second Wind" in block
     assert "Counters:" not in block

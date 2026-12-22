@@ -1,165 +1,273 @@
 {# One character sheet: the player's own, or a hireling they play for. Expects `sheet_view`. #}
-{% if sheet_show_title|default(true) %}
-<div class="sheet-title">
-  <div>
-    <strong>{{ sheet_view.name }}</strong>
-    {% if sheet_view.pronouns %}<span class="muted">Pronouns: {{ sheet_view.pronouns }}.</span>{% endif %}
-    {% if sheet_view.employer %}<span class="muted">· hireling of {{ sheet_view.employer }}</span>{% endif %}
-    {% if sheet_view.wage %}<span class="muted">· {{ sheet_view.wage }}</span>{% endif %}
-  </div>
-  {% if sheet_view.dead %}<span class="tag tag-danger">Dead</span>{% endif %}
-</div>
-{% endif %}
-
-<div class="sheet-vitals">
-  {% if sheet_view.hp is not none %}
-  <div class="sheet-hp">
-    <strong>HP</strong> {{ sheet_view.hp }} / {{ sheet_view.hp_max }}
-  </div>
-  {% endif %}
-  {% if sheet_view.defense is not none %}
-  <div class="sheet-ac">
-    <strong>AC</strong> {{ sheet_view.defense }}
-  </div>
-  {% endif %}
-  {% if sheet_view.harm is not none %}
-  <div class="sheet-harm" aria-label="Harm {{ sheet_view.harm }} of {{ sheet_view.harm_max or 6 }}">
-    <strong>Harm</strong>
-    <span class="track" aria-hidden="true">
-      {% for pip in range(sheet_view.harm_max or 6) %}
-      <span class="track-pip{% if pip < sheet_view.harm %} filled{% endif %}{% if pip + 1 in sheet_view.harm_thresholds %} threshold{% endif %}"></span>
+{% macro sheet_icon(icon, size="") -%}
+<img class="sheet-icon-tile{% if size %} {{ size }}{% endif %}" src="{{ icon_path(icon) }}" alt="">
+{%- endmacro %}
+{% macro sheet_link(name, entry) -%}
+{% if entry %}<a class="sheet-link" href="#{{ entry }}" data-view-link="compendium">{{ name }}</a>{% else %}<span>{{ name }}</span>{% endif %}
+{%- endmacro %}
+{% set show_title = sheet_show_title|default(true) %}
+<div class="sheet-dossier">
+  <section class="sheet-summary" aria-label="{{ sheet_view.name }} overview">
+    <div class="sheet-summary-top{% if not show_title %} is-statblock{% endif %}">
+      {% if show_title %}
+      <div class="sheet-identity">
+        {{ sheet_icon("hireling" if sheet_view.employer else "pc", "is-crest") }}
+        <div class="sheet-identity-text">
+          <div class="sheet-title">
+            <strong>{{ sheet_view.name }}</strong>
+            {% if sheet_view.pronouns %}<span class="muted">Pronouns: {{ sheet_view.pronouns }}.</span>{% endif %}
+            {% if sheet_view.dead %}<span class="tag tag-danger">Dead</span>{% endif %}
+          </div>
+          {% if sheet_view.role or sheet_view.employer %}
+          <p class="sheet-role-line">
+            {% if sheet_view.role %}<span>{{ sheet_view.role }}</span>{% endif %}
+            {% if sheet_view.employer %}<span>Hired by {{ sheet_view.employer }}{% if sheet_view.wage %} · {{ sheet_view.wage }}{% endif %}{% if sheet_view.location %} · {{ sheet_view.location }}{% endif %}</span>{% endif %}
+          </p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+      {% if sheet_view.hp is not none or sheet_view.defense is not none or sheet_view.harm is not none %}
+      <div class="sheet-vitals">
+        {% if sheet_view.hp is not none %}
+        <div class="sheet-vital sheet-hp">
+          {{ sheet_icon("heal", "is-sm") }}
+          <div class="sheet-vital-main">
+            <span class="sheet-vital-label">Hit Points</span>
+            <strong class="sheet-vital-value">{{ sheet_view.hp }} <small>/ {{ sheet_view.hp_max }}</small></strong>
+            <span class="sheet-hp-bar{% if sheet_view.hp_max and sheet_view.hp * 2 <= sheet_view.hp_max %} is-low{% endif %}" role="img" aria-label="{{ sheet_view.hp }} of {{ sheet_view.hp_max }} hit points"><span style="width: {{ sheet_view.hp_percent }}%"></span></span>
+          </div>
+        </div>
+        {% endif %}
+        {% if sheet_view.defense is not none %}
+        <div class="sheet-vital sheet-ac">
+          {{ sheet_icon("shield", "is-sm") }}
+          <div class="sheet-vital-main">
+            <span class="sheet-vital-label">Armor Class</span>
+            <strong class="sheet-vital-value">{{ sheet_view.defense }}</strong>
+          </div>
+        </div>
+        {% endif %}
+        {% if sheet_view.harm is not none %}
+        <div class="sheet-vital sheet-harm" aria-label="Harm {{ sheet_view.harm }} of {{ sheet_view.harm_max or 6 }}">
+          {{ sheet_icon("skull", "is-sm") }}
+          <div class="sheet-vital-main">
+            <span class="sheet-vital-label">Harm</span>
+            <strong class="sheet-vital-value">{{ sheet_view.harm }} <small>/ {{ sheet_view.harm_max or 6 }}</small></strong>
+            <span class="track" aria-hidden="true">
+              {% for pip in range(sheet_view.harm_max or 6) %}
+              <span class="track-pip{% if pip < sheet_view.harm %} filled{% endif %}{% if pip + 1 in sheet_view.harm_thresholds %} threshold{% endif %}"></span>
+              {% endfor %}
+            </span>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% if sheet_view.traits or sheet_view.conditions %}
+    <div class="sheet-traits">
+      {% for label, value in sheet_view.traits %}
+      <span class="sheet-trait"><span class="sheet-trait-label">{{ label }}</span><strong>{{ value }}</strong></span>
       {% endfor %}
-    </span>
-    <span class="muted">{{ sheet_view.harm }} / {{ sheet_view.harm_max or 6 }}</span>
-  </div>
-  {% endif %}
-</div>
-
-{% if sheet_view.identity %}
-<p class="sheet-chips sheet-identity">
-  {% for label, value in sheet_view.identity %}
-  {% set entry = sheet_view.sheet_links.get(value, "") %}
-  <span class="sheet-chip"><span class="muted">{{ label }}</span> {% if entry %}<a href="#{{ entry }}" data-view-link="compendium">{{ value }}</a>{% else %}{{ value }}{% endif %}</span>
-  {% endfor %}
-</p>
-{% endif %}
-
-{% if sheet_view.stats %}
-<div class="sheet-stats" aria-label="Ability scores">
-  {% for stat in sheet_view.stats %}
-  <div class="sheet-stat">
-    <abbr class="sheet-stat-name" title="{{ stat.name }}">{{ stat.name[:3]|upper }}</abbr>
-    <strong>{{ stat.value }}</strong>
-    {% if stat.modifier is not none %}<span class="sheet-stat-mod">{{ "%+d"|format(stat.modifier) }}</span>{% endif %}
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
-
-{% if sheet_view.skills %}
-<section class="sheet-section" aria-labelledby="sheet-skills">
-  <h3 id="sheet-skills">Skills</h3>
-  <p class="sheet-chips">
-    {% for skill in sheet_view.skills %}
-    <span class="sheet-chip" title="Skill level {{ skill.level }}">
-      {% if skill.entry %}<a href="#{{ skill.entry }}" data-view-link="compendium">{{ skill.name }}</a>{% else %}{{ skill.name }}{% endif %}
-      {% if skill.expertise %}<span class="sheet-badge">expertise</span>{% endif %}
-    </span>
-    {% endfor %}
-  </p>
-</section>
-{% endif %}
-
-{% if sheet_view.resources %}
-<section class="sheet-section" aria-labelledby="sheet-resources">
-  <h3 id="sheet-resources">Resources</h3>
-  <p class="sheet-chips">
-    {% for resource in sheet_view.resources %}
-    <span class="sheet-chip">{% if resource.entry %}<a href="#{{ resource.entry }}" data-view-link="compendium">{{ resource.label }}</a>{% else %}{{ resource.label }}{% endif %} <strong>{{ resource.value }}</strong></span>
-    {% endfor %}
-  </p>
-</section>
-{% endif %}
-
-{% if sheet_view.conditions %}
-<p class="sheet-condition">Conditions: {{ sheet_view.conditions }}</p>
-{% endif %}
-
-{% for note in sheet_view.notes %}
-<p class="sheet-note">{{ note }}</p>
-{% endfor %}
-
-{% if sheet_view.tools %}
-<section class="sheet-section" aria-labelledby="sheet-tools">
-  <h3 id="sheet-tools">Tools</h3>
-  <p class="sheet-chips">
-    {% for tool in sheet_view.tools %}<span class="sheet-chip">{{ tool }}</span>{% endfor %}
-  </p>
-</section>
-{% endif %}
-
-{% if sheet_view.spell_groups %}
-<section class="sheet-section" aria-labelledby="sheet-spells">
-  <h3 id="sheet-spells">Spells</h3>
-  {% for group in sheet_view.spell_groups %}
-  <div class="sheet-spell-level">
-    <h4>{{ group.label }}{% if group.slots is not none %}<span class="muted"> · {{ group.slots }} slot{{ "s" if group.slots != 1 else "" }}</span>{% endif %}</h4>
-    <p class="sheet-chips">
-      {% for spell in group.spells %}
-      <span class="sheet-chip{% if not spell.prepared and group.label != "Cantrips" %} sheet-spell-unprepared{% endif %}">
-        {% if spell.entry %}<a href="#{{ spell.entry }}" data-view-link="compendium">{{ spell.name }}</a>{% else %}{{ spell.name }}{% endif %}
-        {% if spell.prepared %}<span class="sheet-badge">prepared</span>{% endif %}
+      {% if sheet_view.conditions %}
+      <span class="sheet-conditions">
+        {% for condition in sheet_view.conditions.split(", ") %}
+        <span class="sheet-condition-chip">{{ condition }}</span>
+        {% endfor %}
       </span>
-      {% endfor %}
-    </p>
-  </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  {% if sheet_view.stats %}
+  {% set stat_ns = namespace(best=0) %}
+  {% for stat in sheet_view.stats %}
+  {% if stat.modifier is not none and stat.modifier > stat_ns.best %}{% set stat_ns.best = stat.modifier %}{% endif %}
   {% endfor %}
-</section>
-{% endif %}
-
-{% if sheet_view.active_features %}
-<section class="sheet-section" aria-labelledby="sheet-actions">
-  <h3 id="sheet-actions">Actions &amp; features</h3>
-  <p class="sheet-chips">
-    {% for feature in sheet_view.active_features %}
-    <span class="sheet-chip">
-      {% if feature.entry %}<a href="#{{ feature.entry }}" data-view-link="compendium">{{ feature.name }}</a>{% else %}{{ feature.name }}{% endif %}
-      {% if feature.detail %}<span class="sheet-choice">· {{ feature.detail }}</span>{% endif %}
-      {% if feature.cost %}<span class="sheet-badge">{{ feature.cost }}</span>{% endif %}
-    </span>
+  <div class="sheet-stats" aria-label="Ability scores">
+    {% for stat in sheet_view.stats %}
+    <div class="sheet-stat">
+      <span class="sheet-stat-name">{{ stat.name[:3]|upper }}</span>
+      <strong>{{ stat.value }}</strong>
+      {% if stat.modifier is not none %}
+      <span class="sheet-stat-mod{% if stat.modifier == stat_ns.best and stat.modifier > 0 %} is-best{% elif stat.modifier < 0 %} is-low{% endif %}">{{ "%+d"|format(stat.modifier) }}</span>
+      {% endif %}
+    </div>
     {% endfor %}
-  </p>
-</section>
-{% endif %}
+  </div>
+  {% endif %}
 
-{% if sheet_view.passive_features %}
-<section class="sheet-section" aria-labelledby="sheet-passives">
-  <h3 id="sheet-passives">Passive features</h3>
-  <p class="sheet-chips">
-    {% for feature in sheet_view.passive_features %}
-    <span class="sheet-chip">
-      {% if feature.entry %}<a href="#{{ feature.entry }}" data-view-link="compendium">{{ feature.name }}</a>{% else %}{{ feature.name }}{% endif %}
-      {% if feature.detail %}<span class="sheet-choice">· {{ feature.detail }}</span>{% endif %}
-    </span>
+  {% if sheet_view.notes %}
+  <div class="sheet-notes">
+    {% for note in sheet_view.notes %}<p class="sheet-note">{{ note }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if sheet_view.skills or sheet_view.tools %}
+  <section class="sheet-group" aria-label="Skills and tools">
+    <div class="sheet-group-head">
+      {{ sheet_icon("skill", "is-xs") }}
+      <h3>Skills &amp; tools</h3>
+      <span class="sheet-group-count">{% if sheet_view.skills %}{{ sheet_view.skills|length }} skill{% if sheet_view.skills|length != 1 %}s{% endif %}{% endif %}{% if sheet_view.skills and sheet_view.tools %} · {% endif %}{% if sheet_view.tools %}{{ sheet_view.tools|length }} tool{% if sheet_view.tools|length != 1 %}s{% endif %}{% endif %}</span>
+    </div>
+    {% if sheet_view.skills %}
+    <div class="sheet-skill-grid">
+      {% for skill in sheet_view.skills %}
+      {% if skill.entry %}<a class="sheet-skill-card" href="#{{ skill.entry }}" data-view-link="compendium" title="Skill level {{ skill.level }}">{% else %}<span class="sheet-skill-card" title="Skill level {{ skill.level }}">{% endif %}
+        {{ sheet_icon(skill.icon or "skill", "is-xs") }}
+        <span class="sheet-skill-name">{{ skill.name }}</span>
+        <span class="sheet-skill-meta">{{ "expertise" if skill.expertise else "trained" }}</span>
+      {% if skill.entry %}</a>{% else %}</span>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% for tool in sheet_view.tools %}
+    <div class="sheet-tool-row">
+      {{ sheet_icon("tool", "is-xs") }}
+      <span class="sheet-tool-name">{{ tool }}</span>
+      <span class="sheet-tool-meta">Tool</span>
+    </div>
     {% endfor %}
-  </p>
-</section>
-{% endif %}
+  </section>
+  {% endif %}
 
-{% if sheet_view.reactions %}
-<section class="sheet-section" aria-labelledby="sheet-reactions">
-  <h3 id="sheet-reactions">Reactions:</h3>
-  <ul class="reaction-list">
-    {% for reaction in sheet_view.reactions %}
-    <li>{{ reaction.text }} <span class="muted">({{ reaction.uses }} per {{ reaction.reset }}, {{ "ready" if reaction.ready else reaction.used ~ "/" ~ reaction.uses ~ " used" }})</span></li>
+  {% if sheet_view.resources %}
+  <section class="sheet-group" aria-label="Resources">
+    <div class="sheet-group-head">
+      {{ sheet_icon("rune-circle", "is-xs") }}
+      <h3>Resources</h3>
+      <span class="sheet-group-count">{{ sheet_view.resources|length }} pool{% if sheet_view.resources|length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="sheet-resource-grid">
+      {% for resource in sheet_view.resources %}
+      <div class="sheet-resource-card">
+        {{ sheet_icon(resource.icon or "rune-circle", "is-md") }}
+        <div class="sheet-resource-body">
+          <span class="sheet-resource-label">{% if resource.entry %}<a href="#{{ resource.entry }}" data-view-link="compendium">{{ resource.label }}</a>{% else %}{{ resource.label }}{% endif %}</span>
+          <strong>{{ resource.value }}</strong>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if sheet_view.spell_groups %}
+  {% set spell_ns = namespace(count=0, slots=0) %}
+  {% for group in sheet_view.spell_groups %}
+  {% set spell_ns.count = spell_ns.count + group.spells|length %}
+  {% if group.slots %}{% set spell_ns.slots = spell_ns.slots + group.slots %}{% endif %}
+  {% endfor %}
+  <section class="sheet-group" aria-label="Spells">
+    <div class="sheet-group-head">
+      {{ sheet_icon("radiant", "is-xs") }}
+      <h3>Spells</h3>
+      <span class="sheet-group-count">{{ spell_ns.count }} spell{% if spell_ns.count != 1 %}s{% endif %}{% if spell_ns.slots %} · {{ spell_ns.slots }} slot{% if spell_ns.slots != 1 %}s{% endif %}{% endif %}</span>
+    </div>
+    {% for group in sheet_view.spell_groups %}
+    {% set is_cantrip = group.label == "Cantrips" %}
+    <div class="sheet-spell-level">
+      <div class="sheet-spell-head">
+        <h4>{{ group.label }}</h4>
+        {% if group.slots is not none %}
+        <span class="sheet-spell-slots">
+          <span class="sheet-slot-pips" aria-hidden="true">{% for _ in range(group.slots) %}<i></i>{% endfor %}</span>
+          <span>{{ group.slots }} slot{% if group.slots != 1 %}s{% endif %}</span>
+        </span>
+        {% else %}
+        <span class="sheet-spell-note">At will</span>
+        {% endif %}
+      </div>
+      <div class="sheet-spell-grid">
+        {% for spell in group.spells %}
+        {% set unprepared = not spell.prepared and not is_cantrip %}
+        {% if spell.entry %}<a class="sheet-spell-card{% if unprepared %} is-unprepared{% endif %}" href="#{{ spell.entry }}" data-view-link="compendium">{% else %}<span class="sheet-spell-card{% if unprepared %} is-unprepared{% endif %}">{% endif %}
+          {{ sheet_icon(spell.icon or "rune-circle", "is-sm") }}
+          <span class="sheet-spell-name">{{ spell.name }}</span>
+          {% if spell.prepared %}<span class="sheet-prepared-badge">prepared</span>{% elif not is_cantrip %}<span class="sheet-spell-state">unprepared</span>{% endif %}
+        {% if spell.entry %}</a>{% else %}</span>{% endif %}
+        {% endfor %}
+      </div>
+    </div>
     {% endfor %}
-  </ul>
-</section>
-{% endif %}
+  </section>
+  {% endif %}
 
-{% if sheet_view.description %}
-<details class="sheet-about">
-  <summary>About {{ sheet_view.name }}</summary>
-  <p>{{ sheet_view.description }}</p>
-</details>
-{% endif %}
+  {% if sheet_view.active_features %}
+  <section class="sheet-group" aria-label="Actions and features">
+    <div class="sheet-group-head">
+      {{ sheet_icon("fist", "is-xs") }}
+      <h3>Actions &amp; features</h3>
+      <span class="sheet-group-count">{{ sheet_view.active_features|length }} action{% if sheet_view.active_features|length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="sheet-action-list">
+      {% for feature in sheet_view.active_features %}
+      {% if feature.entry %}<a class="sheet-action-card" href="#{{ feature.entry }}" data-view-link="compendium">{% else %}<span class="sheet-action-card">{% endif %}
+        {{ sheet_icon(feature.icon or "skill", "is-sm") }}
+        <span class="sheet-action-body">
+          <strong>{{ feature.name }}</strong>
+          {% if feature.detail %}<span>{{ feature.detail }}</span>{% endif %}
+        </span>
+        {% if feature.cost %}
+        <span class="sheet-action-costs">
+          {% for part in feature.cost.split(" · ") %}
+          {% set part_lower = part|lower %}
+          <span class="sheet-cost-badge{% if part_lower == "action" %} is-action{% elif "bonus" in part_lower %} is-bonus{% endif %}">{{ part }}</span>
+          {% endfor %}
+        </span>
+        {% endif %}
+      {% if feature.entry %}</a>{% else %}</span>{% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if sheet_view.passive_features %}
+  <section class="sheet-group" aria-label="Passive features">
+    <div class="sheet-group-head">
+      {{ sheet_icon("scroll", "is-xs") }}
+      <h3>Passive features</h3>
+      <span class="sheet-group-count">{{ sheet_view.passive_features|length }} trait{% if sheet_view.passive_features|length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="sheet-passive-card">
+      <ul class="sheet-passive-list">
+        {% for feature in sheet_view.passive_features %}
+        <li>
+          {{ sheet_link(feature.name, feature.entry) }}
+          {% if feature.detail %}<span class="sheet-passive-detail">· {{ feature.detail }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if sheet_view.reactions %}
+  <section class="sheet-group" aria-label="Reactions">
+    <div class="sheet-group-head">
+      {{ sheet_icon("handshake", "is-xs") }}
+      <h3>Reactions</h3>
+      <span class="sheet-group-count">{{ sheet_view.reactions|length }} reaction{% if sheet_view.reactions|length != 1 %}s{% endif %}</span>
+    </div>
+    <ul class="sheet-reaction-list">
+      {% for reaction in sheet_view.reactions %}
+      <li>{{ reaction.text }} <span class="muted">({{ reaction.uses }} per {{ reaction.reset }}, {% if reaction.ready %}ready{% else %}{{ reaction.used }}/{{ reaction.uses }} used{% endif %})</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if sheet_view.description or sheet_view.flavor %}
+  <details class="sheet-about-card">
+    <summary>About {{ sheet_view.name }}</summary>
+    <div class="sheet-about-body">
+      {% if sheet_view.description %}<p>{{ sheet_view.description }}</p>{% endif %}
+      {% for label, value in sheet_view.flavor %}
+      <p><strong>{{ label }}:</strong> {{ value }}</p>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+</div>

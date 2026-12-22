@@ -74,7 +74,7 @@ from cygnusloom.services.hooks import HookContext, call_hook
 from cygnusloom.services.improvements import improvement_view
 from cygnusloom.services.objects import visible_objects
 from cygnusloom.services.peoples import MIXED_PEOPLES
-from cygnusloom.services.quick_icons import feature_icon
+from cygnusloom.services.quick_icons import feature_icon, keyword_icon
 from cygnusloom.services.state import (
     CampaignClock,
     Item,
@@ -190,6 +190,7 @@ class SheetSkill:
     level: int
     expertise: bool = False
     entry: str = ""
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,6 +200,7 @@ class SheetResource:
     label: str
     value: int
     entry: str = ""
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -233,6 +235,7 @@ class SheetFeature:
     cost: str = ""
     # The values the feature's choices took, such as the weapons a Weapon Mastery covers.
     detail: str = ""
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -243,6 +246,7 @@ class SheetSpell:
     level: int
     entry: str = ""
     prepared: bool = False
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -324,6 +328,11 @@ class CharacterSheetView:
     sheet_links: Mapping[str, str] = field(default_factory=dict)
     # The sheet's compact sections, parsed from the same lines the sheet text uses.
     identity: tuple[tuple[str, str], ...] = ()
+    # The short role above the name, such as "Dwarf Cleric 3", and the traits beside it.
+    role: str = ""
+    traits: tuple[tuple[str, str], ...] = ()
+    # Long identity and color, such as appearance and biography, folded into About.
+    flavor: tuple[tuple[str, str], ...] = ()
     stats: tuple[SheetStat, ...] = ()
     skills: tuple[SheetSkill, ...] = ()
     resources: tuple[SheetResource, ...] = ()
@@ -342,6 +351,13 @@ class CharacterSheetView:
     pinned_actions: tuple[QuickAction, ...] = ()
     # The spendable resource pools shown above the message box, slots first.
     resource_pools: tuple[ResourcePool, ...] = ()
+
+    @property
+    def hp_percent(self) -> int:
+        """How full the hit-point bar is, clamped to the bar's range."""
+        if self.hp is None or not self.hp_max:
+            return 0
+        return max(0, min(100, round(self.hp * 100 / self.hp_max)))
 
 
 @dataclass(frozen=True)
@@ -3175,9 +3191,11 @@ def _sheet_ability_sections(
     spec: CharacterSpec,
     character: Character,
     ability_entries: Mapping[str, str],
+    tag_icons: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Split the character's features and spells into the parts a player reads first: spells by
     slot level, active features, passive features, and tool training."""
+    icons = tag_icons or {}
     effective = custom_features.merged_features(spec, character)
     prepared = character.marks.get("prepared")
     prepared_ids = {str(item) for item in prepared} if isinstance(prepared, list) else set()
@@ -3203,6 +3221,7 @@ def _sheet_ability_sections(
                     level=feature.rank,
                     entry=entry,
                     prepared=feature_id in prepared_ids or feature.always_prepared,
+                    icon=feature_icon(feature, icons, "rune-circle"),
                 )
             )
             continue
@@ -3217,6 +3236,7 @@ def _sheet_ability_sections(
             entry=entry,
             cost=_feature_cost(spec, feature),
             detail=_feature_choice_detail(spec, character, feature_id),
+            icon=feature_icon(feature, icons, "skill"),
         )
         if feature.turn_resource or _feature_counter_id(spec, feature) or feature.reactions:
             active.append(item)
@@ -3358,6 +3378,7 @@ def character_sheet_view(
     lines = _sheet_text(spec, character).splitlines()
     if conditions is not None:
         lines += _status_lines(character, conditions, None, status_hooks, None)
+    tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
     sections = {
         **_sheet_sections(
             spec,
@@ -3366,9 +3387,8 @@ def character_sheet_view(
             _level_progress(level_up, options or {}, character, counters),
             hireling_employer=character.employer if character.hireling else "",
         ),
-        **_sheet_ability_sections(spec, character, ability_entries),
+        **_sheet_ability_sections(spec, character, ability_entries, tag_icons),
     }
-    tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
     pools = _resource_pools(
         spec,
         character,
@@ -3378,6 +3398,17 @@ def character_sheet_view(
         tag_icons=tag_icons,
         counters=counters,
     )
+    if sections["resources"]:
+        pool_icons = {pool.label.casefold(): pool.icon for pool in pools if pool.icon}
+        sections["resources"] = tuple(
+            replace(
+                resource,
+                icon=pool_icons.get(resource.label.casefold())
+                or keyword_icon(resource.label)
+                or "rune-circle",
+            )
+            for resource in sections["resources"]
+        )
     actions = (
         _quick_actions(spec, character, quick_actions, pools) if quick_actions is not None else ()
     )
@@ -4052,6 +4083,7 @@ def _sheet_sections(
     """Split the sheet text into the compact sections the play view renders. The text lines
     stay the complete record used by statblocks; this only decides what a player sees first."""
     identity: list[tuple[str, str]] = []
+    flavor: list[tuple[str, str]] = []
     stats: list[SheetStat] = []
     skills: list[SheetSkill] = []
     resources: list[SheetResource] = []
@@ -4059,6 +4091,8 @@ def _sheet_sections(
     conditions = ""
     counter_ids = {rules.label: counter_id for counter_id, rules in spec.counters.items()}
     stat_ids = {rules.name: stat_id for stat_id, rules in spec.stats.items()}
+    flavor_labels = {entry.name for entry in spec.fields.values() if entry.flavor}
+    skill_icons = {entry.name.casefold(): entry.icon for entry in spec.skills.values()}
     first_skill = spec.skill_progression.first_level if spec.skill_progression else 1
     in_features = False
     for line in lines:
@@ -4097,6 +4131,7 @@ def _sheet_sections(
                         level=level,
                         expertise=level > first_skill,
                         entry=sheet_entries.get(name, ""),
+                        icon=skill_icons.get(name.strip().casefold(), "skill"),
                     )
                 )
             continue
@@ -4144,12 +4179,48 @@ def _sheet_sections(
                 if amount != 0 or counter_id == "hit_dice":
                     resources.append(SheetResource(label=label, value=amount, entry=entry))
             continue
+        if separator and label in flavor_labels:
+            # Appearance, biography, and other color belong in About, not in a chip row beside
+            # the character's class and level.
+            if value.strip():
+                flavor.append((label, value))
+            continue
         if separator and len(value) <= 120:
             identity.append((label, value))
     if hireling_employer and level_progress is not None:
         identity.append(("Levels with", hireling_employer))
+    # A short role such as "Dwarf Cleric 3" or "Elf Wizard" puts the people before the class;
+    # background, level, and experience stay as traits beside it. A multiclass sheet already
+    # names its classes together, so its separate class kinds are not repeated in the role.
+    species = next(
+        (
+            value
+            for label in ("Species", "Ancestry")
+            for current_label, value in identity
+            if current_label == label
+        ),
+        "",
+    )
+    if any(label == "Classes" for label, _value in identity):
+        class_value = next(value for label, value in identity if label == "Classes")
+        used_role_labels = {"Classes"}
+    elif any(label == "Playbook" for label, _value in identity):
+        class_value = next(value for label, value in identity if label == "Playbook")
+        used_role_labels = {"Playbook"}
+    else:
+        class_value = " ".join(
+            value for label, value in identity if label in ("Class", "Second Class")
+        )
+        used_role_labels = {"Class", "Second Class"}
+    role_parts = [part for part in (species, class_value) if part]
+    if species:
+        used_role_labels |= {"Species", "Ancestry"}
+    traits = tuple((label, value) for label, value in identity if label not in used_role_labels)
     return {
         "identity": tuple(identity),
+        "role": " ".join(role_parts).strip(),
+        "traits": traits,
+        "flavor": tuple(flavor),
         "stats": tuple(stats),
         "skills": tuple(skills),
         "resources": tuple(resources),
