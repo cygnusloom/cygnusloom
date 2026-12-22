@@ -144,6 +144,7 @@ from cygnusloom.services.state import Threat
 from cygnusloom.services.tools import check_arguments
 from cygnusloom.services.views import (
     QuickActionContext,
+    character_sheet_view,
     get_statblock,
     map_view,
     scene_bar_view,
@@ -1404,6 +1405,73 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
         or compendium.creature_links.get(name_key(character.name))
         or ""
     )
+    sheet = None
+    rows: list[dict[str, str]] = []
+    lists: list[dict[str, object]] = []
+    notes: list[str] = []
+    if own_sheet:
+        magic = rule_set.magic
+        quick_actions = QuickActionContext(
+            rules=rule_set.quick_actions,
+            unarmed=rule_set.combat is not None and rule_set.combat.mode != "none",
+            prepared_magic=rule_set.capabilities.magic == "prepared",
+            item_kind_icons=magic.item_kind_icons if magic is not None else {},
+        )
+        sheet = character_sheet_view(
+            rule_set.character,
+            character,
+            conditions=rule_set.conditions,
+            counters=rule_set.counters,
+            ability_entries=compendium.ability_links,
+            sheet_entries=compendium.sheet_links,
+            hp_stat=rule_set.hp_stat,
+            level_up=next(iter(rule_set.level_ups.values()), None),
+            options=world.state.options,
+            quick_actions=quick_actions,
+            hooks=rule_set.hooks,
+            rule_data=rule_set.rule_data,
+            wage_currency=rule_set.clock.wage_currency if rule_set.clock else "",
+            description="",
+            status_hooks=rule_set.hooks if not character.hireling else None,
+        )
+        combat_labels = (
+            "Armor",
+            "Worn armor",
+            "Attacks",
+            "Attacks per action",
+            "Abilities",
+            "Large group",
+            "Harm",
+            "Status",
+            "Timers",
+            "Injuries",
+        )
+        for line in block["statblock"]:
+            label, separator, value = line.partition(": ")
+            if not separator or label not in combat_labels:
+                continue
+            # The sheet vitals already show AC when the rule set tracks defense.
+            if label == "Armor" and sheet.defense is not None:
+                continue
+            rows.append({"label": label, "value": value})
+        if not any(row["label"] == "Attacks" for row in rows):
+            weapons = [
+                action
+                for action in sheet.quick_actions
+                if action.group == "weapons" and action.id != "unarmed"
+            ] or [action for action in sheet.quick_actions if action.group == "weapons"]
+            if weapons:
+                attacks = []
+                for action in weapons:
+                    meta = action.meta.removeprefix("Damage ").removeprefix("Harm ").strip()
+                    attacks.append(
+                        f"{action.label} {meta}"
+                        if meta and meta not in ("Weapon", "Unarmed strike")
+                        else action.label
+                    )
+                rows.insert(0, {"label": "Attacks", "value": ", ".join(attacks)})
+    else:
+        rows, lists, notes = _statblock_parts(block["statblock"])
     return render_fragment(
         request,
         "_statblock.html",
@@ -1414,6 +1482,10 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
             "description": description,
             "hp": points[0] if points is not None else None,
             "hp_max": points[1] if points is not None else None,
+            "sheet": sheet,
+            "rows": rows,
+            "lists": lists,
+            "notes": notes,
             "lines": block["statblock"],
             "entry": entry,
         },
@@ -1435,24 +1507,47 @@ def _visible_threat(state: CampaignState, name: str) -> Threat | None:
     )
 
 
+def _statblock_parts(
+    lines: Sequence[str],
+) -> tuple[list[dict[str, str]], list[dict[str, object]], list[str]]:
+    """Group a raw statblock into labelled rows, feature lists, and short notes. The raw
+    lines stay the GM's record; this only picks a readable layout for the dialog."""
+    rows: list[dict[str, str]] = []
+    features: list[str] = []
+    notes: list[str] = []
+    for line in lines:
+        if line == "Features:":
+            continue
+        if line.startswith("• "):
+            features.append(line.removeprefix("• "))
+            continue
+        label, separator, value = line.partition(": ")
+        if separator:
+            rows.append({"label": label, "value": value})
+        elif line:
+            notes.append(line)
+    lists = [{"heading": "Features", "items": features}] if features else []
+    return rows, lists, notes
+
+
 def _threat_statblock(request: Request, threat: Threat) -> Response:
     """A threat's statblock in the same dialog a monster opens. A threat has a harm capacity
-    rather than hit points, and moves rather than attacks that roll, so the lines say so."""
-    lines: list[str] = []
+    rather than hit points, and moves rather than attacks that roll, so the rows say so."""
+    rows: list[dict[str, str]] = []
     if threat.armor:
-        lines.append(f"Armor {threat.armor}")
+        rows.append({"label": "Armor", "value": str(threat.armor)})
     if threat.attack:
-        lines.append(f"Attack {threat.attack}")
+        rows.append({"label": "Attack", "value": str(threat.attack)})
     if threat.magnitude:
-        lines.append(f"Magnitude {threat.magnitude}")
+        rows.append({"label": "Magnitude", "value": str(threat.magnitude)})
     if threat.tags:
-        lines.append("Tags: " + ", ".join(threat.tags))
-    if threat.moves:
-        lines.append("Moves: " + "; ".join(threat.moves))
+        rows.append({"label": "Tags", "value": ", ".join(threat.tags)})
     if threat.conditions:
-        lines.append("Conditions: " + ", ".join(threat.conditions))
-    if threat.broken:
-        lines.append("Broken")
+        rows.append({"label": "Conditions", "value": ", ".join(threat.conditions)})
+    lists = (
+        [{"heading": "Moves", "items": list(threat.moves)}] if threat.moves else []
+    )
+    notes = ["Broken"] if threat.broken else []
     return render_fragment(
         request,
         "_statblock.html",
@@ -1464,7 +1559,11 @@ def _threat_statblock(request: Request, threat: Threat) -> Response:
             "hp": threat.harm,
             "hp_max": threat.harm_max,
             "hp_label": "Harm",
-            "lines": lines,
+            "sheet": None,
+            "rows": rows,
+            "lists": lists,
+            "notes": notes,
+            "lines": [],
             "entry": "",
         },
         sheet_links={},

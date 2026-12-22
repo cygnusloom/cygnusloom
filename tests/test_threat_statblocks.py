@@ -46,6 +46,7 @@ def test_a_single_monster_is_a_statblock_in_the_location(client_factory):
 
     block = client.get(f"/campaigns/{campaign_id}/statblock", params={"name": "the walker"})
     assert block.status_code == 200
+    assert 'class="statblock-content"' in block.text
 
 
 def test_a_monster_at_another_place_is_not_in_the_roster(client_factory):

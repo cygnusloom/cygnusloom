@@ -1836,50 +1836,22 @@ def scene_view(
     reactions = _reaction_links(spec, pc) if pc is not None else ()
     pc_sheet = None
     if pc is not None:
-        points = hit_points(pc, hp_stat)
-        sections = {
-            **_sheet_sections(
-                spec,
-                sheet,
-                sheet_entries,
-                _level_progress(level_up, state.options, pc, counters),
-            ),
-            **_sheet_ability_sections(spec, pc, ability_entries),
-        }
-        tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
-        pools = _resource_pools(
+        pc_sheet = character_sheet_view(
             spec,
             pc,
-            sections["resources"],
+            conditions=conditions,
+            counters=counters,
+            ability_entries=ability_entries,
+            sheet_entries=sheet_entries,
+            hp_stat=hp_stat,
+            level_up=level_up,
+            options=state.options,
+            quick_actions=quick_actions,
             hooks=hooks,
             rule_data=rule_data,
-            tag_icons=tag_icons,
-            counters=counters,
-        )
-        actions = (
-            _quick_actions(spec, pc, quick_actions, pools) if quick_actions is not None else ()
-        )
-        pc_sheet = CharacterSheetView(
-            name=pc.name,
-            pronouns=pc.pronouns or "",
+            wage_currency=wage_currency,
             description=pc.description,
-            sheet=sheet,
-            hp=points[0] if points is not None else None,
-            hp_max=points[1] if points is not None else None,
-            **_harm_track(spec, pc, counters),
-            defense=pc.armor if pc.defense_tracked else None,
-            abilities=abilities,
-            prepared=_prepared_links(spec, pc, ability_entries),
-            reactions=reactions,
-            dead=pc.dead,
-            location=pc.location or "",
-            employer=pc.employer,
-            sheet_links=sheet_entries,
-            quick_actions=actions,
-            action_groups=_action_groups(actions),
-            pinned_actions=_pinned_actions(actions, pc),
-            resource_pools=pools,
-            **sections,
+            status_hooks=hooks,
         )
     item_icons = _item_icons(spec)
     inventory_view = (
@@ -3334,6 +3306,87 @@ def _harm_track(
     }
 
 
+def character_sheet_view(
+    spec: CharacterSpec,
+    character: Character,
+    *,
+    conditions: Mapping[str, ConditionRules] | None = None,
+    counters: Mapping[str, CounterRules] | None = None,
+    ability_entries: Mapping[str, str] | None = None,
+    sheet_entries: Mapping[str, str] | None = None,
+    hp_stat: str | None = None,
+    level_up: LevelUpRules | None = None,
+    options: Mapping[str, Any] | None = None,
+    quick_actions: QuickActionContext | None = None,
+    hooks: Hooks | None = None,
+    rule_data: Mapping[str, object] | None = None,
+    wage_currency: str = "",
+    description: str = "",
+    status_hooks: Hooks | None = None,
+) -> CharacterSheetView:
+    """One character's readable sheet view, shared by the Character panel and the statblock
+    dialog."""
+    ability_entries = ability_entries or {}
+    sheet_entries = sheet_entries or {}
+    lines = _sheet_text(spec, character).splitlines()
+    if conditions is not None:
+        lines += _status_lines(character, conditions, None, status_hooks, None)
+    sections = {
+        **_sheet_sections(
+            spec,
+            lines,
+            sheet_entries,
+            _level_progress(level_up, options or {}, character, counters),
+            hireling_employer=character.employer if character.hireling else "",
+        ),
+        **_sheet_ability_sections(spec, character, ability_entries),
+    }
+    tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
+    pools = _resource_pools(
+        spec,
+        character,
+        sections["resources"],
+        hooks=hooks,
+        rule_data=rule_data,
+        tag_icons=tag_icons,
+        counters=counters,
+    )
+    actions = (
+        _quick_actions(spec, character, quick_actions, pools) if quick_actions is not None else ()
+    )
+    points = hit_points(character, hp_stat)
+    wage = ""
+    if character.hireling:
+        wage = (
+            f"{character.wage} {wage_currency} a day"
+            if wage_currency
+            else f"{character.wage} a day"
+        )
+    return CharacterSheetView(
+        name=character.name,
+        pronouns=character.pronouns or "",
+        description=description,
+        sheet=lines,
+        hp=points[0] if points is not None else None,
+        hp_max=points[1] if points is not None else None,
+        **_harm_track(spec, character, counters),
+        defense=character.armor if character.defense_tracked else None,
+        abilities=_feature_links(spec, character, ability_entries),
+        prepared=_prepared_links(spec, character, ability_entries),
+        reactions=_reaction_links(spec, character),
+        dead=character.dead,
+        location=character.location or "",
+        employer=character.employer,
+        wage=wage,
+        sheet_links=sheet_entries,
+        quick_actions=actions,
+        action_groups=_action_groups(actions),
+        pinned_actions=_pinned_actions(actions, character),
+        resource_pools=pools,
+        **sections,
+    )
+
+
 def _hireling_sheets(
     hirelings: tuple[Character, ...],
     spec: CharacterSpec,
@@ -3351,67 +3404,25 @@ def _hireling_sheets(
     rule_data: Mapping[str, object] | None = None,
 ) -> tuple[CharacterSheetView, ...]:
     """Every hireling's sheet, with the same detail as the player's own sheet."""
-    sheets = []
-    for character in hirelings:
-        lines = _sheet_text(spec, character).splitlines()
-        if conditions is not None:
-            lines += _status_lines(character, conditions, None, None, None)
-        points = hit_points(character, hp_stat)
-        sections = {
-            **_sheet_sections(
-                spec,
-                lines,
-                sheet_entries,
-                _level_progress(level_up, options or {}, character, counters),
-                hireling_employer=character.employer,
-            ),
-            **_sheet_ability_sections(spec, character, ability_entries),
-        }
-        tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
-        pools = _resource_pools(
+    return tuple(
+        character_sheet_view(
             spec,
             character,
-            sections["resources"],
+            conditions=conditions,
+            counters=counters,
+            ability_entries=ability_entries,
+            sheet_entries=sheet_entries,
+            hp_stat=hp_stat,
+            level_up=level_up,
+            options=options,
+            quick_actions=quick_actions,
             hooks=hooks,
             rule_data=rule_data,
-            tag_icons=tag_icons,
-            counters=counters,
+            wage_currency=wage_currency,
+            description=character.summary or character.description,
         )
-        actions = (
-            _quick_actions(spec, character, quick_actions, pools)
-            if quick_actions is not None
-            else ()
-        )
-        sheets.append(
-            CharacterSheetView(
-                name=character.name,
-                pronouns=character.pronouns or "",
-                description=character.summary or character.description,
-                sheet=lines,
-                hp=points[0] if points is not None else None,
-                hp_max=points[1] if points is not None else None,
-                **_harm_track(spec, character, counters),
-                defense=character.armor if character.defense_tracked else None,
-                abilities=_feature_links(spec, character, ability_entries),
-                prepared=_prepared_links(spec, character, ability_entries),
-                reactions=_reaction_links(spec, character),
-                dead=character.dead,
-                location=character.location or "",
-                employer=character.employer,
-                wage=(
-                    f"{character.wage} {wage_currency} a day"
-                    if wage_currency
-                    else f"{character.wage} a day"
-                ),
-                sheet_links=sheet_entries,
-                quick_actions=actions,
-                action_groups=_action_groups(actions),
-                pinned_actions=_pinned_actions(actions, character),
-                resource_pools=pools,
-                **sections,
-            )
-        )
-    return tuple(sheets)
+        for character in hirelings
+    )
 
 
 def _item_icons(spec: CharacterSpec) -> dict[str, str]:

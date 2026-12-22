@@ -1,12 +1,72 @@
 {# One character's statblock, as the player may read it. Expects `statblock` and `sheet_links`. #}
-<p class="muted">{{ statblock.kind }}{% if statblock.location %} · {{ statblock.location }}{% endif %}</p>
-{% if statblock.description %}<p>{{ statblock.description }}</p>{% endif %}
-{% if statblock.hp is not none %}<p class="sheet-hp"><strong>{{ statblock.hp_label or "HP" }}</strong> {{ statblock.hp }} / {{ statblock.hp_max }}</p>{% endif %}
-{% for line in statblock.lines %}
-<p>{{ line | compendium_links(sheet_links) }}</p>
-{% else %}
-<p class="muted">No statblock recorded.</p>
-{% endfor %}
-{% if statblock.entry %}
-<p class="statblock-entry"><a href="#{{ statblock.entry }}" data-view-link="compendium">Open the bestiary entry</a></p>
-{% endif %}
+{% macro statblock_rows(rows, links) %}
+<dl class="statblock-rows">
+  {% for row in rows %}
+  <div class="statblock-row{% if row.value|string|length > 60 %} statblock-row-wide{% endif %}">
+    <dt>{{ row.label }}</dt>
+    <dd>{{ row.value | string | compendium_links(links) }}</dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+
+<div class="statblock-content">
+  <header class="statblock-head">
+    <p class="statblock-meta">
+      <span class="statblock-kind">{{ statblock.kind }}</span>
+      {% if statblock.location %}<span>{{ statblock.location }}</span>{% endif %}
+      {% if statblock.sheet %}
+      {% if statblock.sheet.pronouns %}<span>Pronouns: {{ statblock.sheet.pronouns }}</span>{% endif %}
+      {% if statblock.sheet.employer %}<span>Hireling of {{ statblock.sheet.employer }}</span>{% endif %}
+      {% if statblock.sheet.wage %}<span>{{ statblock.sheet.wage }}</span>{% endif %}
+      {% if statblock.sheet.dead %}<span class="tag tag-danger">Dead</span>{% endif %}
+      {% endif %}
+    </p>
+    {% if statblock.description %}
+    <p class="statblock-description">{{ statblock.description }}</p>
+    {% endif %}
+  </header>
+
+  {% if statblock.sheet %}
+  {% set sheet_view = statblock.sheet %}
+  {% set sheet_show_title = false %}
+  {% include "_character_sheet.html" %}
+  {% if statblock.rows %}
+  <section class="sheet-section statblock-combat" aria-labelledby="statblock-combat">
+    <h3 id="statblock-combat">Combat</h3>
+    {{ statblock_rows(statblock.rows, sheet_links) }}
+  </section>
+  {% endif %}
+  {% else %}
+  {% if statblock.hp is not none %}
+  <p class="statblock-hp"><strong>{{ statblock.hp_label or "HP" }}</strong> {{ statblock.hp }} / {{ statblock.hp_max }}</p>
+  {% endif %}
+  {% if statblock.rows %}
+  {{ statblock_rows(statblock.rows, sheet_links) }}
+  {% endif %}
+  {% for group in statblock.lists %}
+  <section class="statblock-section">
+    <h3>{{ group.heading }}</h3>
+    <ul class="statblock-feature-list">
+      {% for item in group["items"] %}
+      <li>{{ item | compendium_links(sheet_links) }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  {% if statblock.notes %}
+  <p class="statblock-notes">
+    {% for note in statblock.notes %}
+    <span class="statblock-note{% if note|lower == 'broken' %} statblock-note-danger{% endif %}">{{ note | compendium_links(sheet_links) }}</span>
+    {% endfor %}
+  </p>
+  {% endif %}
+  {% if not statblock.rows and not statblock.lists and not statblock.notes %}
+  <p class="muted">No statblock recorded.</p>
+  {% endif %}
+  {% endif %}
+
+  {% if statblock.entry %}
+  <p class="statblock-entry"><a href="#{{ statblock.entry }}" data-view-link="compendium">Open the bestiary entry</a></p>
+  {% endif %}
+</div>

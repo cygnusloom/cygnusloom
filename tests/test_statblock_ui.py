@@ -11,6 +11,7 @@ from cygnusloom.services.events import CharacterDied, record
 from tests.factories import handle_of, signed_in_client
 from tests.test_campaigns import _campaign_id, _place_pc
 from tests.test_combat import FULL_STATS, PC, YARD, _fight_client, _foe
+from tests.test_dnd_srd_play import _campaign as _dnd_campaign
 from tests.test_encounter_marks import MAP, TOWN
 from tests.test_encounter_marks import _call as _cairn_call
 from tests.test_local_maps import _create_local_map
@@ -132,8 +133,11 @@ def test_a_statblock_shows_the_characters_stats_armor_and_attacks(
     assert "Strength</a> 10" in block
     assert "Dexterity</a> 10" in block
     assert "Willpower</a> 10" in block
-    assert "Armor: 0" in block
-    assert "Attacks: Claw 1d6" in block
+    assert "<dt>Armor</dt>" in block
+    assert "<dd>0</dd>" in block
+    assert "<dt>Attacks</dt>" in block
+    assert "Claw" in block
+    assert "1d6" in block
 
 
 def test_a_player_character_has_a_statblock_too(client_factory: Callable[[], TestClient]):
@@ -142,9 +146,28 @@ def test_a_player_character_has_a_statblock_too(client_factory: Callable[[], Tes
     block = _statblock(client, campaign_id, PC)
 
     assert "Player character" in block
-    assert "Strength</a>" in block
-    assert "Armor:" in block
+    assert 'class="sheet-vitals"' in block
+    assert 'class="sheet-stats"' in block
+    assert "<dt>Attacks</dt>" in block
     assert "Sword" in block
+    assert "<dt>Armor</dt>" in block
+    assert "Counters:" not in block
+
+
+def test_a_fighters_statblock_dialog_drops_the_zero_counters(client_factory: Callable[[], TestClient]):
+    client, campaign_id, _context = _dnd_campaign(client_factory)
+
+    block = _statblock(client, campaign_id, "Rook")
+
+    assert "Player character" in block
+    assert 'class="sheet-vitals"' in block
+    assert "<strong>AC</strong>" in block
+    assert "<dt>Attacks</dt>" in block
+    assert "Second Wind" in block
+    assert "Counters:" not in block
+    assert "Level 1 Spell Slots" not in block
+    assert "Death Save Failures" not in block
+    assert "Carrying:" not in block
 
 
 def test_a_hireling_has_a_statblock_of_their_own(client_factory: Callable[[], TestClient]):
@@ -156,6 +179,7 @@ def test_a_hireling_has_a_statblock_of_their_own(client_factory: Callable[[], Te
 
     assert "Hireling" in block
     assert "A quiet guide with a lantern of her own." in block
+    assert 'class="sheet-vitals"' in block
 
 
 def test_a_bestiary_creature_links_its_entry_from_the_statblock(
@@ -166,7 +190,9 @@ def test_a_bestiary_creature_links_its_entry_from_the_statblock(
 
     block = _statblock(client, campaign_id, "Blink Dog")
 
-    assert "Attacks: bite 1d6" in block
+    assert "<dt>Attacks</dt>" in block
+    assert "bite" in block
+    assert "1d6" in block
     assert "Open the bestiary entry" in block
     assert 'data-view-link="compendium"' in block
 
@@ -180,7 +206,7 @@ def test_a_plain_npc_still_has_a_statblock_without_a_bestiary_entry(
     block = _statblock(client, campaign_id, "Brin Gallowcap")
 
     assert "NPC" in block
-    assert "Stats:" in block
+    assert "<dt>Stats</dt>" in block
     assert "Resolve</a> 12" in block
     assert "Open the bestiary entry" not in block
 

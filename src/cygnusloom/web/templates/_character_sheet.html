@@ -1,4 +1,5 @@
 {# One character sheet: the player's own, or a hireling they play for. Expects `sheet_view`. #}
+{% if sheet_show_title|default(true) %}
 <div class="sheet-title">
   <div>
     <strong>{{ sheet_view.name }}</strong>
@@ -8,6 +9,7 @@
   </div>
   {% if sheet_view.dead %}<span class="tag tag-danger">Dead</span>{% endif %}
 </div>
+{% endif %}
 
 <div class="sheet-vitals">
   {% if sheet_view.hp is not none %}

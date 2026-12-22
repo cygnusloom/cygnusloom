@@ -1465,6 +1465,69 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 /* The dialog's lines are already separated by their own gap. */
 .statblock-body { display: flex; flex-direction: column; gap: 0.5rem; }
 .statblock-body p { margin: 0; }
+.statblock-dialog { width: min(44rem, calc(100% - 2rem)); overflow: hidden; }
+.statblock-dialog[open] { display: flex; flex-direction: column; }
+.statblock-dialog form { flex: 1 1 auto; min-height: 0; gap: 0.65rem; }
+.statblock-dialog h2 { margin: 0; font-size: 1.25rem; }
+.statblock-dialog [data-statblock-body] { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 0.15rem; }
+.statblock-dialog .dialog-actions { flex: none; margin-top: 0; padding-top: 0.1rem; }
+.statblock-content { display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
+.statblock-content p { margin: 0; }
+.statblock-head { display: flex; flex-direction: column; gap: 0.3rem; }
+.statblock-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem;
+  color: var(--muted); font-size: 0.82rem;
+}
+.statblock-meta > span + span::before { content: "·"; margin-right: 0.45rem; color: var(--border); }
+.statblock-meta .statblock-kind { color: var(--accent); font-weight: 600; }
+.statblock-meta .tag::before { content: none; }
+.statblock-description { color: var(--text); font-size: 0.92rem; line-height: 1.45; }
+.statblock-hp {
+  display: inline-flex; align-items: baseline; gap: 0.35rem; align-self: flex-start;
+  padding: 0.2rem 0.75rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--field); font-variant-numeric: tabular-nums;
+}
+.statblock-hp strong { color: var(--accent); letter-spacing: 0.05em; }
+.statblock-rows { display: flex; flex-direction: column; gap: 0.18rem; margin: 0; }
+.statblock-row {
+  display: grid; grid-template-columns: minmax(5.5rem, 8.5rem) minmax(0, 1fr);
+  gap: 0.55rem; align-items: baseline; padding: 0.38rem 0.55rem; border-radius: 6px;
+  background: var(--field);
+}
+.statblock-row-wide { grid-template-columns: minmax(0, 1fr); gap: 0.12rem; }
+.statblock-row dt {
+  color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.statblock-row dd { margin: 0; min-width: 0; line-height: 1.42; overflow-wrap: anywhere; }
+.statblock-row dd a { color: var(--accent); text-decoration: none; }
+.statblock-row dd a:hover, .statblock-row dd a:focus-visible { text-decoration: underline; }
+.statblock-section h3 {
+  margin: 0 0 0.35rem; color: var(--muted); font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.statblock-feature-list {
+  margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem;
+  line-height: 1.45;
+}
+.statblock-feature-list li::marker { color: var(--accent); }
+.statblock-feature-list a { color: var(--accent); text-decoration: none; }
+.statblock-feature-list a:hover, .statblock-feature-list a:focus-visible { text-decoration: underline; }
+.statblock-notes { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.statblock-note {
+  padding: 0.12rem 0.55rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--field); font-size: 0.82rem;
+}
+.statblock-note-danger { border-color: var(--danger); color: var(--danger); }
+.statblock-entry a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.statblock-entry a:hover, .statblock-entry a:focus-visible { text-decoration: underline; }
+.statblock-content > .sheet-vitals,
+.statblock-content > .sheet-chips,
+.statblock-content > .sheet-stats,
+.statblock-content > .sheet-condition,
+.statblock-content > .sheet-note,
+.statblock-content > .sheet-section { margin: 0; }
+.statblock-combat .statblock-rows { margin-top: 0.1rem; }
 .message-edit-dialog { width: min(44rem, calc(100% - 2rem)); }
 .message-edit-dialog textarea { width: 100%; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; }
 dialog.choice-dialog { width: min(42rem, calc(100% - 2rem)); max-height: 85vh; }
@@ -2308,4 +2371,18 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   .vehicle-slot { min-height: 2.9rem; }
   .vehicle-slot-name { font-size: 0.6rem; }
   .vehicle-cell-name { font-size: 0.54rem; }
+}
+
+/* Statblock dialogs: enough room for a full sheet on desktop, and compact stacked rows on
+   phones so values never squeeze into a narrow column. */
+.statblock-dialog { overflow: hidden; }
+@media (max-width: 700px) {
+  .statblock-dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); padding: 0.9rem; }
+  .statblock-row { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.38rem 0.45rem; }
+  .statblock-meta { font-size: 0.78rem; }
+  .statblock-content .sheet-stats { grid-template-columns: repeat(auto-fit, minmax(3.7rem, 1fr)); }
+}
+@media (max-width: 380px) {
+  .statblock-dialog { width: calc(100% - 0.6rem); padding: 0.7rem; }
+  .statblock-content .sheet-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
