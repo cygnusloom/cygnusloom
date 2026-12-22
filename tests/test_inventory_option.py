@@ -121,8 +121,12 @@ def test_the_inventory_tab_says_space_is_not_tracked(
     used = _used(client.app, campaign_id)
     assert _set_space(client, campaign_id, False).status_code == 303
     panel = _inventory_panel(client.get(f"/campaigns/{campaign_id}").text)
-    assert f"Carrying {used} slots; inventory space is not tracked." in panel
-    assert f"Carrying {used} of" not in panel
+    assert (
+        f'<strong>{used}</strong><span class="inventory-muted">'
+        "slots · inventory space is not tracked</span>"
+    ) in panel
+    assert 'class="inventory-meter"' not in panel
+    assert 'class="inventory-percent"' not in panel
 
 
 def test_the_gm_state_and_turn_prompt_say_space_is_not_tracked(

@@ -838,19 +838,46 @@ class PackItem:
     # The carried item's own icon, when its feature definition names one. Templates fall back to
     # the icon of the item's kind or damage.
     icon: str = ""
+    # The item's stable reference handle, so a card can open the exact carried item's details.
+    ref: str = ""
+
+
+@dataclass(frozen=True)
+class PackStack:
+    """Identical carried items shown as one card. `slots` is the stack's total slot cost."""
+
+    item: PackItem
+    count: int
+    slots: int
+
+
+@dataclass(frozen=True)
+class PackGroup:
+    """One card section of a pack, such as Weapons or Consumables."""
+
+    id: str
+    label: str
+    singular: str
+    stacks: tuple[PackStack, ...]
+    item_count: int
+    slots: int
 
 
 @dataclass(frozen=True)
 class PackView:
     """One character's items in carried order, with the slots used and the capacity. `tracked`
     is False when the campaign does not enforce inventory space, so the page says the space is
-    not tracked instead of showing a limit."""
+    not tracked instead of showing a limit. `groups` is the same items arranged into the
+    readable card sections, with identical items stacked together."""
 
     items: list[PackItem]
     used: int
     capacity: int
     has_readied: bool = False
     tracked: bool = True
+    groups: tuple[PackGroup, ...] = ()
+    percent: int = 0
+    over_capacity: bool = False
 
 
 @dataclass(frozen=True)
@@ -3771,6 +3798,92 @@ def _currency_views(spec: CharacterSpec, character: Character) -> tuple[Currency
     )
 
 
+PACK_GROUPS: tuple[tuple[str, str, str], ...] = (
+    ("weapons", "Weapons", "Weapon"),
+    ("gear", "Gear & tools", "Gear"),
+    ("consumables", "Consumables", "Consumable"),
+    ("other", "Other", "Item"),
+)
+
+
+def _pack_category(item: PackItem, template: ItemTemplate | None) -> str:
+    """Which card section an item belongs in. Weapons are the items that deal damage, and
+    anything with finite uses is a consumable; everything else is gear. A stray special item
+    with no catalogue entry goes under Other."""
+    if item.damage or (template is not None and (template.damage or template.harm)):
+        return "weapons"
+    if (
+        item.uses
+        or item.max_uses
+        or (template is not None and (template.uses or template.healing))
+    ):
+        return "consumables"
+    if template is None and item.kind:
+        return "other"
+    return "gear"
+
+
+def _pack_stack_key(item: PackItem) -> tuple[object, ...]:
+    """The identity of one card stack: identical items share a card, while a worn torch and a
+    serviceable one stay apart."""
+    return (
+        name_key(item.name),
+        item.size,
+        item.slots,
+        item.uses,
+        item.max_uses,
+        item.kind,
+        item.text,
+        item.damage,
+        item.ready,
+        item.equipped,
+        item.entry,
+        item.loaded,
+        item.capacity,
+        item.caliber,
+        item.condition,
+        item.icon,
+    )
+
+
+def _pack_groups(
+    items: Sequence[PackItem], templates: Mapping[str, ItemTemplate]
+) -> tuple[PackGroup, ...]:
+    """Arrange carried items into the card sections, stacking identical copies in carried
+    order."""
+    buckets: dict[str, dict[tuple[object, ...], PackStack]] = {}
+    for item in items:
+        template = templates.get(name_key(item.name))
+        category = _pack_category(item, template)
+        stacks = buckets.setdefault(category, {})
+        key = _pack_stack_key(item)
+        existing = stacks.get(key)
+        if existing is None:
+            stacks[key] = PackStack(item=item, count=1, slots=item.slots)
+        else:
+            stacks[key] = PackStack(
+                item=existing.item,
+                count=existing.count + 1,
+                slots=existing.slots + item.slots,
+            )
+    groups = []
+    for group_id, label, singular in PACK_GROUPS:
+        stacks = tuple(buckets.get(group_id, {}).values())
+        if not stacks:
+            continue
+        groups.append(
+            PackGroup(
+                id=group_id,
+                label=label,
+                singular=singular,
+                stacks=stacks,
+                item_count=sum(stack.count for stack in stacks),
+                slots=sum(stack.slots for stack in stacks),
+            )
+        )
+    return tuple(groups)
+
+
 def _inventory_view(
     spec: CharacterSpec,
     character: Character,
@@ -3806,14 +3919,22 @@ def _inventory_view(
                 capacity=item.capacity,
                 caliber=item.caliber,
                 condition=item.condition,
+                ref=item.ref,
             )
         )
+    templates = {name_key(template.name): template for template in spec.items.values()}
+    used = inventory_service.used_slots(character)
+    capacity = inventory_service.capacity_of(character, inventory, spec)
+    percent = min(100, round(used / capacity * 100)) if track_inventory and capacity else 0
     pack = PackView(
         items=items,
-        used=inventory_service.used_slots(character),
-        capacity=inventory_service.capacity_of(character, inventory, spec),
+        used=used,
+        capacity=capacity,
         has_readied=bool(inventory.readied_stat or any(pool.ready for pool in inventory.pools)),
         tracked=track_inventory,
+        groups=_pack_groups(items, templates),
+        percent=percent,
+        over_capacity=bool(track_inventory and capacity and used > capacity),
     )
     return CharacterInventoryView(
         name=character.name,
@@ -3827,6 +3948,33 @@ def _inventory_view(
         equipped_shield=character.equipped_shield,
         defense_tracked=character.defense_tracked,
     )
+
+
+def inventory_item_detail(
+    spec: CharacterSpec,
+    character: Character,
+    inventory: InventoryRules,
+    links: Mapping[str, str],
+    track_inventory: bool,
+    item_key: str,
+) -> tuple[CharacterInventoryView, PackGroup, PackStack] | None:
+    """The pack view and the stack one inventory card names. `item_key` is the carried item's
+    reference handle when it has one, or its name as a fallback for old or fixture items."""
+    if not item_key:
+        return None
+    view = _inventory_view(
+        spec, character, inventory, links, _item_icons(spec), track_inventory
+    )
+    for group in view.pack.groups:
+        for stack in group.stacks:
+            if stack.item.ref and stack.item.ref == item_key:
+                return view, group, stack
+    wanted = name_key(item_key)
+    for group in view.pack.groups:
+        for stack in group.stacks:
+            if name_key(stack.item.name) == wanted:
+                return view, group, stack
+    return None
 
 
 def _own_sheet_counter_hidden(character: Character, rules: CounterRules) -> bool:

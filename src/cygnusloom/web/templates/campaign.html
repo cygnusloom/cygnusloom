@@ -115,6 +115,21 @@
     </div>
   </form>
 </dialog>
+<dialog id="dialog-inventory-item" class="app-dialog inventory-item-dialog" aria-labelledby="dialog-inventory-item-title" data-inventory-item-url="/campaigns/{{ campaign.id }}/inventory/item">
+  <form method="dialog">
+    <div class="inventory-dialog-head">
+      <div>
+        <span class="inventory-dialog-kind" data-inventory-item-kind></span>
+        <h2 id="dialog-inventory-item-title" data-inventory-item-title>Item</h2>
+      </div>
+      <button type="submit" class="inventory-dialog-close" aria-label="Close" value="close">×</button>
+    </div>
+    <div class="inventory-item-body" data-inventory-item-body></div>
+    <div class="dialog-actions">
+      <button type="submit" class="secondary">Close</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="dialog-character-edit" class="app-dialog character-edit-dialog" aria-labelledby="dialog-character-edit-title" data-character-edit-url="/campaigns/{{ campaign.id }}/character/edit">
   <h2 id="dialog-character-edit-title">Character details</h2>
   <div class="character-edit-body" data-character-edit-body></div>

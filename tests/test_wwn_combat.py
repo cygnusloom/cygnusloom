@@ -1797,20 +1797,23 @@ def test_inventory_displays_worn_and_wielded_equipment(client_factory):
     tools.equip_armor(PC, "Large Shield")
 
     page = client.get(f"/campaigns/{campaign_id}").text
-    start = page.index('id="panel-inventory"')
-    panel = page[start : page.index("</ul>", start)]
-    assert "Worn: Buff Coat" in panel
-    assert "Wielded shield: Large Shield" in panel
-    assert "· Readied" in panel
-    assert "· Worn" in panel
-    assert "· Wielded" in panel
+    assert "Buff Coat <em>Worn</em>" in page
+    assert "Large Shield <em>Wielded</em>" in page
+    start = page.index('data-inventory-name="Large Shield"')
+    card = page[start : page.index("</button>", start)]
+    assert "Readied" in card
+    assert "Wielded" in card
+    start = page.index('data-inventory-name="Buff Coat"')
+    card = page[start : page.index("</button>", start)]
+    assert "Worn" in card
 
     tools.ready_item(PC, "Large Shield", False)
     page = client.get(f"/campaigns/{campaign_id}").text
-    start = page.index('id="panel-inventory"')
-    panel = page[start : page.index("</ul>", start)]
-    assert "Wielded shield: none" in panel
-    assert "· Stowed" in panel
+    assert "Shield: none" in page
+    start = page.index('data-inventory-name="Large Shield"')
+    card = page[start : page.index("</button>", start)]
+    assert "Stowed" in card
+    assert "Wielded" not in card
 
 
 def test_lookup_condition_refuses_an_unknown_condition(client_factory):

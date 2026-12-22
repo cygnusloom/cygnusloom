@@ -146,6 +146,7 @@ from cygnusloom.services.views import (
     QuickActionContext,
     character_sheet_view,
     get_statblock,
+    inventory_item_detail,
     map_view,
     scene_bar_view,
     scene_view,
@@ -1567,6 +1568,56 @@ def _threat_statblock(request: Request, threat: Threat) -> Response:
             "entry": "",
         },
         sheet_links={},
+    )
+
+
+@router.get("/{campaign_id}/inventory/item")
+def inventory_item_fragment(
+    request: Request, campaign_id: int, character: str = "", item: str = ""
+) -> Response:
+    """One carried item's description and stats, for the dialog an inventory card opens. Only
+    the viewer's own character and the hirelings they play for are shown."""
+    user = page_user(request)
+    engine = request.app.state.engine
+    library = request.app.state.content
+    campaign = get_campaign(engine, user.id, campaign_id)
+    rule_set = library.rule_sets.get(campaign.rule_set)
+    if rule_set is None or rule_set.inventory is None:
+        raise NotFound("this campaign has no inventory")
+    world = campaign_world(engine, user.id, campaign.id)
+    found = world.state.named(character)
+    if not isinstance(found, Character):
+        raise NotFound(f"there is no character named {character!r}")
+    owned = (
+        found.hireling and world.state.controller_of(found) == user.id
+    ) or (
+        not found.hireling
+        and found.kind == PC_KIND
+        and world.state.owned_by(found, user.id)
+    )
+    if not owned:
+        raise NotFound("this character's pack is not yours")
+    compendium = compendium_view(library, campaign.rule_set, campaign.world_template, world.state)
+    detail = inventory_item_detail(
+        rule_set.character,
+        found,
+        rule_set.inventory,
+        compendium.sheet_links,
+        campaign.use_inventory_space,
+        item,
+    )
+    if detail is None:
+        raise NotFound(f"{found.name} carries no item named {item!r}")
+    inventory_view, group, stack = detail
+    magic = rule_set.magic
+    return render_fragment(
+        request,
+        "_inventory_item.html",
+        item=stack.item,
+        stack=stack,
+        group=group,
+        inventory=inventory_view,
+        item_kind_icons=magic.item_kind_icons if magic is not None else {},
     )
 
 

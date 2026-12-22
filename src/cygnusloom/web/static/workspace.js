@@ -606,6 +606,43 @@
     });
   };
 
+  // An inventory card opens the item's description and stats in place. The dialog sits
+  // outside the regions a turn replaces, so it survives a live update.
+  const inventoryDialog = document.getElementById("dialog-inventory-item");
+  let inventoryOpener = null;
+  const bindInventoryItems = (root) => {
+    if (!inventoryDialog) return;
+    const body = inventoryDialog.querySelector("[data-inventory-item-body]");
+    const title = inventoryDialog.querySelector("[data-inventory-item-title]");
+    const kind = inventoryDialog.querySelector("[data-inventory-item-kind]");
+    const unavailable = '<p class="muted">Could not load this item.</p>';
+    root.querySelectorAll("[data-inventory-item]").forEach((card) => {
+      card.setAttribute("aria-haspopup", "dialog");
+      on(card, "inventory-item", "click", async () => {
+        inventoryOpener = card;
+        dialogOpeners.set(inventoryDialog, card);
+        title.textContent = card.dataset.inventoryName || "Item";
+        const owner = card.dataset.inventoryCharacter || "";
+        kind.textContent = [card.dataset.inventoryKind, owner].filter(Boolean).join(" · ");
+        body.replaceChildren(loadingNote());
+        inventoryDialog.scrollTop = 0;
+        inventoryDialog.showModal();
+        const url = new URL(inventoryDialog.dataset.inventoryItemUrl, window.location.href);
+        url.searchParams.set("character", owner);
+        url.searchParams.set("item", card.dataset.inventoryKey || card.dataset.inventoryName || "");
+        const html = await loadFragment(url.toString());
+        // Ignore a reply for a card the player has since replaced with another click.
+        if (inventoryOpener !== card) return;
+        body.innerHTML = html ?? unavailable;
+        bindViewLinks(body);
+        // Following the compendium link leaves this dialog for the entry.
+        body.querySelectorAll("[data-view-link]").forEach((anchor) => {
+          anchor.addEventListener("click", () => inventoryDialog.close());
+        });
+      });
+    });
+  };
+
   // The turn panel shows what is left this turn as an icon and its count, because the full
   // sentences take too much room on a phone. Tapping one explains the resource. The dialog
   // sits outside the region a turn replaces, so it survives a reply.
@@ -992,6 +1029,7 @@
     bindTurnContextButtons(root);
     bindStatblockNames(root);
     bindLocationButtons(root);
+    bindInventoryItems(root);
     bindTurnResourceButtons(root);
     bindVehicleViews(root);
     bindCharacterEditLinks(root);

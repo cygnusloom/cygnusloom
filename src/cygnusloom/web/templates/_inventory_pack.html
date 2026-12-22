@@ -1,33 +1,88 @@
 {# One character's inventory: the player's own or a hireling's. Expects `inventory`, a
    CharacterInventoryView. #}
-{% if inventory.pack.tracked %}
-<p>Carrying {{ inventory.pack.used }} of {{ inventory.pack.capacity }} slots.</p>
-{% else %}
-<p>Carrying {{ inventory.pack.used }} slots; inventory space is not tracked.</p>
-{% endif %}
-{% if inventory.defense_tracked %}
-<p>Armor: {{ inventory.armor }} · Worn: {{ inventory.equipped_armor or "none" }} · Wielded shield: {{ inventory.equipped_shield or "none" }}</p>
-{% endif %}
-{% if inventory.currency %}
-<p class="inventory-currency">
-  {% for coin in inventory.currency %}{% if not loop.first %} · {% endif %}{% if coin.icon %}<img class="item-icon" src="{{ icon_path(coin.icon) }}" alt="">{% endif %}<strong>{{ coin.amount }}</strong> {{ coin.name }}{% endfor %}
-</p>
-{% endif %}
-{% if inventory.pack.items %}
-<ul data-inventory>
-  {% for item in inventory.pack.items %}
-  <li>
-    {% set icon = item.icon or item_icon_id(item.kind, item.damage, item_kind_icons) %}{% if icon %}<img class="item-icon" src="{{ icon_path(icon) }}" alt="">{% endif %}{% if item.entry %}<a href="#{{ item.entry }}" data-view-link="compendium"><strong>{{ item.name }}</strong></a>{% else %}<strong>{{ item.name }}</strong>{% endif %}
-    {% if item.size %}{{ item.size }}, {% endif %}{% if item.slots %}{{ item.slots }} slot{{ "" if item.slots == 1 else "s" }}{% else %}no slots{% endif %}
-    {% if item.capacity > 0 %}· <span class="item-ammo">{{ item.loaded }}/{{ item.capacity }}{% if item.caliber %} {{ item.caliber }}{% endif %}</span>{% endif %}
-    {% if item.max_uses > 0 %}· {{ item.uses }} uses left{% endif %}
-    {% if item.kind %}<span class="muted">({{ item.kind|capitalize }})</span>{% endif %}
-    {% if item.condition and item.condition != "serviceable" %}<span class="item-condition {{ item.condition }}">{{ item.condition|capitalize }}</span>{% endif %}
-    {% if inventory.pack.has_readied %}· {{ "Readied" if item.ready else "Stowed" }}{% endif %}
-    {% if item.equipped %}· {{ item.equipped }}{% endif %}
-  </li>
+{% macro slot_text(total) -%}
+{% if total %}{{ total }} slot{{ "" if total == 1 else "s" }}{% else %}no slots{% endif %}
+{%- endmacro %}
+{% macro item_icon(item) -%}
+{%- set icon = item.icon or item_icon_id(item.kind, item.damage, item_kind_icons) or "generic-item" -%}
+<img class="inventory-icon" src="{{ icon_path(icon) }}" alt="">
+{%- endmacro %}
+{% macro item_meta(item, stack, has_readied) -%}
+{% if item.damage %}<span class="inventory-meta inventory-meta-damage">{{ item.damage }}</span>{% endif %}
+<span class="inventory-meta">{{ slot_text(stack.slots) }}</span>
+{% if item.capacity > 0 %}<span class="inventory-meta item-ammo">{{ item.loaded }}/{{ item.capacity }}{% if item.caliber %} {{ item.caliber }}{% endif %}</span>{% endif %}
+{% if item.max_uses > 0 %}<span class="inventory-meta">{% if stack.count > 1 and item.uses == 1 %}1 use each{% elif item.uses == 1 %}1 use{% else %}{{ item.uses }} uses{% endif %}</span>{% endif %}
+{% if has_readied %}<span class="inventory-meta{% if item.ready %} inventory-meta-ready{% endif %}">{{ "Readied" if item.ready else "Stowed" }}</span>{% endif %}
+{% if item.equipped %}<span class="inventory-meta">{{ item.equipped }}</span>{% endif %}
+{% if item.condition and item.condition != "serviceable" %}<span class="inventory-meta inventory-meta-condition {{ item.condition }}">{{ item.condition|capitalize }}</span>{% endif %}
+{%- endmacro %}
+<div class="inventory-pack" data-inventory>
+  <div class="inventory-summary{% if not inventory.pack.tracked %} is-untracked{% endif %}">
+    <div class="inventory-summary-head">
+      <span class="inventory-eyebrow">Carrying</span>
+      {% if inventory.pack.tracked %}
+      <strong>{{ inventory.pack.used }}</strong><span class="inventory-muted">/ {{ inventory.pack.capacity }} slots</span>
+      <span class="inventory-percent">{% if inventory.pack.over_capacity %}Over capacity{% else %}{{ inventory.pack.percent }}% full{% endif %}</span>
+      {% else %}
+      <strong>{{ inventory.pack.used }}</strong><span class="inventory-muted">slots · inventory space is not tracked</span>
+      {% endif %}
+    </div>
+    {% if inventory.pack.tracked %}
+    <div class="inventory-meter{% if inventory.pack.over_capacity %} is-over{% endif %}" role="img" aria-label="{{ inventory.pack.used }} of {{ inventory.pack.capacity }} slots used"><span style="width: {{ inventory.pack.percent }}%"></span></div>
+    {% endif %}
+    <div class="inventory-summary-foot">
+      {% if inventory.defense_tracked %}
+      <span class="inventory-pill is-plain"><strong>AC {{ inventory.armor }}</strong></span>
+      {% if inventory.equipped_armor %}
+      <span class="inventory-pill"><img class="inventory-pill-icon" src="{{ icon_path("armor") }}" alt="">{{ inventory.equipped_armor }} <em>Worn</em></span>
+      {% else %}
+      <span class="inventory-pill is-plain"><span class="inventory-muted">No armor worn</span></span>
+      {% endif %}
+      {% if inventory.equipped_shield %}
+      <span class="inventory-pill"><img class="inventory-pill-icon" src="{{ icon_path("shield") }}" alt="">{{ inventory.equipped_shield }} <em>Wielded</em></span>
+      {% else %}
+      <span class="inventory-pill is-plain"><span class="inventory-muted">Shield: none</span></span>
+      {% endif %}
+      {% endif %}
+      {% if inventory.currency %}
+      <span class="inventory-purses">
+        {% for coin in inventory.currency %}
+        <span class="inventory-pill inventory-purse">
+          {% if coin.icon %}<img class="inventory-pill-icon" src="{{ icon_path(coin.icon) }}" alt="">{% endif %}
+          <span><strong>{{ coin.amount }}</strong> {{ coin.name }}</span>
+        </span>
+        {% endfor %}
+      </span>
+      {% endif %}
+    </div>
+  </div>
+  {% if inventory.pack.groups %}
+  {% for group in inventory.pack.groups %}
+  <div class="inventory-group" role="group" aria-label="{{ group.label }}">
+    <div class="inventory-group-head">
+      <h3>{{ group.label }}</h3>
+      <span>{{ group.item_count }} item{{ "" if group.item_count == 1 else "s" }} · {{ slot_text(group.slots) }}</span>
+    </div>
+    <div class="inventory-cards">
+      {% for stack in group.stacks %}
+      {% set item = stack.item %}
+      <button type="button" class="inventory-card" data-inventory-item data-inventory-character="{{ inventory.name }}" data-inventory-key="{{ item.ref or item.name }}" data-inventory-name="{{ item.name }}" data-inventory-kind="{{ group.singular }}" aria-label="View {{ item.name }}{% if stack.count > 1 %} ×{{ stack.count }}{% endif %}">
+        {{ item_icon(item) }}
+        <span class="inventory-card-main">
+          <span class="inventory-card-line">
+            <span class="inventory-card-name">{{ item.name }}</span>
+            {% if stack.count > 1 %}<span class="inventory-count">×{{ stack.count }}</span>{% endif %}
+          </span>
+          <span class="inventory-card-meta">
+            {{ item_meta(item, stack, inventory.pack.has_readied) }}
+          </span>
+        </span>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
   {% endfor %}
-</ul>
-{% else %}
-<p class="muted">Carrying nothing.</p>
-{% endif %}
+  {% else %}
+  <p class="inventory-empty muted">Carrying nothing.</p>
+  {% endif %}
+</div>

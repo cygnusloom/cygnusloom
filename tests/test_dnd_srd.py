@@ -1176,10 +1176,19 @@ def test_inventory_links_items_to_the_compendium_without_dumping_descriptions(
     tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
     tools.give_item("Rook", "Longsword")
     page = client.get(f"/campaigns/{campaign_id}").text
-    start = page.index("data-inventory")
-    panel = page[start : page.index("</ul>", start)]
-    assert 'data-view-link="compendium"><strong>Longsword</strong></a>' in panel
-    assert "Sap. If you hit" not in panel
+    assert 'data-inventory-name="Longsword"' in page
+    start = page.index('data-inventory-name="Longsword"')
+    card = page[start : page.index("</button>", start)]
+    assert "Longsword" in card
+    assert "Sap. If you hit" not in card
+    response = client.get(
+        f"/campaigns/{campaign_id}/inventory/item",
+        params={"character": "Rook", "item": "Longsword"},
+    )
+    assert response.status_code == 200
+    assert 'data-view-link="compendium"' in response.text
+    assert "Open in the compendium" in response.text
+    assert "Sap. If you hit" in response.text
 
 
 def test_a_poisoned_character_has_disadvantage_on_attacks_and_checks(

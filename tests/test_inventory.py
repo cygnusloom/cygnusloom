@@ -16,6 +16,7 @@ from cygnusloom.services.inventory import carry_listed
 from cygnusloom.services.market import listed_item
 from cygnusloom.services.world import WorldTools
 from tests.conftest import content_library
+from tests.factories import signed_in_client
 from tests.test_combat import CAIRN, PC, YARD, _character, _fight, _fight_client
 from tests.turns import next_turn
 
@@ -222,9 +223,47 @@ def test_the_campaign_page_lists_the_pack(client_factory: Callable[[], TestClien
     assert 'id="tab-inventory"' in page
     start = page.index('id="panel-inventory"')
     inventory = page[start : page.index("</section>", start)]
-    assert f"Carrying {_used(client.app, campaign_id)} of {CAPACITY} slots." in inventory
-    assert "<strong>Rope</strong>" in inventory
+    assert "Carrying" in inventory
+    assert f"<strong>{_used(client.app, campaign_id)}</strong>" in inventory
+    assert f"/ {CAPACITY} slots" in inventory
+    assert 'class="inventory-card-name">Rope</span>' in inventory
     assert f"<strong>{gold}</strong> Gold Pieces" in inventory
+
+
+def test_inventory_cards_group_and_stack_duplicates(client_factory: Callable[[], TestClient]):
+    client, campaign_id, tools = _fight_client(client_factory, rolled=False)
+    tools.give_item(PC, "Rope")
+    tools.give_item(PC, "Rope")
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert 'class="inventory-group"' in page
+    assert "Gear &amp; tools" in page
+    start = page.index('data-inventory-name="Rope"')
+    card = page[start : page.index("</button>", start)]
+    assert "×2" in card
+
+
+def test_an_inventory_item_opens_its_own_description_and_compendium_entry(
+    client_factory: Callable[[], TestClient],
+):
+    client, campaign_id, _tools = _fight_client(client_factory, rolled=False)
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert 'data-inventory-name="Sword"' in page
+
+    response = client.get(
+        f"/campaigns/{campaign_id}/inventory/item",
+        params={"character": PC, "item": "Sword"},
+    )
+    assert response.status_code == 200
+    assert "inventory-item-text" in response.text
+    assert 'data-view-link="compendium"' in response.text
+
+    stranger = signed_in_client(client_factory, email="stranger@example.com")
+    refused = stranger.get(
+        f"/campaigns/{campaign_id}/inventory/item",
+        params={"character": PC, "item": "Sword"},
+    )
+    assert refused.status_code == 404
 
 
 def _empty_pack(app: FastAPI, campaign_id: int, tools: WorldTools) -> None:

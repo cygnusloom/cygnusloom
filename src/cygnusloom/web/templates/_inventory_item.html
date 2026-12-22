@@ -1,0 +1,28 @@
+{# One carried item's details, for the dialog opened from an inventory card. Expects `item`,
+   a PackItem; `stack`, a PackStack; `inventory`, a CharacterInventoryView. #}
+{% macro item_icon(item) -%}
+{%- set icon = item.icon or item_icon_id(item.kind, item.damage, item_kind_icons) or "generic-item" -%}
+<img class="inventory-icon inventory-icon-lg" src="{{ icon_path(icon) }}" alt="">
+{%- endmacro %}
+<div class="inventory-item-detail">
+  <div class="inventory-item-lead">
+    {{ item_icon(item) }}
+    <div class="inventory-item-badges">
+      <span class="inventory-meta">{% if stack.slots %}{{ stack.slots }} slot{{ "" if stack.slots == 1 else "s" }}{% else %}no slots{% endif %}{% if stack.count > 1 %} · ×{{ stack.count }} carried{% endif %}</span>
+      {% if item.damage %}<span class="inventory-meta inventory-meta-damage">{{ item.damage }}</span>{% endif %}
+      {% if item.capacity > 0 %}<span class="inventory-meta item-ammo">{{ item.loaded }}/{{ item.capacity }}{% if item.caliber %} {{ item.caliber }}{% endif %}</span>{% endif %}
+      {% if item.max_uses > 0 %}<span class="inventory-meta">{% if stack.count > 1 and item.uses == 1 %}1 use each{% elif item.uses == 1 %}1 use{% else %}{{ item.uses }} uses{% endif %}</span>{% endif %}
+      {% if item.condition and item.condition != "serviceable" %}<span class="inventory-meta inventory-meta-condition {{ item.condition }}">{{ item.condition|capitalize }}</span>{% endif %}
+      {% if inventory.pack.has_readied %}<span class="inventory-meta{% if item.ready %} inventory-meta-ready{% endif %}">{{ "Readied" if item.ready else "Stowed" }}</span>{% endif %}
+      {% if item.equipped %}<span class="inventory-meta">{{ item.equipped }}</span>{% endif %}
+    </div>
+  </div>
+  {% if item.text %}
+  <p class="inventory-item-text">{{ item.text }}</p>
+  {% else %}
+  <p class="inventory-item-text muted">No description recorded.</p>
+  {% endif %}
+  {% if item.entry %}
+  <p class="inventory-item-entry"><a href="#{{ item.entry }}" data-view-link="compendium">Open in the compendium →</a></p>
+  {% endif %}
+</div>

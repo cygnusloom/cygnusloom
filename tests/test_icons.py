@@ -1,6 +1,5 @@
 """Tests for icon resolution: fallbacks, item kinds, and the campaign pack."""
 
-import re
 from collections.abc import Callable
 
 import pytest
@@ -75,17 +74,10 @@ def test_campaign_pack_draws_item_icons(client_factory: Callable[[], TestClient]
 
     start = page.index('id="panel-inventory"')
     inventory = page[start : page.index("</section>", start)]
-    weapon = f'<img class="item-icon" src="{icon_path(WEAPON_ICON)}" alt="">'
+    weapon = f'<img class="inventory-icon" src="{icon_path(WEAPON_ICON)}" alt="">'
     assert weapon in inventory
-    assert (
-        '<a href="#compendium-items-sword" data-view-link="compendium"><strong>Sword</strong></a>'
-        in inventory
-    )
+    assert 'data-inventory-name="Sword"' in inventory
     # Each carried item shows the icon its own definition names, not just the weapon fallback.
     assert f'src="{icon_path("rope")}"' in inventory
-    assert inventory.count('class="item-icon"') >= 2
-    assert re.search(
-        r"<li[^>]*>\s*(?:<img[^>]*>\s*)?<a[^>]*data-view-link=\"compendium\"[^>]*>"
-        r"<strong>Rope</strong></a>",
-        inventory,
-    )
+    assert inventory.count('class="inventory-icon"') >= 2
+    assert 'data-inventory-item' in inventory
