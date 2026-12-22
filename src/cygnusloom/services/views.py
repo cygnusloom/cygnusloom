@@ -4000,6 +4000,18 @@ def _inventory_view(
     )
 
 
+def character_inventory_view(
+    spec: CharacterSpec,
+    character: Character,
+    inventory: InventoryRules,
+    links: Mapping[str, str],
+    *,
+    track_inventory: bool = True,
+) -> CharacterInventoryView:
+    """One character's pack as the player reads it, with the rule set's item icons."""
+    return _inventory_view(spec, character, inventory, links, _item_icons(spec), track_inventory)
+
+
 def inventory_item_detail(
     spec: CharacterSpec,
     character: Character,
@@ -4012,8 +4024,8 @@ def inventory_item_detail(
     reference handle when it has one, or its name as a fallback for old or fixture items."""
     if not item_key:
         return None
-    view = _inventory_view(
-        spec, character, inventory, links, _item_icons(spec), track_inventory
+    view = character_inventory_view(
+        spec, character, inventory, links, track_inventory=track_inventory
     )
     for group in view.pack.groups:
         for stack in group.stacks:

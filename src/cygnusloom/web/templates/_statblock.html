@@ -1,4 +1,5 @@
-{# One character's statblock, as the player may read it. Expects `statblock` and `sheet_links`. #}
+{# One character's statblock, as the player may read it. Expects `statblock` and `sheet_links`;
+   a party member's statblock also carries `inventory` for its Inventory tab. #}
 {% macro statblock_rows(rows, links) %}
 <dl class="statblock-rows">
   {% for row in rows %}
@@ -27,6 +28,13 @@
     {% endif %}
   </header>
 
+  {% if statblock.inventory %}
+  <div class="tab-list statblock-tab-list" role="tablist" aria-label="{{ statblock.name }} views">
+    <button type="button" class="tab" role="tab" id="statblock-tab-character" aria-controls="statblock-panel-character" aria-selected="true">Character</button>
+    <button type="button" class="tab" role="tab" id="statblock-tab-inventory" aria-controls="statblock-panel-inventory" aria-selected="false" tabindex="-1">Inventory</button>
+  </div>
+  <div class="tab-panel statblock-tab-panel" role="tabpanel" id="statblock-panel-character" aria-labelledby="statblock-tab-character">
+  {% endif %}
   {% if statblock.sheet %}
   {% set sheet_view = statblock.sheet %}
   {% set sheet_show_title = false %}
@@ -68,5 +76,11 @@
 
   {% if statblock.entry %}
   <p class="statblock-entry"><a href="#{{ statblock.entry }}" data-view-link="compendium">Open the bestiary entry</a></p>
+  {% endif %}
+  {% if statblock.inventory %}
+  </div>
+  <div class="tab-panel statblock-tab-panel" role="tabpanel" id="statblock-panel-inventory" aria-labelledby="statblock-tab-inventory" hidden>
+    {% with inventory=statblock.inventory %}{% include "_inventory_pack.html" %}{% endwith %}
+  </div>
   {% endif %}
 </div>

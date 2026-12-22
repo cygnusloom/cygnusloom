@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from cygnusloom.services.events import CharacterDied, record
-from tests.factories import handle_of, signed_in_client
+from tests.factories import handle_of, signed_in_client, tools_for
 from tests.test_campaigns import _campaign_id, _place_pc
 from tests.test_combat import FULL_STATS, PC, YARD, _fight_client, _foe
 from tests.test_dnd_srd_play import _campaign as _dnd_campaign
@@ -170,6 +170,29 @@ def test_a_fighters_statblock_dialog_drops_the_zero_counters(client_factory: Cal
     assert "Carrying:" not in block
 
 
+def test_a_party_members_statblock_has_character_and_inventory_tabs(
+    client_factory: Callable[[], TestClient],
+):
+    client, campaign_id, _context = _dnd_campaign(client_factory)
+    tools_for(client.app, campaign_id, rule_set="dnd-srd-2024").give_item("Rook", "Longsword")
+
+    block = _statblock(client, campaign_id, "Rook")
+
+    assert 'class="tab-list statblock-tab-list"' in block
+    assert 'aria-label="Rook views"' in block
+    assert 'id="statblock-tab-character"' in block
+    assert 'aria-controls="statblock-panel-character" aria-selected="true"' in block
+    assert 'id="statblock-tab-inventory"' in block
+    assert 'aria-controls="statblock-panel-inventory" aria-selected="false" tabindex="-1"' in block
+    assert 'id="statblock-panel-character" aria-labelledby="statblock-tab-character"' in block
+    assert (
+        'id="statblock-panel-inventory" aria-labelledby="statblock-tab-inventory" hidden'
+        in block
+    )
+    assert 'class="inventory-pack"' in block
+    assert 'data-inventory-name="Longsword"' in block
+
+
 def test_a_hireling_has_a_statblock_of_their_own(client_factory: Callable[[], TestClient]):
     client, campaign_id, tools = _fight_client(client_factory)
     tools.create_npc("Hesta Vane", YARD, "A quiet guide with a lantern of her own.")
@@ -180,6 +203,8 @@ def test_a_hireling_has_a_statblock_of_their_own(client_factory: Callable[[], Te
     assert "Hireling" in block
     assert "A quiet guide with a lantern of her own." in block
     assert 'class="sheet-vitals"' in block
+    assert 'id="statblock-tab-inventory"' in block
+    assert 'class="inventory-pack"' in block
 
 
 def test_a_bestiary_creature_links_its_entry_from_the_statblock(
@@ -209,6 +234,8 @@ def test_a_plain_npc_still_has_a_statblock_without_a_bestiary_entry(
     assert "<dt>Stats</dt>" in block
     assert "Resolve</a> 12" in block
     assert "Open the bestiary entry" not in block
+    assert "statblock-tab-list" not in block
+    assert "inventory-pack" not in block
 
 
 def test_an_npcs_private_description_stays_out_of_the_statblock(

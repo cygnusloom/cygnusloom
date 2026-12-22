@@ -1840,6 +1840,15 @@ a.sheet-action-card:hover, a.sheet-action-card:focus-visible { border-color: var
 .statblock-dialog .dialog-actions { flex: none; margin-top: 0; padding-top: 0.1rem; }
 .statblock-content { display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
 .statblock-content p { margin: 0; }
+.statblock-tab-list {
+  flex: none; position: sticky; top: 0; z-index: 2; margin: 0; padding: 0 0.2rem;
+  background: var(--panel);
+}
+.statblock-tab-panel {
+  display: flex; flex: none; flex-direction: column; gap: 0.65rem;
+  min-width: 0; min-height: auto; overflow: visible; padding: 0;
+}
+.statblock-tab-panel[hidden] { display: none; }
 .statblock-head { display: flex; flex-direction: column; gap: 0.3rem; }
 .statblock-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem;

@@ -144,6 +144,7 @@ from cygnusloom.services.state import Threat
 from cygnusloom.services.tools import check_arguments
 from cygnusloom.services.views import (
     QuickActionContext,
+    character_inventory_view,
     character_sheet_view,
     get_statblock,
     inventory_item_detail,
@@ -1343,14 +1344,22 @@ def map_fragment(request: Request, campaign_id: int) -> Response:
     )
 
 
+def _owns_pack(state: CampaignState, character: Character, user_id: int) -> bool:
+    """Whether this viewer may read the character's pack."""
+    if character.hireling:
+        return state.controller_of(character) == user_id
+    return character.kind == PC_KIND and state.owned_by(character, user_id)
+
+
 @router.get("/{campaign_id}/statblock")
 def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Response:
     """One character's statblock on its own, for the dialog a character's name opens.
 
     The dialog is player-facing. An NPC's description is a GM record that may hold secrets, so
     only what the player has learned about them is shown. A character with a bestiary entry also
-    links to that entry. A visible single-monster threat opens here too, with its harm capacity,
-    armor, tags, and moves in place of a character sheet.
+    links to that entry. A party member whose pack the viewer may read also gets an Inventory
+    tab beside the character sheet. A visible single-monster threat opens here too, with its harm
+    capacity, armor, tags, and moves in place of a character sheet.
     """
     user = page_user(request)
     engine = request.app.state.engine
@@ -1405,6 +1414,21 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
         compendium.creature_links.get(character.name)
         or compendium.creature_links.get(name_key(character.name))
         or ""
+    )
+    # A party member's pack joins their sheet in the dialog when the viewer may read it.
+    inventory = (
+        character_inventory_view(
+            rule_set.character,
+            character,
+            rule_set.inventory,
+            compendium.item_links,
+            track_inventory=campaign.use_inventory_space,
+        )
+        if own_sheet
+        and rule_set.inventory is not None
+        and not character.retired
+        and _owns_pack(world.state, character, user.id)
+        else None
     )
     sheet = None
     rows: list[dict[str, str]] = []
@@ -1484,6 +1508,7 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
             "hp": points[0] if points is not None else None,
             "hp_max": points[1] if points is not None else None,
             "sheet": sheet,
+            "inventory": inventory,
             "rows": rows,
             "lists": lists,
             "notes": notes,
@@ -1491,6 +1516,7 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
             "entry": entry,
         },
         sheet_links=compendium.sheet_links,
+        item_kind_icons=rule_set.magic.item_kind_icons if rule_set.magic is not None else {},
     )
 
 
@@ -1588,14 +1614,7 @@ def inventory_item_fragment(
     found = world.state.named(character)
     if not isinstance(found, Character):
         raise NotFound(f"there is no character named {character!r}")
-    owned = (
-        found.hireling and world.state.controller_of(found) == user.id
-    ) or (
-        not found.hireling
-        and found.kind == PC_KIND
-        and world.state.owned_by(found, user.id)
-    )
-    if not owned:
+    if not _owns_pack(world.state, found, user.id):
         raise NotFound("this character's pack is not yours")
     compendium = compendium_view(library, campaign.rule_set, campaign.world_template, world.state)
     detail = inventory_item_detail(

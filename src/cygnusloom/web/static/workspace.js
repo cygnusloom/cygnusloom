@@ -582,11 +582,9 @@
         // Ignore a reply for a name the player has since replaced with another click.
         if (statblockOpener !== link) return;
         body.innerHTML = html ?? unavailable;
+        window.initWorkspaceTabs?.(body);
         bindViewLinks(body);
-        // Following the bestiary link leaves this dialog for the compendium.
-        body.querySelectorAll("[data-view-link]").forEach((anchor) => {
-          anchor.addEventListener("click", () => statblockDialog.close());
-        });
+        bindInventoryItems(body);
       });
     });
   };
@@ -615,9 +613,6 @@
         body.innerHTML = html ?? unavailable;
         bindViewLinks(body);
         bindStatblockNames(body);
-        body.querySelectorAll("[data-view-link]").forEach((anchor) => {
-          anchor.addEventListener("click", () => locationDialog.close());
-        });
       });
     });
   };
@@ -651,10 +646,6 @@
         if (inventoryOpener !== card) return;
         body.innerHTML = html ?? unavailable;
         bindViewLinks(body);
-        // Following the compendium link leaves this dialog for the entry.
-        body.querySelectorAll("[data-view-link]").forEach((anchor) => {
-          anchor.addEventListener("click", () => inventoryDialog.close());
-        });
       });
     });
   };
