@@ -507,6 +507,30 @@ def test_the_campaign_page_shows_the_action_palette_and_hotbar_for_the_pc(
     assert 'data-quick-sort' not in page
 
 
+def test_the_action_bar_opens_the_acting_inventory_in_a_popup(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    tools_for(client.app, campaign_id, rule_set="dnd-srd-2024").give_item(FIGHTER, "Longsword")
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    console = _console(page)
+
+    assert 'class="palette-trigger inventory-trigger"' in console
+    assert 'data-action-inventory-toggle' in console
+    assert f'data-action-inventory-name="{FIGHTER}"' in console
+    assert 'aria-controls="dialog-action-inventory"' in console
+    popup = console.partition("template data-action-inventory-template")[2].partition(
+        "</template>"
+    )[0]
+    assert 'class="inventory-pack"' in popup
+    assert "Longsword" in popup
+    assert 'id="dialog-action-inventory"' in page
+    assert 'data-action-inventory-body' in page
+    assert 'id="dialog-more-resources"' in page
+    assert 'data-more-resources-body' in page
+
+
 def test_a_quick_action_tap_is_stored_on_the_campaign(
     client_factory: Callable[[], TestClient],
 ) -> None:

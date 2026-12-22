@@ -220,6 +220,9 @@ class ResourcePool:
     icon: str = ""
     # The sentence the resource dialog shows under its title.
     description: str = ""
+    # True when an action in the palette already carries this pool's count, so the resource
+    # bar does not need to repeat it.
+    in_actions: bool = False
 
     @property
     def spent(self) -> bool:
@@ -349,7 +352,8 @@ class CharacterSheetView:
     action_groups: tuple[tuple[str, tuple[QuickAction, ...]], ...] = ()
     # The actions pinned to the action bar, in the order pinned.
     pinned_actions: tuple[QuickAction, ...] = ()
-    # The spendable resource pools shown above the message box, slots first.
+    # Every spendable resource pool, slots first. Pools whose count is already shown by a
+    # palette action are marked in_actions and left out of the inline resource bar.
     resource_pools: tuple[ResourcePool, ...] = ()
 
     @property
@@ -480,6 +484,19 @@ class SceneView:
                 return pc
             return None
         return self.pc_sheet
+
+    @property
+    def action_inventory(self) -> CharacterInventoryView | None:
+        """The pack of the character whose turn it is, or the player's outside encounters."""
+        if self.acting_hireling:
+            acting = name_key(self.acting_hireling)
+            for inventory in self.hireling_inventories:
+                if name_key(inventory.name) == acting:
+                    return inventory
+            return None
+        if self.action_sheet is None:
+            return None
+        return self.inventory
 
 
 @dataclass(frozen=True)
@@ -3412,6 +3429,8 @@ def character_sheet_view(
     actions = (
         _quick_actions(spec, character, quick_actions, pools) if quick_actions is not None else ()
     )
+    action_pool_ids = {action.resource_id for action in actions if action.resource_id}
+    pools = tuple(replace(pool, in_actions=pool.id in action_pool_ids) for pool in pools)
     points = hit_points(character, hp_stat)
     wage = ""
     if character.hireling:

@@ -507,6 +507,18 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 .resource-pips i.on { background: var(--accent); }
 .rc-val.spent .resource-pips i.on { background: var(--muted); }
 .rc-sep { flex: none; width: 1px; height: 0.95rem; background: var(--border); }
+.rc-more {
+  display: none; align-items: center; gap: 0.16rem; min-height: 1.7rem;
+  padding: 0.06rem 0.38rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--muted); font: inherit; font-size: 0.66rem;
+  line-height: 1; cursor: pointer;
+}
+.rc-more:hover, .rc-more:focus-visible { border-color: var(--accent); color: var(--text); }
+.rc-more-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1rem; height: 1rem;
+  padding: 0 0.15rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent); font-size: 0.58rem; font-weight: 700;
+}
 .action-bar { font-size: 0.74rem; min-width: 0; }
 .bar-kicker {
   flex: none; font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.08em;
@@ -560,6 +572,10 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 }
 .palette-trigger svg { width: 0.85rem; height: 0.85rem; }
 .palette-trigger:hover { border-color: var(--accent); color: var(--text); }
+.inventory-trigger img {
+  flex: none; width: 1.15rem; height: 1.15rem; padding: 0.1rem; border-radius: 4px;
+  background: #e8dfcd; object-fit: contain;
+}
 .palette-trigger kbd, .palette-foot kbd {
   font: inherit; font-size: 0.58rem; padding: 0 0.22rem; border: 1px solid var(--border);
   border-radius: 0.25rem; background: var(--field); color: var(--muted);
@@ -1492,11 +1508,37 @@ a.sheet-action-card:hover, a.sheet-action-card:focus-visible { border-color: var
   .inventory-summary { padding-inline: 0.5rem; }
   .inventory-card { padding: 0.35rem 0.38rem; gap: 0.4rem; }
 }
+/* The action bar's Inventory popup and the folded phone resources use the app dialog shape. */
+.app-dialog.action-inventory-dialog {
+  width: min(42rem, calc(100% - 2rem)); max-height: min(85dvh, 46rem); overflow: hidden;
+}
+.app-dialog.action-inventory-dialog[open] { display: flex; flex-direction: column; gap: 0.65rem; }
+.action-inventory-body { min-height: 0; overflow-x: hidden; overflow-y: auto; padding-right: 1rem; }
+.action-inventory-dialog .dialog-actions { flex: none; margin-top: 0; }
+.app-dialog.more-resources-dialog { width: min(26rem, calc(100% - 2rem)); }
+.more-resources-body { margin: 0.75rem 0; }
+.more-resources-list { display: flex; flex-direction: column; gap: 0.45rem; }
+.more-resource-row {
+  padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--field);
+}
+.more-resource-line { display: flex; align-items: center; gap: 0.35rem; }
+.more-resource-line strong { font-size: 0.85rem; }
+.more-resource-line b { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.more-resource-icon {
+  width: 1.3rem; height: 1.3rem; padding: 0.1rem; border-radius: 4px;
+  background: #e8dfcd; object-fit: contain;
+}
+.more-resource-row p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 @media (max-width: 700px) {
   .inventory-item-dialog { width: calc(100% - 1rem); padding: 0.9rem; }
+  .app-dialog.action-inventory-dialog { width: calc(100% - 1rem); padding: 0.9rem; }
+  .app-dialog.more-resources-dialog { width: calc(100% - 1rem); padding: 0.9rem; }
 }
 @media (max-width: 380px) {
   .inventory-item-dialog { width: calc(100% - 0.6rem); padding: 0.7rem; }
+  .app-dialog.action-inventory-dialog { width: calc(100% - 0.6rem); padding: 0.7rem; }
+  .app-dialog.more-resources-dialog { width: calc(100% - 0.6rem); padding: 0.7rem; }
 }
 .character-advancement { flex: none; margin: 0; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border); }
 /* The journal's Journey and Story tabs share the scrollable view instead of a fixed panel. */
@@ -2075,6 +2117,8 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   .rc-val { min-height: 2rem; font-size: 0.66rem; padding: 0.08rem 0.34rem; }
   .resource-bar .turn-resource { min-height: 2rem; font-size: 0.66rem; }
   .resource-bar .turn-resources { flex-wrap: wrap; }
+  .rc-secondary, .rc-sep-secondary { display: none; }
+  .rc-more { display: inline-flex; min-height: 2rem; font-size: 0.7rem; padding: 0.08rem 0.4rem; }
   .action-bar { font-size: 0.68rem; }
   .bar-kicker { font-size: 0.52rem; }
   .palette-row { gap: 0.25rem; }

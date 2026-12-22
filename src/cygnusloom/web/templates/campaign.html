@@ -130,6 +130,32 @@
     </div>
   </form>
 </dialog>
+<dialog id="dialog-action-inventory" class="app-dialog action-inventory-dialog" aria-labelledby="dialog-action-inventory-title">
+  <div class="inventory-dialog-head">
+    <div>
+      <span class="inventory-dialog-kind" data-action-inventory-name></span>
+      <h2 id="dialog-action-inventory-title">Inventory</h2>
+    </div>
+    <button type="button" class="inventory-dialog-close" data-dialog-close aria-label="Close">×</button>
+  </div>
+  <div class="action-inventory-body" data-action-inventory-body></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" data-dialog-close>Close</button>
+  </div>
+</dialog>
+<dialog id="dialog-more-resources" class="app-dialog more-resources-dialog" aria-labelledby="dialog-more-resources-title">
+  <div class="inventory-dialog-head">
+    <div>
+      <span class="inventory-dialog-kind" data-more-resources-owner></span>
+      <h2 id="dialog-more-resources-title">More resources</h2>
+    </div>
+    <button type="button" class="inventory-dialog-close" data-dialog-close aria-label="Close">×</button>
+  </div>
+  <div class="more-resources-body" data-more-resources-body></div>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" data-dialog-close>Close</button>
+  </div>
+</dialog>
 <dialog id="dialog-character-edit" class="app-dialog character-edit-dialog" aria-labelledby="dialog-character-edit-title" data-character-edit-url="/campaigns/{{ campaign.id }}/character/edit">
   <h2 id="dialog-character-edit-title">Character details</h2>
   <div class="character-edit-body" data-character-edit-body></div>

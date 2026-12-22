@@ -221,23 +221,25 @@
           {% if waiting_for %}<p class="turn-note" data-turn-note role="status">{{ waiting_for }}</p>{% else %}<p class="turn-note" data-turn-note role="status" hidden></p>{% endif %}
           <p class="typing-note" data-typing-note role="status" hidden></p>
           {% set action_sheet = scene.action_sheet %}
+          {% set action_inventory = scene.action_inventory %}
           {% set console_open = action_sheet and not (pending or advancement_due or composer_blocked or credits_blocked) %}
           {% set has_turn_resources = encounter and (encounter.actions_left is not none or encounter.bonus_actions_left is not none or encounter.reactions_left is not none or encounter.attacks_left is not none or encounter.moves_left is not none) %}
           {% set slot_pools = action_sheet.resource_pools | selectattr("kind", "equalto", "slot") | list if action_sheet else [] %}
-          {% set other_pools = action_sheet.resource_pools | rejectattr("kind", "equalto", "slot") | list if action_sheet else [] %}
+          {# A secondary pool whose count is already on a palette action belongs there, not here. #}
+          {% set other_pools = action_sheet.resource_pools | rejectattr("kind", "equalto", "slot") | rejectattr("in_actions") | list if action_sheet else [] %}
           {% if console_open and (has_turn_resources or slot_pools or other_pools or action_sheet.action_groups) %}
           <div class="play-console">
             {% if has_turn_resources or slot_pools or other_pools %}
             <div class="resource-bar res-c" role="group" aria-label="Resources">
               {% if has_turn_resources %}
-              <div class="rc-group rc-turn">
+              <div class="rc-group rc-turn rc-vital">
                 <span class="rc-kicker">This turn</span>
                 {{ turn_resources(encounter) }}
               </div>
               {% endif %}
-              {% if has_turn_resources and (slot_pools or other_pools) %}<span class="rc-sep" aria-hidden="true"></span>{% endif %}
+              {% if has_turn_resources and slot_pools %}<span class="rc-sep" aria-hidden="true"></span>{% endif %}
               {% if slot_pools %}
-              <div class="rc-group">
+              <div class="rc-group rc-slots rc-vital">
                 <span class="rc-kicker">Slots</span>
                 {% for pool in slot_pools %}
                 <button type="button" class="rc-val{% if pool.spent %} spent{% endif %}" data-turn-resource data-turn-resource-title="{{ pool.label }}" data-turn-resource-text="{{ pool.description }}" aria-label="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left" title="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left">
@@ -247,9 +249,9 @@
                 {% endfor %}
               </div>
               {% endif %}
-              {% if slot_pools and other_pools %}<span class="rc-sep" aria-hidden="true"></span>{% endif %}
+              {% if other_pools and (has_turn_resources or slot_pools) %}<span class="rc-sep rc-sep-secondary" aria-hidden="true"></span>{% endif %}
               {% if other_pools %}
-              <div class="rc-group">
+              <div class="rc-group rc-secondary">
                 <span class="rc-kicker">Other</span>
                 {% for pool in other_pools %}
                 <button type="button" class="rc-val{% if pool.spent %} spent{% endif %}" data-turn-resource data-turn-resource-title="{{ pool.label }}" data-turn-resource-text="{{ pool.description }}" aria-label="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left" title="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left">
@@ -257,6 +259,23 @@
                 </button>
                 {% endfor %}
               </div>
+              <button type="button" class="rc-more" data-more-resources-toggle data-more-resources-owner="{{ action_sheet.name }}" aria-controls="dialog-more-resources" aria-label="More resources: {{ other_pools|length }}" title="More resources">
+                <span class="rc-more-dots" aria-hidden="true">•••</span><span class="rc-more-count" aria-hidden="true">{{ other_pools|length }}</span>
+              </button>
+              <template data-more-resources-template>
+                <div class="more-resources-list">
+                  {% for pool in other_pools %}
+                  <div class="more-resource-row">
+                    <div class="more-resource-line">
+                      {% if pool.icon %}<img class="more-resource-icon" src="{{ icon_path(pool.icon) }}" alt="">{% endif %}
+                      <strong>{{ pool.label }}</strong>
+                      <b>{{ pool.left }}/{{ pool.maximum }}</b>
+                    </div>
+                    {% if pool.description %}<p>{{ pool.description }}</p>{% endif %}
+                  </div>
+                  {% endfor %}
+                </div>
+              </template>
               {% endif %}
             </div>
             {% endif %}
@@ -301,7 +320,17 @@
                 <button type="button" class="palette-trigger" data-action-palette-toggle aria-expanded="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Find action</span><kbd>/</kbd>
                 </button>
+                {% if action_inventory %}
+                <button type="button" class="palette-trigger inventory-trigger" data-action-inventory-toggle data-action-inventory-name="{{ action_inventory.name }}" aria-controls="dialog-action-inventory" aria-label="Inventory for {{ action_inventory.name }}" title="Inventory for {{ action_inventory.name }}">
+                  <img src="{{ icon_path("backpack") }}" alt=""><span>Inventory</span>
+                </button>
+                {% endif %}
               </div>
+              {% if action_inventory %}
+              <template data-action-inventory-template>
+                {% with inventory=action_inventory %}{% include "_inventory_pack.html" %}{% endwith %}
+              </template>
+              {% endif %}
             </div>
             {% endif %}
           </div>

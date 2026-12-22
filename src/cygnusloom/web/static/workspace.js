@@ -141,24 +141,40 @@
 
   // A turn stream can redraw the map panel while the GM works, so tab wiring lives in a function
   // the page calls again after a redraw, and the select helper is exposed for restoring the tab
-  // the player was reading.
+  // the player was reading. Character and inventory sub-tabs are one shared choice: picking a
+  // character in either list selects that character's sheet and pack.
+  const characterTabLists = () => Array.from(document.querySelectorAll("[data-character-tabs]"));
+  const selectTabPanel = (list, tab) => {
+    for (const other of Array.from(list.querySelectorAll('[role="tab"]'))) {
+      const selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      const panel = document.getElementById(other.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !selected;
+    }
+  };
   const initTabs = (root = document) => {
     root.querySelectorAll('[role="tablist"]').forEach((list) => {
       if (boundTabLists.has(list)) return;
       boundTabLists.add(list);
       const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+      const characterList = list.hasAttribute("data-character-tabs");
       const select = (tab, focus = true, chosen = false) => {
-        for (const other of tabs) {
-          const selected = other === tab;
-          other.setAttribute("aria-selected", String(selected));
-          other.tabIndex = selected ? 0 : -1;
-          const panel = document.getElementById(other.getAttribute("aria-controls"));
-          if (panel) panel.hidden = !selected;
-        }
-        // A character sub-tab the player picked by hand survives a live refresh. The server's
-        // default (the character taking its turn) wins again when that default changes.
-        if (chosen && list.hasAttribute("data-character-tabs")) {
-          list.dataset.chosenCharacter = tab.dataset.character || "";
+        selectTabPanel(list, tab);
+        if (characterList) {
+          const character = tab.dataset.character || "";
+          for (const peer of characterTabLists()) {
+            if (peer === list) continue;
+            const match = Array.from(peer.querySelectorAll('[role="tab"]')).find(
+              (candidate) => (candidate.dataset.character || "") === character,
+            );
+            if (match) selectTabPanel(peer, match);
+          }
+          // A character sub-tab the player picked by hand survives a live refresh. The server's
+          // default (the character taking its turn) wins again when that default changes.
+          if (chosen) {
+            for (const peer of characterTabLists()) peer.dataset.chosenCharacter = character;
+          }
         }
         if (focus) tab.focus();
         else tab.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -662,6 +678,55 @@
     });
   };
 
+  // The action bar's Inventory button opens the acting character's pack in place, so a player
+  // can check gear without leaving the message box. The pack is rendered with the action console
+  // and cloned into the dialog when opened, keeping it current after a turn replaces the console.
+  const actionInventoryDialog = document.getElementById("dialog-action-inventory");
+  const bindActionInventoryPopup = (root) => {
+    if (!actionInventoryDialog) return;
+    const body = actionInventoryDialog.querySelector("[data-action-inventory-body]");
+    const owner = actionInventoryDialog.querySelector("[data-action-inventory-name]");
+    root.querySelectorAll("[data-action-inventory-toggle]").forEach((button) => {
+      button.setAttribute("aria-haspopup", "dialog");
+      on(button, "action-inventory", "click", () => {
+        const template = button
+          .closest("[data-action-console]")
+          ?.querySelector("template[data-action-inventory-template]");
+        if (!template || !body) return;
+        body.replaceChildren(template.content.cloneNode(true));
+        if (owner) owner.textContent = button.dataset.actionInventoryName || "Inventory";
+        dialogOpeners.set(actionInventoryDialog, button);
+        actionInventoryDialog.scrollTop = 0;
+        actionInventoryDialog.showModal();
+        bindInventoryItems(body);
+        bindViewLinks(body);
+      });
+    });
+  };
+
+  // On phones the secondary resource pools fold behind a compact button. Its dialog shows the
+  // counts and descriptions that no longer fit inline in the action bar.
+  const moreResourcesDialog = document.getElementById("dialog-more-resources");
+  const bindMoreResources = (root) => {
+    if (!moreResourcesDialog) return;
+    const body = moreResourcesDialog.querySelector("[data-more-resources-body]");
+    const owner = moreResourcesDialog.querySelector("[data-more-resources-owner]");
+    root.querySelectorAll("[data-more-resources-toggle]").forEach((button) => {
+      button.setAttribute("aria-haspopup", "dialog");
+      on(button, "more-resources", "click", () => {
+        const template = button
+          .closest(".resource-bar")
+          ?.querySelector("template[data-more-resources-template]");
+        if (!template || !body) return;
+        body.replaceChildren(template.content.cloneNode(true));
+        if (owner) owner.textContent = button.dataset.moreResourcesOwner || "";
+        dialogOpeners.set(moreResourcesDialog, button);
+        moreResourcesDialog.scrollTop = 0;
+        moreResourcesDialog.showModal();
+      });
+    });
+  };
+
   // A player can rewrite the details they own on a character they play. The sheet and the
   // Characters page both open the same dialog, which loads only the fields the server accepts:
   // a player character's flavor, or a hireling's mechanical fields.
@@ -1030,6 +1095,8 @@
     bindStatblockNames(root);
     bindLocationButtons(root);
     bindInventoryItems(root);
+    bindActionInventoryPopup(root);
+    bindMoreResources(root);
     bindTurnResourceButtons(root);
     bindVehicleViews(root);
     bindCharacterEditLinks(root);

@@ -167,6 +167,7 @@ def test_the_play_console_shows_slots_and_their_action_badges_outside_an_encount
     console = _console(page)
 
     assert "resource-bar res-c" in console
+    assert 'class="rc-group rc-slots rc-vital"' in console
     assert ">Slots<" in console
     assert ">This turn<" not in console
     slot_chip = console.partition('data-turn-resource-title="Level 1 Spell Slots"')[2].partition(
@@ -176,6 +177,11 @@ def test_the_play_console_shows_slots_and_their_action_badges_outside_an_encount
     assert slot_chip.count('class="on"') == 1
     assert slot_chip.count("<i") == 2
     assert 'data-turn-resource-title="Hit Point Dice"' in console
+    assert 'class="rc-group rc-secondary"' in console
+    assert 'data-more-resources-toggle' in console
+    more = console.partition('template data-more-resources-template')[2].partition("</template>")[0]
+    assert "Hit Point Dice" in more
+    assert "available to spend on a short rest" in more
     # The spell's palette row carries the same slot pips as a compact badge.
     spell_row = console.partition('data-quick-id="spell:spell-magic-missile"')[2].partition(
         "</button>"
@@ -198,10 +204,28 @@ def test_the_play_console_shows_turn_resources_in_an_encounter(
     page = client.get(f"/campaigns/{campaign_id}").text
     console = _console(page)
 
+    assert "rc-group rc-turn rc-vital" in console
     assert ">This turn<" in console
     assert 'data-turn-resource-title="Actions"' in console
     assert 'data-turn-resource-title="Bonus actions"' in console
     assert ">Slots<" not in console  # a fighter has no spell slots
+    assert 'data-turn-resource-title="Hit Point Dice"' in console
+
+
+def test_a_pool_shown_in_find_action_is_not_repeated_in_the_resource_bar(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    page = client.get(f"/campaigns/{campaign_id}").text
+    console = _console(page)
+
+    # Second Wind is on the palette with its own 2/2 badge, so it stays out of the resource bar.
+    assert 'data-turn-resource-title="Second Wind"' not in console
+    assert 'data-quick-id="ability:class-fighter-second-wind"' in console
+    second_wind = console.partition('data-quick-id="ability:class-fighter-second-wind"')[
+        2
+    ].partition("</button>")[0]
+    assert 'title="Second Wind: 2 of 2 left"' in second_wind
     assert 'data-turn-resource-title="Hit Point Dice"' in console
 
 
