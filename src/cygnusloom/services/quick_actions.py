@@ -7,7 +7,14 @@ from typing import Any
 from sqlmodel import Session
 
 from cygnusloom.services.common import InvalidInput, bounded_text
-from cygnusloom.services.events import PC_KIND, QuickActionUsed, load_state, name_key, record
+from cygnusloom.services.events import (
+    PC_KIND,
+    QuickActionPinned,
+    QuickActionUsed,
+    load_state,
+    name_key,
+    record,
+)
 
 MAX_ACTION_ID = 120
 # Words a short label leaves out, so "Potion of Healing" reads PH, not POH, while
@@ -50,3 +57,34 @@ def record_quick_action(
     record(db, campaign_id, QuickActionUsed(name=found.name, action=action))
     db.commit()
     return {"character": found.name, "action": action, "recorded": True}
+
+
+def pin_quick_action(
+    db: Session,
+    campaign_id: int,
+    player_id: int,
+    character: str,
+    action: str,
+    pinned: bool,
+) -> dict[str, Any]:
+    """Pin or unpin a quick action on a character's action bar. The character must be one this
+    player controls; repeating the current state records nothing."""
+    name = bounded_text(character, "character", 80)
+    action = bounded_text(action, "action", MAX_ACTION_ID)
+    state = load_state(db, campaign_id)
+    found = state.characters.get(name_key(name))
+    if found is None or found.kind != PC_KIND:
+        raise InvalidInput(f"{name} is not a player character or hireling")
+    if state.controller_of(found) not in (None, player_id):
+        raise InvalidInput(f"{found.name} is not yours to act for")
+    already = action in found.pinned_actions
+    if already == pinned:
+        return {
+            "character": found.name,
+            "action": action,
+            "pinned": pinned,
+            "recorded": False,
+        }
+    record(db, campaign_id, QuickActionPinned(name=found.name, action=action, pinned=pinned))
+    db.commit()
+    return {"character": found.name, "action": action, "pinned": pinned, "recorded": True}

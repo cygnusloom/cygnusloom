@@ -712,7 +712,7 @@ def test_the_local_map_roster_marks_placed_and_unplaced_characters(
         "place_map_token",
         {"map": handle_of(client.app, campaign_id, MAP), "name": "Pip", "column": 2, "row": 1},
     )
-    page = client.get(f"/campaigns/{campaign_id}").text
+    page = client.get(f"/campaigns/{campaign_id}/location").text
     assert "column 3, row 2" in page
     assert "not yet placed" in page
 

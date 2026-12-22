@@ -491,9 +491,11 @@
   };
   watchGestures();
 
-  // Phones fold the widget into one small button that opens the whole panel.
-  const musicWidget = document.querySelector("[data-music-widget]");
+  // Phones fold the widget into one small button that opens the whole panel. The widget lives
+  // in the scene bar, which a live update can replace, so always look up the element in use.
+  const currentMusicWidget = () => document.querySelector("[data-music-widget]");
   const setMusicMenu = (open) => {
+    const musicWidget = currentMusicWidget();
     if (!musicWidget) return;
     musicWidget.dataset.musicMenuOpen = open ? "true" : "false";
     for (const button of document.querySelectorAll("[data-music-menu-toggle]")) {
@@ -505,9 +507,11 @@
   document.addEventListener("click", (event) => {
     if (!event.target.closest("[data-music-menu-toggle]")) return;
     event.preventDefault();
+    const musicWidget = currentMusicWidget();
     setMusicMenu(musicWidget?.dataset.musicMenuOpen !== "true");
   });
   document.addEventListener("pointerdown", (event) => {
+    const musicWidget = currentMusicWidget();
     if (musicWidget?.dataset.musicMenuOpen !== "true") return;
     if (event.target.closest?.("[data-music-widget]")) return;
     setMusicMenu(false);

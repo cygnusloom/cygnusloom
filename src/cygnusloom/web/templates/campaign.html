@@ -43,18 +43,65 @@
     </div>
   </form>
 </dialog>
-<dialog id="dialog-quick-actions" class="app-dialog quick-actions-dialog" aria-labelledby="dialog-quick-actions-title">
-  <div class="quick-actions-dialog-head">
-    <h2 id="dialog-quick-actions-title">Actions</h2>
-    <label class="quick-actions-sort">Sort
-      <select data-quick-sort>
-        <option value="recent">Recently used</option>
-        <option value="default">Default order</option>
-        <option value="name">Name</option>
-      </select>
-    </label>
-  </div>
-  <div class="quick-actions-list" data-quick-action-list></div>
+<dialog id="dialog-campaign-info" class="app-dialog campaign-info-dialog" aria-labelledby="dialog-campaign-info-title">
+  <form method="dialog">
+    <h2 id="dialog-campaign-info-title">{{ campaign.name }}</h2>
+    <dl class="campaign-info-facts">
+      <div>
+        <dt>World</dt>
+        <dd>{% if world %}<img class="inline-icon" src="{{ icon_path(world.icon) }}" alt="">{{ world.name }}{% else %}{{ campaign.world_template }}{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Rules</dt>
+        <dd>{% if rule_set %}<img class="inline-icon" src="{{ icon_path(rule_set.icon) }}" alt="">{{ rule_set.name }}{% else %}{{ campaign.rule_set }}{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Model</dt>
+        <dd>{{ campaign.model }}</dd>
+      </div>
+      {% if time %}
+      <div>
+        <dt>Time</dt>
+        <dd>Day {{ time.day }} · {{ time.part }}</dd>
+      </div>
+      {% endif %}
+      <div>
+        <dt>Party</dt>
+        <dd>{% for actor in scene_bar.party %}{{ actor.label }}{% if not loop.last %}, {% endif %}{% else %}No one yet{% endfor %}</dd>
+      </div>
+    </dl>
+    {% if world and world.description %}
+    <section class="campaign-info-section">
+      <h3>World</h3>
+      <p>{{ world.description }}</p>
+    </section>
+    {% endif %}
+    {% if rule_set and (rule_set.blurb or rule_set.description) %}
+    <section class="campaign-info-section">
+      <h3>Rules</h3>
+      <p>{{ rule_set.blurb or rule_set.description }}</p>
+    </section>
+    {% endif %}
+    {% if campaign_setting %}
+    <section class="campaign-info-section">
+      <h3>Setting</h3>
+      <p>{{ campaign_setting }}</p>
+    </section>
+    {% endif %}
+    <div class="campaign-info-links">
+      <button type="button" class="secondary" data-view-target="map" data-dialog-close>World map</button>
+      {% if compendium %}<button type="button" class="secondary" data-view-target="compendium" data-dialog-close>Compendium</button>{% endif %}
+      <button type="button" class="secondary" data-view-target="characters" data-dialog-close>Characters</button>
+      <button type="button" class="secondary" data-view-target="settings" data-dialog-close>Settings</button>
+    </div>
+    <div class="dialog-actions">
+      <button type="submit" class="secondary">Close</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dialog-location" class="app-dialog location-dialog" aria-labelledby="dialog-location-title">
+  <h2 id="dialog-location-title">{{ scene_bar.location_name or "Location" }}</h2>
+  <div class="location-dialog-body" data-location-body></div>
   <div class="dialog-actions">
     <button type="button" class="secondary" data-dialog-close>Close</button>
   </div>

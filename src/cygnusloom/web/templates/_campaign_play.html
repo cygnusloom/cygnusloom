@@ -1,4 +1,23 @@
 {% from "macros.html" import character_actions, vehicle_views %}
+{% macro action_resource_badge(action) -%}
+{%- if action.resource_id and action.resource_left is not none and action.resource_max -%}
+{%- if action.resource_kind == "slot" -%}
+<span class="action-badge action-badge-pips" title="{{ action.resource_label }}: {{ action.resource_left }} of {{ action.resource_max }} left" aria-label="{{ action.resource_left }} of {{ action.resource_max }} {{ action.resource_label }} left"><span class="resource-pips" aria-hidden="true">{% for pip in range(action.resource_max) %}<i class="{% if pip < action.resource_left %}on{% endif %}"></i>{% endfor %}</span></span>
+{%- else -%}
+<span class="action-badge action-badge-num" title="{{ action.resource_label }}: {{ action.resource_left }} of {{ action.resource_max }} left">{{ action.resource_left }}/{{ action.resource_max }}</span>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro %}
+{% macro pinned_action_pill(action) -%}
+<span class="hotbar-action" data-hotbar-action="{{ action.id }}">
+  <button type="button" class="action-pill{% if action.group == 'say' %} action-say{% endif %}" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ action.order }}" title="{{ action.label }} — {{ action.meta }}" aria-label="{{ action.label }}">
+    <img src="{{ icon_path(action.icon) }}" alt="" aria-hidden="true">
+    <span class="action-pill-label">{{ action.label }}</span>
+    {{ action_resource_badge(action) }}
+  </button>
+  <button type="button" class="action-pin" data-pin-action data-action-id="{{ action.id }}" aria-pressed="true" aria-label="Unpin {{ action.label }} from the action bar" title="Unpin {{ action.label }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+</span>
+{%- endmacro %}
 {% macro turn_resource_icon(kind) -%}
 {%- if kind == "action" -%}
 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
@@ -37,38 +56,8 @@
 {%- endif -%}
 {%- endmacro %}
     <div class="workspace" data-view="play" data-live-url="/campaigns/{{ campaign.id }}/live" data-status-url="/campaigns/{{ campaign.id }}/turn-status" data-events-url="/campaigns/{{ campaign.id }}/events" data-map-url="/campaigns/{{ campaign.id }}/map" data-music-mood="{{ music.mood }}" data-music-source="{{ music.source }}" data-music-manifest="/static/music/manifest.json" data-music-default-enabled="{{ '1' if music_default_enabled else '0' }}">
+      {% include "_scene_bar.html" %}
       <section class="chat" aria-label="Chat">
-          <div class="chat-heading">
-            <div class="chat-heading-text">
-              <h1 class="chat-title">{{ campaign.name }}</h1>
-              <p class="muted">{% if world %}<img class="inline-icon" src="{{ icon_path(world.icon) }}" alt="">{{ world.name }}{% else %}{{ campaign.world_template }}{% endif %} · {% if rule_set %}<img class="inline-icon" src="{{ icon_path(rule_set.icon) }}" alt="">{{ rule_set.name }}{% else %}{{ campaign.rule_set }}{% endif %} · {{ campaign.model }}</p>
-            </div>
-            <div class="music-widget" data-music-widget>
-              <button type="button" class="music-menu-toggle" data-music-menu-toggle aria-expanded="false" aria-label="Music" title="Music">
-                <span class="music-mood-label" data-music-mood-label>{{ music.label }}</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-              </button>
-              <div class="music-panel" data-music-panel role="group" aria-label="Music controls">
-                <div class="music-controls">
-                  <div class="music-buttons">
-                    <button type="button" class="music-toggle" data-music-toggle aria-pressed="true" aria-label="Mute music" title="Mute music">
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-                    </button>
-                    <button type="button" class="music-skip" data-music-skip aria-label="Next track" title="Next track">
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l9 7-9 7z"/><path d="M19 5v14"/></svg>
-                    </button>
-                  </div>
-                  <input type="range" class="music-volume" min="0" max="100" step="1" value="35" data-music-volume aria-label="Music volume">
-                </div>
-                <p class="music-ticker" data-music-ticker aria-hidden="true" hidden>
-                  <span class="music-ticker-track">
-                    <span class="music-ticker-item" data-music-ticker-text></span>
-                    <span class="music-ticker-item" data-music-ticker-text></span>
-                  </span>
-                </p>
-              </div>
-            </div>
-          </div>
           <div class="transcript-wrap">
           <div class="transcript{% if show_internal_thinking %} show-hidden{% endif %}" data-show-thinking="{{ '1' if show_internal_thinking else '0' }}" data-transcript data-gm-state="{{ 'busy' if gm_busy or (pending and pending.auto_continue and auto_start) else 'waiting' }}" data-last-event="{{ last_event }}" data-turn-status="{{ turn_status }}">
             {% for message in transcript %}
@@ -204,7 +193,6 @@
               {% else %}
               <p class="muted">{{ actor.name }} is taking their turn.</p>
               {% endif %}
-              {{ turn_resources(encounter) }}
               <form method="post" action="/campaigns/{{ campaign.id }}/encounter/turn/end" data-encounter-end data-busy-label="Ending turn…">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="name" value="{{ actor.name }}">
@@ -233,19 +221,89 @@
           {% if waiting_for %}<p class="turn-note" data-turn-note role="status">{{ waiting_for }}</p>{% else %}<p class="turn-note" data-turn-note role="status" hidden></p>{% endif %}
           <p class="typing-note" data-typing-note role="status" hidden></p>
           {% set action_sheet = scene.action_sheet %}
-          {% if action_sheet and action_sheet.quick_actions and not (pending or advancement_due or composer_blocked or credits_blocked) %}
-          <div class="quick-actions-row">
-            <div class="quick-actions" role="toolbar" aria-label="Quick actions" aria-orientation="horizontal" data-quick-actions data-campaign="{{ campaign.id }}" data-character="{{ action_sheet.name }}" data-quick-action-url="/campaigns/{{ campaign.id }}/quick-action">
-              {% for action in action_sheet.quick_actions %}
-              <button type="button" class="quick-action" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ action.order }}" title="{{ action.label }}" aria-label="{{ action.label }}">
-                <img src="{{ icon_path(action.icon) }}" alt="" aria-hidden="true">
-                <span class="quick-action-short" aria-hidden="true">{{ action.short }}</span>
-              </button>
-              {% endfor %}
+          {% set console_open = action_sheet and not (pending or advancement_due or composer_blocked or credits_blocked) %}
+          {% set has_turn_resources = encounter and (encounter.actions_left is not none or encounter.bonus_actions_left is not none or encounter.reactions_left is not none or encounter.attacks_left is not none or encounter.moves_left is not none) %}
+          {% set slot_pools = action_sheet.resource_pools | selectattr("kind", "equalto", "slot") | list if action_sheet else [] %}
+          {% set other_pools = action_sheet.resource_pools | rejectattr("kind", "equalto", "slot") | list if action_sheet else [] %}
+          {% if console_open and (has_turn_resources or slot_pools or other_pools or action_sheet.action_groups) %}
+          <div class="play-console">
+            {% if has_turn_resources or slot_pools or other_pools %}
+            <div class="resource-bar res-c" role="group" aria-label="Resources">
+              {% if has_turn_resources %}
+              <div class="rc-group rc-turn">
+                <span class="rc-kicker">This turn</span>
+                {{ turn_resources(encounter) }}
+              </div>
+              {% endif %}
+              {% if has_turn_resources and (slot_pools or other_pools) %}<span class="rc-sep" aria-hidden="true"></span>{% endif %}
+              {% if slot_pools %}
+              <div class="rc-group">
+                <span class="rc-kicker">Slots</span>
+                {% for pool in slot_pools %}
+                <button type="button" class="rc-val{% if pool.spent %} spent{% endif %}" data-turn-resource data-turn-resource-title="{{ pool.label }}" data-turn-resource-text="{{ pool.description }}" aria-label="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left" title="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left">
+                  <span class="res-gem" aria-hidden="true">✦</span><span class="rc-slot-short">{{ pool.short }}</span>
+                  <span class="resource-pips" aria-hidden="true">{% for pip in range(pool.maximum) %}<i class="{% if pip < pool.left %}on{% endif %}"></i>{% endfor %}</span>
+                </button>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if slot_pools and other_pools %}<span class="rc-sep" aria-hidden="true"></span>{% endif %}
+              {% if other_pools %}
+              <div class="rc-group">
+                <span class="rc-kicker">Other</span>
+                {% for pool in other_pools %}
+                <button type="button" class="rc-val{% if pool.spent %} spent{% endif %}" data-turn-resource data-turn-resource-title="{{ pool.label }}" data-turn-resource-text="{{ pool.description }}" aria-label="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left" title="{{ pool.label }}: {{ pool.left }} of {{ pool.maximum }} left">
+                  {% if pool.icon %}<img src="{{ icon_path(pool.icon) }}" alt="">{% endif %}{{ pool.label }} <b>{{ pool.left }}/{{ pool.maximum }}</b>
+                </button>
+                {% endfor %}
+              </div>
+              {% endif %}
             </div>
-            <button type="button" class="quick-actions-menu" data-dialog-target="dialog-quick-actions" aria-haspopup="dialog" aria-label="All actions" title="All actions">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-            </button>
+            {% endif %}
+            {% if action_sheet.action_groups %}
+            <div class="action-bar ab-c" role="toolbar" aria-label="Actions" data-action-console data-campaign="{{ campaign.id }}" data-character="{{ action_sheet.name }}" data-quick-action-url="/campaigns/{{ campaign.id }}/quick-action">
+              <div class="palette-panel" data-action-palette hidden>
+                <div class="palette-search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="search" data-action-search placeholder="Search actions…" aria-label="Search actions" autocomplete="off">
+                </div>
+                <div class="palette-list" data-action-list>
+                  {% for group_label, actions in action_sheet.action_groups %}
+                  <div class="palette-group" data-action-group>{{ group_label }}</div>
+                  {% for action in actions %}
+                  <div class="palette-row-item" data-action-row data-search="{{ (action.label ~ ' ' ~ action.meta ~ ' ' ~ group_label) | lower }}">
+                    <button type="button" class="palette-item" data-quick-id="{{ action.id }}" data-quick-label="{{ action.label }}" data-quick-text="{{ action.text }}" data-quick-caret="{{ action.caret }}" data-quick-order="{{ action.order }}" title="{{ action.label }} — {{ action.meta }}">
+                      <img src="{{ icon_path(action.icon) }}" alt="">
+                      <span class="palette-item-main">
+                        <span class="palette-item-label">{{ action.label }} {{ action_resource_badge(action) }}</span>
+                        <span class="palette-item-meta">{{ action.meta }}</span>
+                      </span>
+                      <span class="palette-item-hint">{% if action.caret == -1 %}insert quotes{% else %}inserts “{{ action.text | trim }}”{% endif %}</span>
+                    </button>
+                    <button type="button" class="palette-pin{% if action.pinned %} pinned{% endif %}" data-pin-action data-action-id="{{ action.id }}" aria-pressed="{{ 'true' if action.pinned else 'false' }}" aria-label="{{ 'Unpin' if action.pinned else 'Pin' }} {{ action.label }} {{ 'from' if action.pinned else 'to' }} the action bar" title="{{ 'Unpin' if action.pinned else 'Pin' }} {{ action.label }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+                    <template data-hotbar-template="{{ action.id }}">{{ pinned_action_pill(action) }}</template>
+                  </div>
+                  {% endfor %}
+                  {% endfor %}
+                </div>
+                <p class="palette-empty muted" data-action-empty hidden>No actions match that search.</p>
+                <div class="palette-foot"><span><kbd>Esc</kbd> close</span><span>Click an action to insert it</span></div>
+              </div>
+              <div class="palette-row">
+                <span class="bar-kicker">Actions</span>
+                <div class="hotbar" data-quick-actions data-hotbar role="group" aria-label="Pinned actions">
+                  {% for action in action_sheet.pinned_actions %}
+                  {{ pinned_action_pill(action) }}
+                  {% endfor %}
+                  <span class="hotbar-empty muted" data-hotbar-empty{% if action_sheet.pinned_actions %} hidden{% endif %}>Pin an action to keep it here.</span>
+                </div>
+                <span class="sb-grow"></span>
+                <button type="button" class="palette-trigger" data-action-palette-toggle aria-expanded="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Find action</span><kbd>/</kbd>
+                </button>
+              </div>
+            </div>
+            {% endif %}
           </div>
           {% endif %}
           <form method="post" action="/campaigns/{{ campaign.id }}/messages" data-stream-action="/campaigns/{{ campaign.id }}/messages/stream" data-player-name="{{ acting_name }}" data-blocked="{{ '1' if (pending or advancement_due or composer_blocked or credits_blocked) else '0' }}" class="composer" id="composer" data-no-busy{% if members|length > 1 %} data-typing-url="/campaigns/{{ campaign.id }}/typing" data-viewer-id="{{ viewer_id }}"{% endif %}>
@@ -277,8 +335,7 @@
           <section class="tabs-panel">
             {% set shelter_improvements = scene.improvements | rejectattr("owner_kind", "equalto", "vehicle") | list %}
             <div class="tab-list" role="tablist" aria-label="Panels">
-              <button type="button" class="tab" role="tab" id="tab-location" aria-controls="panel-location" aria-selected="true">Location</button>
-              <button type="button" class="tab" role="tab" id="tab-character" aria-controls="panel-character" aria-selected="false" tabindex="-1">Character</button>
+              <button type="button" class="tab" role="tab" id="tab-character" aria-controls="panel-character" aria-selected="true">Character</button>
               {% if factions %}<button type="button" class="tab" role="tab" id="tab-factions" aria-controls="panel-factions" aria-selected="false" tabindex="-1">Factions</button>{% endif %}
               {% if projects %}<button type="button" class="tab" role="tab" id="tab-projects" aria-controls="panel-projects" aria-selected="false" tabindex="-1">Projects</button>{% endif %}
               <button type="button" class="tab" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">Inventory</button>
@@ -287,75 +344,7 @@
               {% if not single_player %}<button type="button" class="tab" role="tab" id="tab-players" aria-controls="panel-players" aria-selected="false" tabindex="-1">Players</button>{% endif %}
               {% if debug_panel %}<button type="button" class="tab" role="tab" id="tab-debug" aria-controls="panel-debug" aria-selected="false" tabindex="-1">Debug</button>{% endif %}
             </div>
-            {% set map_details = encounter or local_map %}
-            <div class="tab-panel location-panel{% if map_details %} with-roster{% endif %}" role="tabpanel" id="panel-location" aria-labelledby="tab-location">
-              <div class="location-details">
-                {% if scene.location %}
-                <p><strong>{% if scene.location_entry %}<a href="#{{ scene.location_entry }}" data-view-link="compendium">{{ scene.location.name }}</a>{% else %}{{ scene.location.name }}{% endif %}</strong></p>
-                {% if scene.location.summary %}<p>{{ scene.location.summary }}</p>{% endif %}
-                {% endif %}
-                {% set party_hirelings = scene.hirelings | rejectattr("dead") | rejectattr("defeated") | sort(attribute="name") %}
-                {% set fallen_hirelings = (scene.hirelings | rejectattr("dead") | selectattr("defeated") | list) + (scene.hirelings | selectattr("dead") | list) %}
-                {% set living_npcs = scene.npcs | rejectattr("dead") | rejectattr("defeated") | sort(attribute="name") %}
-                {% set fallen_npcs = (scene.npcs | rejectattr("dead") | selectattr("defeated") | list) + (scene.npcs | selectattr("dead") | list) %}
-                {% set living_threats = scene.threats_here | rejectattr("broken") | sort(attribute="name") %}
-                {% set broken_threats = scene.threats_here | selectattr("broken") | sort(attribute="name") %}
-                <p><strong>Party</strong></p>
-                <ul>
-                  {% if scene.pc %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(scene.pc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ scene.pc.name }}">{{ scene.pc.name }}</a></strong> <span class="muted">(you)</span>{% if scene.pc.dead %} <span class="tag tag-dead">Dead</span>{% elif scene.pc.retired %} <span class="muted">(left the story)</span>{% endif %}</li>
-                  {% endif %}
-                  {% for hireling in party_hirelings %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(hireling) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span></li>
-                  {% endfor %}
-                  {% for hireling in fallen_hirelings %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(hireling) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ hireling.name }}">{{ hireling.name }}</a></strong> <span class="muted">(hireling of {{ hireling.employer }})</span> <span class="tag tag-dead">{{ "Dead" if hireling.dead else "Fallen" }}</span></li>
-                  {% endfor %}
-                  {% if not scene.pc and not scene.hirelings %}<li class="muted">No one in the party is here.</li>{% endif %}
-                </ul>
-                {% if living_npcs or living_threats %}
-                <p><strong>Alive</strong></p>
-                <ul>
-                  {% for npc in living_npcs %}
-                  {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(npc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}</li>
-                  {% endfor %}
-                  {% for threat in living_threats %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(threat) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %}</li>
-                  {% endfor %}
-                </ul>
-                {% endif %}
-                {% if fallen_npcs or broken_threats %}
-                <p><strong>Dead</strong></p>
-                <ul>
-                  {% for npc in fallen_npcs %}
-                  {% set creature_entry = creature_links.get(npc.creature, '') if creature_links and npc.creature else '' %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(npc) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ npc.name }}">{{ npc.name }}</a></strong>{% if creature_entry %} <a href="#{{ creature_entry }}" data-view-link="compendium">{{ npc.creature }}</a>{% endif %}{% if npc.defeated %} <span class="muted">(body)</span>{% endif %} <span class="tag tag-dead">{{ "Dead" if npc.dead else "Fallen" }}</span></li>
-                  {% endfor %}
-                  {% for threat in broken_threats %}
-                  <li><img class="actor-icon" src="{{ actor_icon_path(threat) }}" alt=""><strong><a href="#" class="statblock-name" data-statblock-name="{{ threat.name }}">{{ threat.name }}</a></strong>{% if threat.kind %} <span class="muted">{{ threat.kind }}</span>{% endif %} <span class="muted">(broken)</span></li>
-                  {% endfor %}
-                </ul>
-                {% endif %}
-                {% if not scene.location %}
-                <p class="muted">Not yet at a location.</p>
-                {% endif %}
-                {% if scene.objects %}
-                <p><strong>Objects here</strong></p>
-                <ul>
-                  {% for object in scene.objects %}
-                  <li>{{ object.contents }}</li>
-                  {% endfor %}
-                </ul>
-                {% endif %}
-              </div>
-              {% if map_details %}
-              <div class="location-roster" data-map-roster>
-                {% include "_map_details.html" %}
-              </div>
-              {% endif %}
-            </div>
-            <div class="tab-panel character-panel" role="tabpanel" id="panel-character" aria-labelledby="tab-character" hidden>
+            <div class="tab-panel character-panel" role="tabpanel" id="panel-character" aria-labelledby="tab-character">
               {% if scene.hireling_sheets %}
               {# While a hireling takes its turn, its Character tab opens first. #}
               <div class="tab-list character-tab-list" role="tablist" aria-label="Character sheets" data-character-tabs="character" data-default-character="{{ scene.acting_hireling }}">

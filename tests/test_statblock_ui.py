@@ -22,33 +22,35 @@ def _statblock(client: TestClient, campaign_id: int, name: str) -> str:
     return response.text
 
 
+def _location(client: TestClient, campaign_id: int) -> str:
+    response = client.get(f"/campaigns/{campaign_id}/location")
+    assert response.status_code == 200, response.text
+    return response.text
+
+
 def test_the_encounter_roster_links_every_actor_to_their_statblock(
     client_factory: Callable[[], TestClient],
 ):
     client, campaign_id, tools = _fight_client(client_factory)
     _foe(tools, "Rover")
 
-    page = client.get(f"/campaigns/{campaign_id}").text
-    start = page.index('class="encounter-roster"')
-    roster = page[start : page.index("</ul>", start)]
+    location = _location(client, campaign_id)
+    start = location.index('class="encounter-roster"')
+    roster = location[start : location.index("</ul>", start)]
 
     assert f'data-statblock-name="{PC}"' in roster
     assert 'data-statblock-name="Rover"' in roster
 
 
-def test_the_location_panel_separates_party_alive_and_dead(
+def test_the_location_dialog_separates_party_alive_and_dead(
     client_factory: Callable[[], TestClient],
 ):
-    """The Location tab reads in sections, so the party, the living, and the fallen are not
+    """The location dialog reads in sections, so the party, the living, and the fallen are not
     mixed into one list."""
     client, campaign_id = _campaign_id(client_factory)
     _place_pc(client, campaign_id, "Glowcap Ring")
 
-    def location_panel() -> str:
-        page = client.get(f"/campaigns/{campaign_id}").text
-        return page[page.index('id="panel-location"') : page.index('id="panel-character"')]
-
-    panel = location_panel()
+    panel = _location(client, campaign_id)
     party = panel.index("<strong>Party</strong>")
     alive = panel.index("<strong>Alive</strong>")
     assert party < panel.index('data-statblock-name="Ada"') < alive
@@ -58,7 +60,7 @@ def test_the_location_panel_separates_party_alive_and_dead(
         record(db, campaign_id, CharacterDied(name="Brin Gallowcap", cause="the test"))
         db.commit()
 
-    panel = location_panel()
+    panel = _location(client, campaign_id)
     dead = panel.index("<strong>Dead</strong>")
     assert "<strong>Alive</strong>" not in panel
     assert dead < panel.index('data-statblock-name="Brin Gallowcap"')
@@ -103,7 +105,7 @@ def test_the_local_map_roster_links_people_but_not_props(
         {"map": handle_of(client.app, campaign_id, MAP), "name": "Wooden Crate", "column": 6, "row": 3},
     )
 
-    page = client.get(f"/campaigns/{campaign_id}").text
+    page = client.get(f"/campaigns/{campaign_id}/location").text
     roster_start = page.index('aria-label="Party on the map"')
     roster = page[page.rindex("<strong>Party</strong>", 0, roster_start) :]
 

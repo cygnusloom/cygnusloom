@@ -1367,13 +1367,13 @@ def test_campaign_page_lists_the_encounter_turn_order_in_the_location_panel(
     _place(app, campaign_id, "Ada", 2, 3, grid=None)
     _place(app, campaign_id, "Pip", 4, 4, grid=None)
 
-    page = client.get(f"/campaigns/{campaign_id}").text
-    roster = page[page.index('class="encounter-roster"') :]
+    location = client.get(f"/campaigns/{campaign_id}/location").text
+    roster = location[location.index('class="encounter-roster"') :]
     assert roster.index("Pip") < roster.index("Ada")
 
     _begin(app, campaign_id, "Pip")
     _finish_gm_reply(app, campaign_id)
-    acting = client.get(f"/campaigns/{campaign_id}").text
+    acting = client.get(f"/campaigns/{campaign_id}/location").text
     assert 'class="acting"' in acting
     assert '<span class="roster-state">acting</span>' in acting
 

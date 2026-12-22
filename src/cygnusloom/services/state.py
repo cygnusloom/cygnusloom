@@ -414,8 +414,10 @@ class Character:
     # Marks the rule set's hooks set on the character, by key. A mark's value is any JSON value.
     marks: dict[str, Any] = field(default_factory=dict)
     # The quick actions this character used, newest first. Kept on the campaign so every
-    # device orders the strip the same way.
+    # device orders the list the same way.
     quick_actions: list[str] = field(default_factory=list)
+    # The quick actions pinned to this character's action bar, in the order pinned.
+    pinned_actions: list[str] = field(default_factory=list)
     # What the character carries. The penalty item is an item of the rule set's penalty kind.
     items: list[Item] = field(default_factory=list)
     # How much of each currency item the character holds, by item id.

@@ -146,6 +146,7 @@ from cygnusloom.services.views import (
     QuickActionContext,
     get_statblock,
     map_view,
+    scene_bar_view,
     scene_view,
     story_view,
     time_view,
@@ -1067,6 +1068,13 @@ def campaign_page(request: Request, campaign_id: int) -> Response:
     )
 
 
+@router.get("/{campaign_id}/location")
+def campaign_location(request: Request, campaign_id: int) -> Response:
+    """The location dialog's body: the place's details and its map roster."""
+    user = page_user(request)
+    return _campaign_page(request, user, campaign_id, location_fragment=True)
+
+
 @router.get("/{campaign_id}/live")
 def campaign_live(request: Request, campaign_id: int) -> Response:
     """The campaign's views on their own, so a finished turn can replace them in place.
@@ -1115,8 +1123,8 @@ async def typing_heartbeat(request: Request, campaign_id: int) -> Response:
 
 @router.post("/{campaign_id}/quick-action")
 async def record_quick_action(request: Request, campaign_id: int) -> Response:
-    """Remember that a player tapped a quick action, so the strip orders by recent use
-    on every device."""
+    """Remember that a player tapped a quick action or pinned it to the action bar, so every
+    device shows the same recent order and pinned actions."""
     user = page_user(request)
     await verify_csrf(request)
     form = await request.form()
@@ -1124,13 +1132,24 @@ async def record_quick_action(request: Request, campaign_id: int) -> Response:
     get_campaign(engine, user.id, campaign_id)
     try:
         with session_scope(engine) as db:
-            result = quick_actions_service.record_quick_action(
-                db,
-                campaign_id,
-                user.id,
-                form_text(form, "character"),
-                form_text(form, "action"),
-            )
+            pinned_text = form_text(form, "pinned").strip()
+            if pinned_text:
+                result = quick_actions_service.pin_quick_action(
+                    db,
+                    campaign_id,
+                    user.id,
+                    form_text(form, "character"),
+                    form_text(form, "action"),
+                    pinned_text not in ("0", "false", "off"),
+                )
+            else:
+                result = quick_actions_service.record_quick_action(
+                    db,
+                    campaign_id,
+                    user.id,
+                    form_text(form, "character"),
+                    form_text(form, "action"),
+                )
     except InvalidInput as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse(result)
@@ -2425,6 +2444,7 @@ def _campaign_page(
     respec: str = "",
     party: str = "",
     fragment: bool = False,
+    location_fragment: bool = False,
 ) -> Response:
     engine = request.app.state.engine
     settings = request.app.state.settings
@@ -2734,6 +2754,46 @@ def _campaign_page(
         rule_set.encounter_objects if rule_set else None,
     )
     local_map = _local_map(world.state, rule_set, viewer_pc)
+    scene = scene_view(
+        world.state,
+        spec,
+        inventory_rules,
+        rule_set.relations if rule_set else None,
+        conditions=rule_set.conditions if rule_set is not None else None,
+        counters=rule_set.counters if rule_set is not None else None,
+        pc=viewer_pc,
+        item_links=compendium.item_links,
+        ability_links=compendium.ability_links,
+        creature_links=compendium.creature_links,
+        place_links=compendium.place_links,
+        sheet_links=compendium.sheet_links,
+        track_inventory=campaign.use_inventory_space,
+        wage_currency=(
+            rule_set.clock.wage_currency if rule_set is not None and rule_set.clock else ""
+        ),
+        hp_stat=rule_set.hp_stat if rule_set is not None else None,
+        hooks=rule_set.hooks if rule_set is not None else None,
+        level_up=(
+            next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
+        ),
+        quick_actions=quick_actions,
+        rule_data=rule_set.rule_data if rule_set is not None else None,
+        vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
+        improvement_definitions=rule_set.improvements if rule_set is not None else None,
+        vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
+        vehicle_fault_definitions=(
+            rule_set.vehicle_faults if rule_set is not None else None
+        ),
+    )
+    scene_bar = scene_bar_view(
+        world.state,
+        spec,
+        scene,
+        campaign.name,
+        encounter,
+        hp_stat=rule_set.hp_stat if rule_set is not None else None,
+        counters=rule_set.counters if rule_set is not None else None,
+    )
     debug_xp, debug_advancement = (
         level_up_service.debug_grant_options(world.state, rule_set, viewer_pc)
         if settings.debug_panel and rule_set is not None
@@ -2779,36 +2839,8 @@ def _campaign_page(
     values = {
         "campaign": campaign,
         "world": world_template,
-        "scene": scene_view(
-            world.state,
-            spec,
-            inventory_rules,
-            rule_set.relations if rule_set else None,
-            conditions=rule_set.conditions if rule_set is not None else None,
-            counters=rule_set.counters if rule_set is not None else None,
-            pc=viewer_pc,
-            item_links=compendium.item_links,
-            ability_links=compendium.ability_links,
-            creature_links=compendium.creature_links,
-            place_links=compendium.place_links,
-            sheet_links=compendium.sheet_links,
-            track_inventory=campaign.use_inventory_space,
-            wage_currency=(
-                rule_set.clock.wage_currency if rule_set is not None and rule_set.clock else ""
-            ),
-            hp_stat=rule_set.hp_stat if rule_set is not None else None,
-            hooks=rule_set.hooks if rule_set is not None else None,
-            level_up=(
-                next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
-            ),
-            quick_actions=quick_actions,
-            vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
-            improvement_definitions=rule_set.improvements if rule_set is not None else None,
-            vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
-            vehicle_fault_definitions=(
-                rule_set.vehicle_faults if rule_set is not None else None
-            ),
-        ),
+        "scene": scene,
+        "scene_bar": scene_bar,
         "world_map": world_map,
         "time": time_view(world.state, rule_set.clock if rule_set else None),
         "story": story_view(world.state),
@@ -2892,6 +2924,8 @@ def _campaign_page(
         "auto_start": interact["auto_start"] and credits_ok,
         "encounter_control": interact["encounter_control"],
     }
+    if location_fragment:
+        return render_fragment(request, "_location_details.html", **values)
     if fragment:
         return render_fragment(request, "campaign_live.html", **values)
     return render(request, "campaign.html", status_code=status_code, error=error, **values)

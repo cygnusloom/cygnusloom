@@ -6003,14 +6003,16 @@ class CurrencyChanged(GameEvent):
         return f"{self.name} gains {self.amount} {unit} from {self.cause}."
 
 
-# The quick actions a character remembers for ordering. The list only affects the strip.
+# The quick actions a character remembers for ordering and the ones pinned to the action bar.
+# Both lists only affect the play workspace.
 MAX_QUICK_ACTIONS = 30
+MAX_PINNED_ACTIONS = 30
 
 
 @dataclass(frozen=True)
 class QuickActionUsed(GameEvent):
     """A player tapped one of the character's quick actions. The newest-first order is kept on
-    the campaign so every device shows the same strip; the tap changes no game state."""
+    the campaign so every device shows the same list; the tap changes no game state."""
 
     kind: ClassVar[str] = "character.quick_action_used"
     hidden: ClassVar[bool] = True
@@ -6024,6 +6026,32 @@ class QuickActionUsed(GameEvent):
             return
         rest = [entry for entry in character.quick_actions if entry != self.action]
         character.quick_actions = [self.action, *rest][:MAX_QUICK_ACTIONS]
+
+    def render(self) -> None:
+        return None
+
+
+@dataclass(frozen=True)
+class QuickActionPinned(GameEvent):
+    """A player pinned or unpinned one quick action. Pinned actions fill the action bar above
+    the message box, in the order they were pinned."""
+
+    kind: ClassVar[str] = "character.quick_action_pinned"
+    hidden: ClassVar[bool] = True
+
+    name: str
+    action: str
+    pinned: bool = True
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        character = state.characters.get(name_key(self.name))
+        if character is None:
+            return
+        rest = [entry for entry in character.pinned_actions if entry != self.action]
+        if self.pinned:
+            character.pinned_actions = [*rest, self.action][-MAX_PINNED_ACTIONS:]
+        else:
+            character.pinned_actions = rest
 
     def render(self) -> None:
         return None

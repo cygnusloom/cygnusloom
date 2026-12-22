@@ -274,6 +274,8 @@
     }
   };
   const selectView = (name) => {
+    // Switching view leaves any open dialog behind, such as the campaign details dialog's links.
+    document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
     showView(name);
     // A sidebar view is a fresh place to start; a deep link into the view we left must not
     // reopen it on reload or Back.
@@ -501,15 +503,13 @@
       });
     });
   };
-  if (messageEditDialog) {
-    messageEditDialog.querySelectorAll("[data-dialog-close]").forEach((button) => {
-      on(button, "message-edit-close", "click", () => messageEditDialog.close());
-    });
-  }
   // Dialogs sit outside the regions a turn replaces, so bind their close handlers only once.
   document.querySelectorAll("dialog").forEach((dialog) => {
     dialog.addEventListener("close", () => dialogOpeners.get(dialog)?.focus());
     closeOnBackdropClick(dialog);
+  });
+  document.querySelectorAll("dialog [data-dialog-close]").forEach((button) => {
+    on(button, "dialog-close", "click", () => button.closest("dialog")?.close());
   });
 
   const turnDialog = document.getElementById("dialog-turn-context");
@@ -570,6 +570,37 @@
         // Following the bestiary link leaves this dialog for the compendium.
         body.querySelectorAll("[data-view-link]").forEach((anchor) => {
           anchor.addEventListener("click", () => statblockDialog.close());
+        });
+      });
+    });
+  };
+
+  // The location chip opens the place's details and map roster in a dialog. Its body is fetched
+  // fresh so a location that changed during play never shows stale names.
+  const locationDialog = document.getElementById("dialog-location");
+  const bindLocationButtons = (root) => {
+    if (!locationDialog) return;
+    const body = locationDialog.querySelector("[data-location-body]");
+    const title = locationDialog.querySelector("h2");
+    const unavailable = "<p class=\"muted\">Could not load this location.</p>";
+    root.querySelectorAll("[data-location-url]").forEach((button) => {
+      button.setAttribute("aria-haspopup", "dialog");
+      on(button, "location-dialog", "click", async () => {
+        const url = button.dataset.locationUrl;
+        if (!url) return;
+        if (title) title.textContent = button.dataset.locationName || "Location";
+        dialogOpeners.set(locationDialog, button);
+        body.replaceChildren(loadingNote());
+        locationDialog.scrollTop = 0;
+        locationDialog.showModal();
+        const html = await loadFragment(url);
+        // Ignore a reply for a location the player has since replaced with another click.
+        if (dialogOpeners.get(locationDialog) !== button) return;
+        body.innerHTML = html ?? unavailable;
+        bindViewLinks(body);
+        bindStatblockNames(body);
+        body.querySelectorAll("[data-view-link]").forEach((anchor) => {
+          anchor.addEventListener("click", () => locationDialog.close());
         });
       });
     });
@@ -661,10 +692,10 @@
     });
   };
 
-  // The quick-action strip above the message box shows icons only; its menu opens the
-  // labelled list. Tapping either kind of button inserts the phrase at the cursor and
-  // records the tap on the campaign, so every device orders the strip by recent use.
-  let quickActionSortMode = "recent";
+  // The action palette above the message box groups every action and searches them. Each row
+  // has a pin toggle: pinned actions sit on the hotbar, where tapping the action inserts its
+  // phrase and tapping its pin removes it. Inserting records the tap on the campaign, so every
+  // device orders the palette by recent use.
   const insertQuickAction = (button) => {
     const textarea = document.querySelector("#composer textarea");
     if (!textarea || textarea.disabled) return false;
@@ -679,25 +710,17 @@
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   };
-  const promoteQuickAction = (bar, id) => {
-    const button = Array.from(bar.querySelectorAll("[data-quick-id]")).find(
-      (candidate) => candidate.dataset.quickId === id,
-    );
-    if (button && button !== bar.firstElementChild) bar.prepend(button);
-    return button;
-  };
-  const recordQuickAction = (bar, id) => {
-    const url = bar.dataset.quickActionUrl;
-    const token = document.querySelector(
-      '#composer input[name="csrf_token"]',
-    )?.value;
+  const quickActionToken = () =>
+    document.querySelector('#composer input[name="csrf_token"]')?.value || "";
+  const recordQuickAction = (consoleEl, id) => {
+    const url = consoleEl.dataset.quickActionUrl;
+    const token = quickActionToken();
     if (!url || !token) return;
     const form = new FormData();
     form.set("csrf_token", token);
-    form.set("character", bar.dataset.character || "");
+    form.set("character", consoleEl.dataset.character || "");
     form.set("action", id);
-    // The strip has already moved; a failed record only means the next full load uses
-    // the order the campaign last saved.
+    // A failed record only means the next full load uses the order the campaign last saved.
     fetch(url, {
       method: "POST",
       body: form,
@@ -706,94 +729,197 @@
       headers: { Accept: "application/json" },
     }).catch(() => {});
   };
-  const quickActionDialog = document.getElementById("dialog-quick-actions");
-  const quickActionList = quickActionDialog?.querySelector(
-    "[data-quick-action-list]",
-  );
-  const renderQuickActionList = (bar) => {
-    if (!quickActionList) return;
-    const buttons = Array.from(bar.querySelectorAll("[data-quick-id]"));
-    if (quickActionSortMode === "name") {
-      buttons.sort((left, right) =>
-        (left.dataset.quickLabel || "").localeCompare(
-          right.dataset.quickLabel || "",
-        ),
-      );
-    } else if (quickActionSortMode === "default") {
-      buttons.sort(
-        (left, right) =>
-          Number(left.dataset.quickOrder || 0) -
-          Number(right.dataset.quickOrder || 0),
-      );
+  const pinQuickAction = async (consoleEl, id, pinned) => {
+    const url = consoleEl.dataset.quickActionUrl;
+    const token = quickActionToken();
+    if (!url || !token) return null;
+    const form = new FormData();
+    form.set("csrf_token", token);
+    form.set("character", consoleEl.dataset.character || "");
+    form.set("action", id);
+    form.set("pinned", pinned ? "1" : "0");
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        body: form,
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
     }
-    quickActionList.replaceChildren(
-      ...buttons.map((source) => {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.className = "quick-action-row";
-        row.dataset.quickId = source.dataset.quickId || "";
-        row.dataset.quickText = source.dataset.quickText || "";
-        row.dataset.quickCaret = source.dataset.quickCaret || "0";
-        const image = document.createElement("img");
-        const sourceImage = source.querySelector("img");
-        if (sourceImage) image.src = sourceImage.src;
-        image.alt = "";
-        image.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.textContent =
-          source.dataset.quickLabel || source.getAttribute("aria-label") || "";
-        row.append(image, label);
-        return row;
-      }),
+  };
+  const setPinButtonLabels = (button, label, pinned) => {
+    button.classList.toggle("pinned", pinned);
+    button.setAttribute("aria-pressed", String(pinned));
+    button.setAttribute(
+      "aria-label",
+      `${pinned ? "Unpin" : "Pin"} ${label} ${pinned ? "from" : "to"} the action bar`,
     );
+    button.title = `${pinned ? "Unpin" : "Pin"} ${label}`;
+  };
+  const applyPinState = (consoleEl, id, pinned) => {
+    const hotbar = consoleEl.querySelector("[data-hotbar]");
+    const empty = hotbar?.querySelector("[data-hotbar-empty]");
+    if (hotbar) {
+      const existing = Array.from(
+        hotbar.querySelectorAll("[data-hotbar-action]"),
+      ).find((entry) => entry.dataset.hotbarAction === id);
+      if (pinned && !existing) {
+        const template = Array.from(
+          consoleEl.querySelectorAll("template[data-hotbar-template]"),
+        ).find((entry) => entry.dataset.hotbarTemplate === id);
+        if (template) {
+          const fragment = template.content.cloneNode(true);
+          if (empty) hotbar.insertBefore(fragment, empty);
+          else hotbar.appendChild(fragment);
+        }
+      } else if (!pinned && existing) {
+        existing.remove();
+      }
+      if (empty) {
+        empty.hidden = hotbar.querySelectorAll("[data-hotbar-action]").length > 0;
+      }
+    }
+    consoleEl.querySelectorAll("[data-pin-action]").forEach((button) => {
+      if (button.dataset.actionId !== id || button.closest("[data-hotbar]")) return;
+      const row = button.closest("[data-action-row]");
+      const label = row?.querySelector(".palette-item")?.dataset.quickLabel || "";
+      setPinButtonLabels(button, label, pinned);
+    });
+  };
+  const togglePinnedAction = (consoleEl, button) => {
+    const id = button.dataset.actionId || "";
+    if (!id) return;
+    const pinned = button.getAttribute("aria-pressed") !== "true";
+    applyPinState(consoleEl, id, pinned);
+    pinQuickAction(consoleEl, id, pinned).then((result) => {
+      if (result === null) applyPinState(consoleEl, id, !pinned);
+    });
   };
   const bindQuickActions = (root) => {
-    const bar = root.querySelector("[data-quick-actions]");
-    if (bar) {
-      on(bar, "quick-action-click", "click", (event) => {
-        const button = event.target.closest("[data-quick-id]");
-        if (!button || !bar.contains(button)) return;
-        if (!insertQuickAction(button)) return;
-        const id = button.dataset.quickId || "";
-        promoteQuickAction(bar, id);
-        recordQuickAction(bar, id);
-        renderQuickActionList(bar);
-        button.scrollIntoView({ block: "nearest", inline: "nearest" });
-      });
-      bindWheelScroll(bar);
-      renderQuickActionList(bar);
-    }
-    if (!quickActionDialog) return;
-    const sortSelect = quickActionDialog.querySelector("[data-quick-sort]");
-    if (sortSelect) {
-      on(sortSelect, "quick-sort", "change", () => {
-        quickActionSortMode = sortSelect.value;
-        if (bar) renderQuickActionList(bar);
-      });
-    }
-    quickActionDialog.querySelectorAll("[data-dialog-close]").forEach((button) =>
-      on(button, "quick-actions-close", "click", () =>
-        quickActionDialog.close(),
-      ),
-    );
-    if (quickActionList) {
-      on(quickActionList, "quick-list-click", "click", (event) => {
-        const row = event.target.closest("[data-quick-id]");
-        if (!row) return;
-        quickActionDialog.close();
-        if (!bar) return;
-        if (!insertQuickAction(row)) return;
-        const id = row.dataset.quickId || "";
-        promoteQuickAction(bar, id);
-        recordQuickAction(bar, id);
-        renderQuickActionList(bar);
-        // Closing the dialog restores focus to the menu button; put it back in the box.
-        requestAnimationFrame(() => {
-          const textarea = document.querySelector("#composer textarea");
-          if (textarea && !textarea.disabled) textarea.focus();
+    // `/` opens the palette from anywhere outside a text field. The handler is bound once on
+    // document and looks up the console currently in the page, since a live update replaces it.
+    on(document, "action-palette-shortcut", "keydown", (event) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("input, textarea, select, [contenteditable='true']")
+      ) {
+        return;
+      }
+      if (document.querySelector("dialog[open]")) return;
+      const consoleEl = document.querySelector("[data-action-console]");
+      const palette = consoleEl?.querySelector("[data-action-palette]");
+      const toggle = consoleEl?.querySelector("[data-action-palette-toggle]");
+      if (!consoleEl || !palette || !toggle || !palette.hidden) return;
+      event.preventDefault();
+      toggle.click();
+    });
+    root.querySelectorAll("[data-action-console]").forEach((consoleEl) => {
+      const palette = consoleEl.querySelector("[data-action-palette]");
+      const toggle = consoleEl.querySelector("[data-action-palette-toggle]");
+      const search = consoleEl.querySelector("[data-action-search]");
+      const list = consoleEl.querySelector("[data-action-list]");
+      const empty = consoleEl.querySelector("[data-action-empty]");
+      const hotbar = consoleEl.querySelector("[data-hotbar]");
+      const filter = () => {
+        const query = (search?.value || "").trim().toLocaleLowerCase();
+        let any = false;
+        let group = null;
+        let groupHas = false;
+        const showGroup = () => {
+          if (group) group.hidden = !groupHas;
+        };
+        for (const child of Array.from(list?.children || [])) {
+          if (child.matches("[data-action-group]")) {
+            showGroup();
+            group = child;
+            groupHas = false;
+          } else if (child.matches("[data-action-row]")) {
+            const match = !query || (child.dataset.search || "").includes(query);
+            child.hidden = !match;
+            if (match) {
+              any = true;
+              groupHas = true;
+            }
+          }
+        }
+        showGroup();
+        if (empty) empty.hidden = any;
+      };
+      const setPaletteOpen = (open) => {
+        if (!palette || !toggle) return;
+        palette.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        if (search) {
+          search.value = "";
+          filter();
+          if (open) search.focus();
+        }
+      };
+      if (toggle) {
+        on(toggle, "action-palette-toggle", "click", () => {
+          if (palette) setPaletteOpen(palette.hidden);
         });
-      });
-    }
+      }
+      if (search) {
+        on(search, "action-search", "input", filter);
+        on(search, "action-search-enter", "keydown", (event) => {
+          if (event.key !== "Enter") return;
+          const first = Array.from(
+            list?.querySelectorAll("[data-action-row]:not([hidden]) .palette-item") || [],
+          )[0];
+          if (!first) return;
+          event.preventDefault();
+          first.click();
+        });
+      }
+      if (palette) {
+        on(palette, "action-palette-escape", "keydown", (event) => {
+          if (event.key !== "Escape" || palette.hidden) return;
+          event.preventDefault();
+          setPaletteOpen(false);
+          toggle?.focus();
+        });
+      }
+      if (list) {
+        on(list, "action-palette-click", "click", (event) => {
+          const pin = event.target.closest("[data-pin-action]");
+          if (pin) {
+            event.preventDefault();
+            togglePinnedAction(consoleEl, pin);
+            return;
+          }
+          const item = event.target.closest(".palette-item[data-quick-id]");
+          if (!item) return;
+          if (!insertQuickAction(item)) return;
+          recordQuickAction(consoleEl, item.dataset.quickId || "");
+          setPaletteOpen(false);
+          requestAnimationFrame(() => {
+            const textarea = document.querySelector("#composer textarea");
+            if (textarea && !textarea.disabled) textarea.focus();
+          });
+        });
+      }
+      if (hotbar) {
+        on(hotbar, "quick-action-click", "click", (event) => {
+          const pin = event.target.closest("[data-pin-action]");
+          if (pin) {
+            event.preventDefault();
+            togglePinnedAction(consoleEl, pin);
+            return;
+          }
+          const button = event.target.closest(".action-pill[data-quick-id]");
+          if (!button) return;
+          if (!insertQuickAction(button)) return;
+          recordQuickAction(consoleEl, button.dataset.quickId || "");
+        });
+        bindWheelScroll(hotbar);
+      }
+    });
   };
 
   // One observer watches the toolbars that are in the live page. A live update replaces a
@@ -865,6 +991,7 @@
     bindMessageEditButtons(root);
     bindTurnContextButtons(root);
     bindStatblockNames(root);
+    bindLocationButtons(root);
     bindTurnResourceButtons(root);
     bindVehicleViews(root);
     bindCharacterEditLinks(root);

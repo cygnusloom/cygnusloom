@@ -3607,6 +3607,38 @@ def _check_spell_targets(
 # --- rest hook ----------------------------------------------------------------------------
 
 
+def resource_maximums(hc: HookContext, character: Any) -> dict[str, int]:
+    """The full value of each tracked resource the play console shows beside an action.
+
+    Includes spell slots, Pact Magic slots, class resources, and Hit Point Dice. Other rule
+    sets have no hook and fall back to their counter's catalogue maximum."""
+    progression = hc.rule_data.get("progression")
+    if not isinstance(progression, DndProgression) or character.kind != PC_KIND:
+        return {}
+    levels = class_levels_of(character)
+    if not levels:
+        return {}
+    maximums: dict[str, int] = {}
+    for slot_level, count in _slot_counts(character, progression).items():
+        if count > 0:
+            maximums[f"slot_{slot_level}"] = count
+    if len(levels) > 1 and levels.get("warlock"):
+        pact_count, _slot_level = progression.pact_slots[levels["warlock"] - 1]
+        if pact_count > 0:
+            maximums["pact_slots"] = pact_count
+    for class_key, class_level in levels.items():
+        rules = progression.classes.get(class_key)
+        if rules is None:
+            continue
+        for counter, target in _resource_targets(character, rules, class_level).items():
+            if target > 0:
+                maximums[counter] = max(maximums.get(counter, 0), target)
+    total_level = sum(levels.values())
+    if total_level > 0:
+        maximums["hit_dice"] = total_level
+    return maximums
+
+
 def after_rest(
     hc: HookContext,
     name: str,

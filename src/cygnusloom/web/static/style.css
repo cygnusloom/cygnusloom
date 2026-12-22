@@ -313,7 +313,11 @@ body.workspace-page.menu-open .topbar {
   box-shadow: 0 6px 18px rgba(20, 16, 12, 0.25);
 }
 body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.workspace {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.workspace > .scene-bar { grid-column: 1 / -1; }
 
 .chat { display: flex; flex-direction: column; min-height: 0; padding: 1rem 1.25rem; border-right: 1px solid var(--border); }
 .chat-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
@@ -385,61 +389,258 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 .chat .transcript-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 .chat .transcript { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .chat .composer { flex-shrink: 0; }
-/* The quick-action strip above the message box: one line of icon buttons that scroll
-   sideways, so a character with many spells and items does not take over the chat. The
-   menu button stays pinned at the end and opens the labelled, sortable list. */
-.chat .quick-actions-row { flex-shrink: 0; }
-.quick-actions-row {
-  display: flex; align-items: center; gap: 0.25rem; min-width: 0;
-  padding: 0 0 0.35rem;
+/* The scene bar sits over the map and transcript. It carries the campaign chip, the
+   location chip, the party and other actors in the scene, and the music controls. In an
+   encounter the actor chips follow initiative and mark who is acting. */
+.scene-bar {
+  grid-column: 1 / -1; flex: none; display: flex; align-items: center; position: relative;
+  z-index: 4; background: var(--panel); border-bottom: 1px solid var(--border);
+  color: var(--text); font-size: 0.8rem; min-width: 0;
 }
-.quick-actions {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 0.25rem;
-  flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: none;
+.sb-a { gap: 0.35rem; padding: 0.34rem 0.55rem; min-height: 2.7rem; }
+.sb-campaign, .sb-location, .sb-actor {
+  font: inherit; color: inherit; background: transparent; border: 0; padding: 0;
+  cursor: pointer;
 }
-.quick-actions::-webkit-scrollbar { display: none; }
-.quick-action, .quick-actions-menu {
-  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
-  width: 1.9rem; height: 2.15rem; padding: 0;
-  border: 1px solid var(--border); border-radius: 0.5rem;
-  background: var(--field); color: var(--text); cursor: pointer;
+.sb-campaign {
+  flex: none; display: inline-flex; align-items: center; gap: 0.28rem;
+  padding: 0.24rem 0.55rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--field); font-weight: 650; font-size: 0.78rem; white-space: nowrap;
 }
-.quick-action { flex-direction: column; gap: 0.06rem; line-height: 1; }
-.quick-action img { width: 1.05rem; height: 1.05rem; }
-.quick-action-short {
-  max-width: 100%; overflow: hidden;
-  font-size: 0.5rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+.sb-campaign:hover { border-color: var(--accent); }
+.sb-campaign-name { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.sb-campaign-mark { color: var(--accent); font-size: 0.7rem; }
+.sb-chev { width: 0.85rem; height: 0.85rem; color: var(--muted); flex: none; }
+.sb-location {
+  flex: none; display: inline-flex; align-items: center; gap: 0.28rem;
+  padding: 0.24rem 0.55rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--field); color: var(--muted); font-size: 0.76rem; white-space: nowrap;
 }
-.quick-actions-menu { width: 1.9rem; height: 1.9rem; border-radius: 999px; color: var(--muted); }
-.quick-actions-menu svg { width: 1.1rem; height: 1.1rem; }
-.quick-action:hover, .quick-action:focus-visible,
-.quick-actions-menu:hover, .quick-actions-menu:focus-visible {
-  border-color: var(--accent); color: var(--accent);
+.sb-location span { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.sb-location:hover { border-color: var(--accent); color: var(--text); }
+.sb-location img { width: 1.05rem; height: 1.05rem; flex: none; }
+.sb-sep { flex: none; width: 1px; height: 1.4rem; background: var(--border); margin: 0 0.1rem; }
+.sb-actors {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.28rem;
+  overflow-x: auto; scrollbar-width: none; padding: 0.05rem 0;
 }
-.quick-actions-dialog { width: min(26rem, calc(100% - 2rem)); }
-.quick-actions-dialog-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+.sb-actors::-webkit-scrollbar { display: none; }
+.sb-actor-slot { flex: none; display: inline-flex; min-width: 0; }
+.sb-grow { flex: 1; }
+.sb-group {
+  flex: none; font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 750; color: var(--muted); padding: 0 0.15rem; white-space: nowrap;
 }
-.quick-actions-sort {
-  display: flex; align-items: center; gap: 0.4rem;
-  font-size: 0.8rem; color: var(--muted);
+.sb-round-label { color: var(--accent); }
+.sb-actor {
+  flex: none; display: inline-flex; align-items: center; gap: 0.24rem; position: relative;
+  padding: 0.15rem 0.35rem 0.15rem 0.22rem; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--field); font-size: 0.72rem; min-height: 1.85rem;
 }
-.quick-actions-sort select { width: auto; }
-.quick-actions-list {
-  display: flex; flex-direction: column; gap: 0.3rem;
-  max-height: min(60dvh, 28rem); overflow-y: auto; margin: 0.85rem 0;
+.sb-actor:hover { border-color: var(--accent); }
+.sb-actor.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--field));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
 }
-.quick-action-row {
-  display: flex; align-items: center; gap: 0.55rem; width: 100%;
-  padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--field); color: var(--text); text-align: left;
-  font-size: 0.9rem; cursor: pointer;
+.sb-avatar { width: 1.12rem; height: 1.12rem; flex: none; }
+.sb-actor-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; max-width: 5.4rem; }
+.sb-actor-name {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 600; line-height: 1.1; font-size: 0.7rem;
 }
-.quick-action-row img { width: 1.35rem; height: 1.35rem; flex: none; }
-.quick-action-row:hover, .quick-action-row:focus-visible {
-  border-color: var(--accent); color: var(--accent);
+.sb-hpbar { display: block; height: 2px; width: 2.5rem; background: var(--border); border-radius: 999px; overflow: hidden; }
+.sb-hpbar i { display: block; height: 100%; background: #69bf7e; border-radius: 999px; }
+.sb-actor.low .sb-hpbar i { background: var(--danger); }
+.sb-hp { font-size: 0.61rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-actor.low .sb-hp { color: #f08a8a; }
+.sb-actor.dead { opacity: 0.62; }
+.sb-actor.dead .sb-actor-name { text-decoration: line-through; }
+.sb-order {
+  display: inline-grid; place-items: center; flex: none;
+  width: 0.98rem; height: 0.98rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--panel);
+  font-size: 0.54rem; font-weight: 750; color: var(--muted);
 }
+.sb-actor.active .sb-order { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.sb-acting {
+  font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.06em;
+  font-weight: 800; color: var(--accent); white-space: nowrap;
+}
+.scene-bar .music-mood-label {
+  max-width: 6rem; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* The play console above the message box: the resource bar (turn resources in an encounter,
+   spell slots, and other pools) followed by the action palette and pinned hotbar. */
+.play-console {
+  flex: none; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0;
+  padding: 0.1rem 0 0.4rem;
+}
+.resource-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.28rem 0.42rem;
+  font-size: 0.72rem; min-width: 0;
+}
+.rc-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.22rem; min-width: 0; }
+.rc-kicker {
+  font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 750; color: var(--muted); margin-right: 0.06rem; white-space: nowrap;
+}
+.rc-val {
+  display: inline-flex; align-items: center; gap: 0.2rem; min-height: 1.7rem;
+  padding: 0.08rem 0.4rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--text); font: inherit; font-size: 0.68rem;
+  white-space: nowrap; cursor: pointer;
+}
+.rc-val img { width: 0.88rem; height: 0.88rem; flex: none; }
+.rc-val b { font-variant-numeric: tabular-nums; }
+.rc-val:hover { border-color: var(--accent); }
+.rc-val.spent { color: var(--muted); opacity: 0.75; }
+.resource-bar .turn-resources { display: inline-flex; flex-wrap: nowrap; margin: 0; gap: 0.22rem; }
+.resource-bar .turn-resource {
+  min-height: 1.7rem; font-size: 0.68rem; padding: 0.06rem 0.38rem 0.06rem 0.26rem;
+}
+.resource-bar .turn-resource svg { width: 0.85rem; height: 0.85rem; }
+.res-gem { color: var(--accent); font-size: 0.7rem; line-height: 1; }
+.resource-pips { display: inline-flex; align-items: center; gap: 0.15rem; }
+.resource-pips i { display: block; width: 0.34rem; height: 0.34rem; border-radius: 50%; background: var(--border); }
+.resource-pips i.on { background: var(--accent); }
+.rc-val.spent .resource-pips i.on { background: var(--muted); }
+.rc-sep { flex: none; width: 1px; height: 0.95rem; background: var(--border); }
+.action-bar { font-size: 0.74rem; min-width: 0; }
+.bar-kicker {
+  flex: none; font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 750; color: var(--muted); white-space: nowrap;
+}
+.ab-c { display: flex; flex-direction: column; gap: 0.3rem; }
+.palette-row { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.hotbar {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.24rem;
+  overflow-x: auto; scrollbar-width: none; padding: 0.05rem;
+}
+.hotbar::-webkit-scrollbar { display: none; }
+.hotbar-empty { flex: none; font-size: 0.64rem; padding: 0 0.2rem; white-space: nowrap; }
+.hotbar-action {
+  flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--field); overflow: hidden;
+}
+.hotbar-action:hover { border-color: var(--accent); }
+.action-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 0.26rem; min-height: 1.95rem;
+  padding: 0.16rem 0.45rem 0.16rem 0.42rem; color: var(--text); font: inherit;
+  font-size: 0.7rem; white-space: nowrap; background: transparent; border: 0; cursor: pointer;
+}
+.hotbar-action .action-pill { min-height: 1.9rem; }
+.action-pill img { width: 1.1rem; height: 1.1rem; flex: none; }
+.action-pill-label { font-weight: 600; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+.action-pill:hover .action-pill-label { color: var(--accent); }
+.action-say { border-style: dashed; }
+.action-badge { display: inline-flex; align-items: center; flex: none; }
+.action-badge-pips .resource-pips { gap: 0.1rem; }
+.action-badge-pips .resource-pips i { width: 0.26rem; height: 0.26rem; }
+.action-badge-num { font-size: 0.58rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.action-pin, .palette-pin {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 1.9rem; height: 1.9rem; padding: 0; border: 1px solid transparent;
+  border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.action-pin svg, .palette-pin svg { width: 0.9rem; height: 0.9rem; }
+.action-pin:hover, .palette-pin:hover { color: var(--accent); border-color: var(--accent); }
+.action-pin[aria-pressed="true"], .palette-pin.pinned { color: var(--accent); }
+.palette-pin.pinned { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.hotbar-action .action-pin {
+  width: 1.7rem; height: auto; min-height: 1.9rem; border-radius: 0;
+  border-left: 1px solid var(--border);
+}
+.palette-trigger {
+  flex: none; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.95rem;
+  padding: 0.14rem 0.5rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--panel); color: var(--muted); font: inherit; font-size: 0.66rem;
+  white-space: nowrap; cursor: pointer;
+}
+.palette-trigger svg { width: 0.85rem; height: 0.85rem; }
+.palette-trigger:hover { border-color: var(--accent); color: var(--text); }
+.palette-trigger kbd, .palette-foot kbd {
+  font: inherit; font-size: 0.58rem; padding: 0 0.22rem; border: 1px solid var(--border);
+  border-radius: 0.25rem; background: var(--field); color: var(--muted);
+}
+.palette-panel {
+  display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel); overflow: hidden; box-shadow: 0 8px 22px rgb(0 0 0 / 0.28);
+}
+.palette-search {
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.38rem 0.55rem;
+  border-bottom: 1px solid var(--border); background: var(--field);
+}
+.palette-search svg { width: 0.9rem; height: 0.9rem; color: var(--muted); flex: none; }
+.palette-search input {
+  width: 100%; border: 0; background: transparent; padding: 0.12rem 0;
+  font: inherit; font-size: 0.74rem; color: var(--text); outline: none;
+}
+.palette-list {
+  max-height: 13rem; overflow-y: auto; padding: 0.22rem; display: flex;
+  flex-direction: column; gap: 0.1rem;
+}
+.palette-group {
+  font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 750;
+  color: var(--muted); padding: 0.26rem 0.35rem 0.08rem;
+}
+.palette-row-item { display: flex; align-items: center; gap: 0.15rem; min-width: 0; }
+.palette-item {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0.42rem;
+  padding: 0.28rem 0.38rem; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.palette-item:hover, .palette-item:focus-visible { background: var(--field); border-color: var(--accent); }
+.palette-item img { width: 1.2rem; height: 1.2rem; flex: none; }
+.palette-item-main { display: flex; flex-direction: column; gap: 0.04rem; min-width: 0; flex: 1; }
+.palette-item-label {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.32rem;
+  font-size: 0.72rem; font-weight: 650;
+}
+.palette-item-meta { font-size: 0.59rem; color: var(--muted); }
+.palette-item-hint {
+  flex: none; max-width: 11rem; font-size: 0.56rem; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.palette-foot {
+  display: flex; gap: 0.75rem; padding: 0.25rem 0.5rem; border-top: 1px solid var(--border);
+  font-size: 0.56rem; color: var(--muted);
+}
+.palette-empty { margin: 0; padding: 0.65rem 0.55rem; font-size: 0.7rem; }
+.palette-panel[hidden], .palette-row-item[hidden], .palette-group[hidden],
+.palette-empty[hidden], .hotbar-empty[hidden] { display: none; }
+
+/* The campaign and location dialogs opened from the scene bar. */
+.campaign-info-dialog { width: min(32rem, calc(100% - 2rem)); }
+.campaign-info-facts {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.65rem;
+  margin: 0.55rem 0;
+}
+.campaign-info-facts > div {
+  display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--field);
+}
+.campaign-info-facts dt {
+  font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); font-weight: 750;
+}
+.campaign-info-facts dd { margin: 0; font-size: 0.74rem; overflow-wrap: anywhere; }
+.campaign-info-facts .inline-icon { width: 1rem; height: 1rem; vertical-align: -0.2em; margin-right: 0.25rem; }
+.campaign-info-section { margin: 0.55rem 0; }
+.campaign-info-section h3 { margin: 0 0 0.15rem; font-size: 0.8rem; }
+.campaign-info-section p { margin: 0; color: var(--muted); font-size: 0.76rem; overflow-wrap: anywhere; }
+.campaign-info-links { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.65rem 0 0; }
+.location-dialog { width: min(44rem, calc(100% - 2rem)); }
+.location-dialog-body { margin: 0.25rem 0 0.75rem; }
+.location-dialog .location-details, .location-dialog .location-roster { min-width: 0; }
+.location-dialog .location-roster {
+  border-left: 0; padding-left: 0; border-top: 1px solid var(--border);
+  padding-top: 0.75rem; margin-top: 0.75rem;
+}
+.location-dialog .location-details ul { margin: 0.25rem 0 0.6rem; padding-left: 1.25rem; }
+.location-dialog .location-details p { margin: 0.35rem 0; }
+
 .jump-to-bottom {
   position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 2;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1392,7 +1593,7 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   }
   .sidebar-item { width: 3rem; height: 2.75rem; }
   .sidebar [data-side-toggle] { display: grid; }
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .chat { border-right: 0; padding: 0.75rem 1rem; }
   .side { display: none; }
   .shell.show-side .side {
@@ -1415,6 +1616,16 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   }
   /* The bottom bar owns this edge of the screen; the account page carries the notice instead. */
   body.workspace-page .site-footer { display: none; }
+}
+
+/* On phones and short windows the palette floats above the action row instead of squeezing the
+   transcript and composer off screen, so Send stays visible while choosing. */
+@media (max-width: 900px), (max-height: 600px) {
+  .action-bar { position: relative; z-index: 5; }
+  .ab-c .palette-panel {
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 0.3rem); z-index: 8;
+  }
+  .ab-c .palette-list { max-height: min(40dvh, 12rem); }
 }
 
 /* Phones: compact chrome, single-column details, scrollable data tables, touch-sized forms. */
@@ -1459,6 +1670,44 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   }
 
   .map-panel { justify-content: flex-start; }
+
+  /* The scene bar wraps into two slim rows on phones: campaign, location, and music on top,
+     then a scrollable actor strip below so the chat keeps the rest of the screen. */
+  .sb-a { flex-wrap: wrap; gap: 0.28rem 0.35rem; padding: 0.3rem 0.45rem; min-height: 0; }
+  .sb-a .sb-sep { display: none; }
+  .sb-a .sb-grow { display: none; }
+  .sb-a .sb-actors { order: 10; flex: 1 1 100%; padding: 0.05rem 0 0.1rem; }
+  .sb-campaign { flex: 0 1 auto; min-width: 0; }
+  .sb-campaign-name { min-width: 0; max-width: 8.5rem; }
+  .sb-location { flex: 0 1 auto; min-width: 0; }
+  .sb-location span { max-width: 5.6rem; }
+  .sb-actor { min-height: 2rem; }
+  .scene-bar .music-menu-toggle { height: 2rem; padding: 0 0.5rem; }
+  .scene-bar .music-mood-label { display: none; }
+
+  .play-console { gap: 0.28rem; padding-bottom: 0.3rem; }
+  .resource-bar { font-size: 0.67rem; gap: 0.24rem 0.32rem; }
+  .rc-kicker { font-size: 0.52rem; }
+  .rc-val { min-height: 2rem; font-size: 0.66rem; padding: 0.08rem 0.34rem; }
+  .resource-bar .turn-resource { min-height: 2rem; font-size: 0.66rem; }
+  .resource-bar .turn-resources { flex-wrap: wrap; }
+  .action-bar { font-size: 0.68rem; }
+  .bar-kicker { font-size: 0.52rem; }
+  .palette-row { gap: 0.25rem; }
+  .palette-trigger { min-height: 2.25rem; font-size: 0.61rem; padding: 0.12rem 0.42rem; }
+  .palette-trigger span { display: none; }
+  .action-pill { min-height: 2.25rem; font-size: 0.66rem; padding: 0.14rem 0.4rem 0.14rem 0.34rem; }
+  .hotbar-action .action-pill { min-height: 2.2rem; }
+  .action-pill-label { max-width: 6.5rem; }
+  .action-pin { width: 2.25rem; height: 2.25rem; }
+  .hotbar-action .action-pin { min-height: 2.2rem; width: 2rem; }
+  .palette-item-hint { display: none; }
+  .palette-item { padding: 0.36rem 0.32rem; }
+  .palette-pin { width: 2.25rem; height: 2.25rem; }
+  .palette-list { max-height: min(40dvh, 12rem); }
+  .palette-foot { gap: 0.5rem; font-size: 0.54rem; }
+  .campaign-info-facts { grid-template-columns: minmax(0, 1fr); }
+  .location-dialog-body { margin-bottom: 0.5rem; }
 
   .chat { padding: 0.5rem 0.75rem 0.35rem; }
   .chat-title { flex: none; font-size: 1.05rem; line-height: 1.25; }
@@ -1520,12 +1769,6 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
   /* 16px or larger stops iOS Safari from zooming when a field gets focus. The message box
      starts at one row and grows with the text, so it does not reserve empty space. */
   input, select, textarea { font-size: 16px; }
-  .quick-actions-row { gap: 0.2rem; padding-bottom: 0.2rem; }
-  .quick-action { width: 1.8rem; height: 2.05rem; }
-  .quick-actions-menu { width: 1.8rem; height: 1.8rem; }
-  .quick-action img { width: 1rem; height: 1rem; }
-  .quick-action-short { font-size: 0.47rem; }
-  .quick-actions-menu svg { width: 1rem; height: 1rem; }
   .composer { flex-direction: column; align-items: stretch; gap: 0.35rem; }
   .composer textarea {
     flex: none; font-size: 16px; height: 2.5rem; min-height: 2.5rem; max-height: 8rem;
@@ -1566,6 +1809,44 @@ main > .card + .card, main > .card + .admin-grid, main > .admin-grid + .card { m
 @media (max-width: 380px) {
   body.workspace-page .sidebar { gap: 0.1rem; }
   body.workspace-page .sidebar-item svg { width: 1.1rem; height: 1.1rem; }
+  .sb-a { padding: 0.28rem 0.35rem; gap: 0.25rem 0.3rem; }
+  .sb-campaign { font-size: 0.72rem; padding: 0.2rem 0.42rem; }
+  .sb-campaign-name { max-width: 5.5rem; }
+  .sb-location { padding: 0.2rem 0.42rem; }
+  .sb-location span { max-width: 4.4rem; }
+  .sb-actor { font-size: 0.66rem; }
+  .bar-kicker { display: none; }
+}
+
+/* Short landscape phones: keep the scene bar on one row and trim chrome so the composer and
+   turn controls stay above the bottom bar. */
+@media (max-height: 480px) {
+  body.workspace-page { --mobile-bar: 2.6rem; }
+  .sb-a { flex-wrap: nowrap; min-height: 0; padding: 0.24rem 0.45rem; }
+  .sb-a .sb-actors { order: 0; flex: 1 1 auto; }
+  .sb-a .sb-sep, .sb-a .sb-grow { display: none; }
+  .scene-bar .music-mood-label { display: none; }
+  .sb-actor { min-height: 1.85rem; }
+  .chat { padding-top: 0.3rem; padding-bottom: 0.25rem; }
+  .encounter-turn p { margin-bottom: 0.15rem; }
+  body.workspace-page .sidebar { padding-top: 0.1rem; padding-bottom: 0.1rem; }
+  body.workspace-page .sidebar-item { height: 2.35rem; }
+  .ab-c .palette-list { max-height: min(30dvh, 9rem); }
+}
+
+/* Very short landscape screens: keep the turn button, resource counts, and composer reachable
+   by dropping the explanatory line and resource group labels that the dialogs repeat. */
+@media (max-height: 360px) {
+  .encounter-turn p { display: none; }
+  .play-console { gap: 0.2rem; padding-bottom: 0.2rem; }
+  .ab-c .palette-list { max-height: min(26dvh, 8rem); }
+  .resource-bar .rc-kicker { display: none; }
+  .resource-bar .rc-val {
+    min-height: 1.75rem; font-size: 0.62rem; padding: 0.05rem 0.28rem;
+  }
+  .resource-bar .turn-resource {
+    min-height: 1.75rem; font-size: 0.62rem; padding: 0.04rem 0.3rem 0.04rem 0.2rem;
+  }
 }
 
 /* ===== LOCAL MAPS: palettes, ambients, and patterns ===== */
