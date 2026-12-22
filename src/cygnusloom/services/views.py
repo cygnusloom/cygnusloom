@@ -82,6 +82,7 @@ from cygnusloom.services.state import (
     Threat,
     Vehicle,
     alias_key,
+    token_icon,
 )
 from cygnusloom.web.icons import item_icon_id
 
@@ -201,6 +202,29 @@ class SheetResource:
 
 
 @dataclass(frozen=True)
+class ResourcePool:
+    """A spendable pool shown in the resource bar above the message box: spell slots and
+    class resources such as Lay On Hands. `left` is how much remains and `maximum` is what a
+    full pool holds."""
+
+    id: str
+    label: str
+    left: int
+    maximum: int
+    # "slot" draws pips; "pool" shows a numeric left/maximum count.
+    kind: str = "pool"
+    # The short tag beside a spell slot's pips, such as "1st" or "Pact".
+    short: str = ""
+    icon: str = ""
+    # The sentence the resource dialog shows under its title.
+    description: str = ""
+
+    @property
+    def spent(self) -> bool:
+        return self.left <= 0
+
+
+@dataclass(frozen=True)
 class SheetFeature:
     """A feature on the sheet, with the action or resource that uses it."""
 
@@ -232,18 +256,31 @@ class SheetSpellGroup:
 
 @dataclass(frozen=True)
 class QuickAction:
-    """One button above the message box. Tapping it inserts `text` at the cursor; `caret` is
-    where the caret lands afterwards, counted from the end of the inserted text."""
+    """One action in the palette and on the pinned bar. Tapping it inserts `text` at the
+    cursor; `caret` is where the caret lands afterwards, counted from the end of the inserted
+    text."""
 
     id: str
     label: str
     text: str
     icon: str
     caret: int = 0
-    # The action's place in the rule set's default order, before recent use reorders the strip.
+    # The action's place in the rule set's default order, before recent use reorders the list.
     order: int = 0
-    # The one-to-three-letter tag under the icon, so a strip of icons stays readable.
+    # The one-to-three-letter tag used in the compact hotbar pill.
     short: str = ""
+    # "weapons", "spells", "abilities", "items", or "say", for the palette groups.
+    group: str = ""
+    # A short line under the action's name in the palette, such as "Level 1 spell".
+    meta: str = ""
+    # The resource pool this action spends, when it has one, so the palette and pinned bar can
+    # show pips or left/maximum beside it.
+    resource_id: str = ""
+    resource_left: int | None = None
+    resource_max: int | None = None
+    resource_kind: str = ""
+    resource_label: str = ""
+    pinned: bool = False
 
 
 @dataclass(frozen=True)
@@ -296,9 +333,63 @@ class CharacterSheetView:
     tools: tuple[str, ...] = ()
     conditions: str = ""
     notes: tuple[str, ...] = ()
-    # The buttons above the message box: this character's weapons, unarmed attack, spells,
-    # usable abilities, consumables, and Say.
+    # Every action this character can take, ordered recently used first. Kept for callers that
+    # want one flat list; the palette renders action_groups and the pinned bar pinned_actions.
     quick_actions: tuple[QuickAction, ...] = ()
+    # The action palette grouped for reading, in a fixed order with empty groups left out.
+    action_groups: tuple[tuple[str, tuple[QuickAction, ...]], ...] = ()
+    # The actions pinned to the action bar, in the order pinned.
+    pinned_actions: tuple[QuickAction, ...] = ()
+    # The spendable resource pools shown above the message box, slots first.
+    resource_pools: tuple[ResourcePool, ...] = ()
+
+
+@dataclass(frozen=True)
+class SceneActorView:
+    """One actor chip in the scene bar: their health, order in an encounter, and whether
+    they are acting now. `statblock` names the actor for the statblock dialog."""
+
+    name: str
+    label: str
+    icon: str
+    kind: str
+    hp: int | None = None
+    hp_max: int | None = None
+    harm: int | None = None
+    harm_max: int | None = None
+    dead: bool = False
+    defeated: bool = False
+    # The actor's place in the encounter order, or None outside an encounter.
+    order: int | None = None
+    acting: bool = False
+
+    @property
+    def hp_percent(self) -> int:
+        if self.hp is None or not self.hp_max:
+            return 0
+        return max(0, min(100, round(self.hp * 100 / self.hp_max)))
+
+    @property
+    def low(self) -> bool:
+        return self.hp is not None and self.hp_max is not None and self.hp_max > 0 and (
+            self.hp * 2 <= self.hp_max
+        )
+
+
+@dataclass(frozen=True)
+class SceneBarView:
+    """The top bar over the map and transcript: the campaign, the location, and the party and
+    others in the scene. In an encounter the actors follow initiative order and the actor
+    whose turn it is is marked."""
+
+    campaign_name: str
+    location_name: str = ""
+    location_icon: str = ""
+    in_encounter: bool = False
+    round: int = 0
+    party: tuple[SceneActorView, ...] = ()
+    others: tuple[SceneActorView, ...] = ()
+    actors: tuple[SceneActorView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1716,6 +1807,7 @@ def scene_view(
     hooks: Hooks | None = None,
     level_up: LevelUpRules | None = None,
     quick_actions: QuickActionContext | None = None,
+    rule_data: Mapping[str, object] | None = None,
     vehicle_slots: Mapping[str, Any] | None = None,
     improvement_definitions: Mapping[str, Any] | None = None,
     vehicle_definitions: Mapping[str, Any] | None = None,
@@ -1754,6 +1846,19 @@ def scene_view(
             ),
             **_sheet_ability_sections(spec, pc, ability_entries),
         }
+        tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
+        pools = _resource_pools(
+            spec,
+            pc,
+            sections["resources"],
+            hooks=hooks,
+            rule_data=rule_data,
+            tag_icons=tag_icons,
+            counters=counters,
+        )
+        actions = (
+            _quick_actions(spec, pc, quick_actions, pools) if quick_actions is not None else ()
+        )
         pc_sheet = CharacterSheetView(
             name=pc.name,
             pronouns=pc.pronouns or "",
@@ -1770,9 +1875,10 @@ def scene_view(
             location=pc.location or "",
             employer=pc.employer,
             sheet_links=sheet_entries,
-            quick_actions=(
-                _quick_actions(spec, pc, quick_actions) if quick_actions is not None else ()
-            ),
+            quick_actions=actions,
+            action_groups=_action_groups(actions),
+            pinned_actions=_pinned_actions(actions, pc),
+            resource_pools=pools,
             **sections,
         )
     item_icons = _item_icons(spec)
@@ -1799,6 +1905,8 @@ def scene_view(
         level_up=level_up,
         options=state.options,
         quick_actions=quick_actions,
+        hooks=hooks,
+        rule_data=rule_data,
     )
     # A hireling taking its encounter turn opens the Character and Inventory panels on its own
     # tab. Only a hireling this viewer plays for is eligible; an NPC turn leaves the PC's tab up.
@@ -1877,6 +1985,131 @@ def scene_view(
             vehicle_definitions,
             vehicle_fault_definitions,
         ),
+    )
+
+
+def scene_bar_view(
+    state: CampaignState,
+    spec: CharacterSpec,
+    scene: SceneView,
+    campaign_name: str,
+    encounter: Mapping[str, Any] | None = None,
+    *,
+    hp_stat: str | None = None,
+    counters: Mapping[str, CounterRules] | None = None,
+) -> SceneBarView:
+    """The top bar over the map and transcript: the campaign, the location, and the party and
+    others in the scene. In an encounter the actors follow initiative order and the actor whose
+    turn it is is marked."""
+    location = scene.location
+
+    def character_actor(
+        character: Character,
+        *,
+        order: int | None = None,
+        acting: bool = False,
+        label: str = "",
+    ) -> SceneActorView:
+        points = hit_points(character, hp_stat)
+        harm = _harm_track(spec, character, counters)
+        harm_value = harm.get("harm")
+        harm_max_value = harm.get("harm_max")
+        return SceneActorView(
+            name=character.name,
+            label=label or character.name,
+            icon=token_icon(character),
+            kind=token_icon(character),
+            hp=points[0] if points is not None else None,
+            hp_max=points[1] if points is not None else None,
+            harm=harm_value if points is None and isinstance(harm_value, int) else None,
+            harm_max=(
+                harm_max_value
+                if points is None and isinstance(harm_max_value, int)
+                else None
+            ),
+            dead=character.dead,
+            defeated=character.defeated,
+            order=order,
+            acting=acting,
+        )
+
+    def threat_actor(threat: Threat) -> SceneActorView:
+        icon = token_icon(threat)
+        return SceneActorView(
+            name=threat.name,
+            label=threat.name,
+            icon=icon,
+            kind=icon,
+            harm=threat.harm,
+            harm_max=threat.harm_max,
+            defeated=threat.broken,
+        )
+
+    encounter_actors: list[SceneActorView] = []
+    in_encounter = encounter is not None and encounter.get("participants") is not None
+    round_number = 0
+    if encounter is not None and in_encounter:
+        round_number = int(encounter.get("round") or 0)
+        for participant in encounter["participants"]:
+            character = state.characters.get(name_key(participant.get("name", "")))
+            if character is None:
+                continue
+            encounter_actors.append(
+                character_actor(
+                    character,
+                    order=participant.get("number"),
+                    acting=bool(participant.get("acting")),
+                )
+            )
+
+    party_characters: list[Character] = []
+    if scene.pc is not None and not scene.pc.retired:
+        party_characters.append(scene.pc)
+    for character in state.pcs():
+        if (
+            character is not scene.pc
+            and not character.retired
+            and character.name not in {member.name for member in party_characters}
+        ):
+            party_characters.append(character)
+    party_characters.sort(
+        key=lambda character: (
+            character is not scene.pc,
+            character.dead or character.defeated,
+            name_key(character.name),
+        )
+    )
+    party = [character_actor(character) for character in party_characters]
+    party += [
+        character_actor(character)
+        for character in sorted(
+            scene.hirelings,
+            key=lambda character: (character.dead or character.defeated, name_key(character.name)),
+        )
+    ]
+    others = [
+        character_actor(character)
+        for character in sorted(
+            scene.npcs,
+            key=lambda character: (character.dead or character.defeated, name_key(character.name)),
+        )
+    ]
+    others += [
+        threat_actor(threat)
+        for threat in sorted(
+            scene.threats_here,
+            key=lambda threat: (threat.broken, name_key(threat.name)),
+        )
+    ]
+    return SceneBarView(
+        campaign_name=campaign_name,
+        location_name=location.name if location is not None else "",
+        location_icon=(location.icon or "") if location is not None else "",
+        in_encounter=in_encounter,
+        round=round_number,
+        party=tuple(party),
+        others=tuple(others),
+        actors=tuple(encounter_actors),
     )
 
 
@@ -3114,6 +3347,8 @@ def _hireling_sheets(
     level_up: LevelUpRules | None = None,
     options: Mapping[str, Any] | None = None,
     quick_actions: QuickActionContext | None = None,
+    hooks: Hooks | None = None,
+    rule_data: Mapping[str, object] | None = None,
 ) -> tuple[CharacterSheetView, ...]:
     """Every hireling's sheet, with the same detail as the player's own sheet."""
     sheets = []
@@ -3132,6 +3367,21 @@ def _hireling_sheets(
             ),
             **_sheet_ability_sections(spec, character, ability_entries),
         }
+        tag_icons = quick_actions.rules.tag_icons if quick_actions is not None else {}
+        pools = _resource_pools(
+            spec,
+            character,
+            sections["resources"],
+            hooks=hooks,
+            rule_data=rule_data,
+            tag_icons=tag_icons,
+            counters=counters,
+        )
+        actions = (
+            _quick_actions(spec, character, quick_actions, pools)
+            if quick_actions is not None
+            else ()
+        )
         sheets.append(
             CharacterSheetView(
                 name=character.name,
@@ -3154,11 +3404,10 @@ def _hireling_sheets(
                     else f"{character.wage} a day"
                 ),
                 sheet_links=sheet_entries,
-                quick_actions=(
-                    _quick_actions(spec, character, quick_actions)
-                    if quick_actions is not None
-                    else ()
-                ),
+                quick_actions=actions,
+                action_groups=_action_groups(actions),
+                pinned_actions=_pinned_actions(actions, character),
+                resource_pools=pools,
                 **sections,
             )
         )
@@ -3170,31 +3419,198 @@ def _item_icons(spec: CharacterSpec) -> dict[str, str]:
     return {name_key(item.name): item.icon for item in spec.items.values() if item.icon}
 
 
+QUICK_ACTION_GROUPS: tuple[tuple[str, str], ...] = (
+    ("weapons", "Weapons"),
+    ("spells", "Spells"),
+    ("abilities", "Abilities"),
+    ("items", "Items"),
+    ("say", "Say"),
+)
+
+
+_SLOT_ORDINALS = {
+    1: "1st",
+    2: "2nd",
+    3: "3rd",
+    4: "4th",
+    5: "5th",
+    6: "6th",
+    7: "7th",
+    8: "8th",
+    9: "9th",
+}
+_POOL_EXCLUDED_COUNTERS = frozenset(
+    {"xp", "level", "harm", "death_saves", "death_successes"}
+)
+
+
+def _resource_pools(
+    spec: CharacterSpec,
+    character: Character,
+    sheet_resources: Sequence[SheetResource],
+    *,
+    hooks: Hooks | None = None,
+    rule_data: Mapping[str, object] | None = None,
+    tag_icons: Mapping[str, str] | None = None,
+    counters: Mapping[str, CounterRules] | None = None,
+) -> tuple[ResourcePool, ...]:
+    """The character's spendable pools for the resource bar above the message box.
+
+    A rule set's `resource_maximums` hook gives the full size of spell slots, Pact Magic slots,
+    class resources, and Hit Point Dice; rule sets without the hook fall back to the catalogue
+    counter's own maximum. Slots come first in spell-level order, then the other pools in the
+    rule set's counter order."""
+    maxima: dict[str, int] = {}
+    hook_context = HookContext(None, None, hooks, None, rule_data=rule_data or {})
+    found = call_hook(hooks, "resource_maximums", hook_context, character, default={})
+    if isinstance(found, Mapping):
+        for key, raw in found.items():
+            try:
+                maximum = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if maximum > 0:
+                maxima[str(key)] = maximum
+    icons = tag_icons or {}
+    effective = custom_features.merged_features(spec, character)
+
+    def feature_for(counter_id: str) -> Feature | None:
+        for feature_id, feature in effective.items():
+            if feature_id in character.features and _feature_counter_id(spec, feature) == counter_id:
+                return feature
+        return None
+
+    def build(counter_id: str, maximum: int, *, slot: bool = False) -> ResourcePool:
+        rules = spec.counters.get(counter_id)
+        label = rules.label if rules is not None else counter_id.replace("_", " ").title()
+        left = int(character.counters.get(counter_id, rules.initial if rules is not None else 0))
+        if counter_id.startswith("slot_"):
+            try:
+                level = int(counter_id.removeprefix("slot_"))
+            except ValueError:
+                level = 0
+            short = _SLOT_ORDINALS.get(level, str(level))
+        elif counter_id == "pact_slots":
+            short = "Pact"
+        else:
+            short = ""
+        feature = feature_for(counter_id)
+        icon = feature_icon(feature, icons, "") if feature is not None else ""
+        detail_rules = counters.get(counter_id) if counters is not None else None
+        detail = detail_rules.description.strip() if detail_rules is not None else ""
+        description = f"{detail} {left} of {maximum} left.".strip()
+        return ResourcePool(
+            id=counter_id,
+            label=label,
+            left=left,
+            maximum=maximum,
+            kind="slot" if slot or counter_id.startswith("slot_") else "pool",
+            short=short,
+            icon=icon,
+            description=description,
+        )
+
+    def is_slot_counter(key: str) -> bool:
+        return key == "pact_slots" or (
+            key.startswith("slot_") and key.removeprefix("slot_").isdigit()
+        )
+
+    slot_ids = sorted(
+        (key for key in maxima if is_slot_counter(key)),
+        key=lambda key: (
+            key == "pact_slots",
+            int(key.removeprefix("slot_")) if key.startswith("slot_") else 0,
+        ),
+    )
+    pools: list[ResourcePool] = [build(key, maxima[key], slot=True) for key in slot_ids]
+    seen = {pool.id for pool in pools}
+    other_ids = [
+        key
+        for key in spec.counters
+        if key in maxima and key not in seen and key not in _POOL_EXCLUDED_COUNTERS
+    ]
+    other_ids += [
+        key
+        for key in maxima
+        if key not in seen and key not in other_ids and key not in _POOL_EXCLUDED_COUNTERS
+    ]
+    for key in other_ids:
+        pools.append(build(key, maxima[key]))
+        seen.add(key)
+    # Rule sets without the maxima hook, or counters it does not report, still show the sheet's
+    # own resources when their catalogue counter declares a maximum.
+    for resource in sheet_resources:
+        counter_id = next(
+            (key for key, rules in spec.counters.items() if rules.label == resource.label),
+            "",
+        )
+        if not counter_id or counter_id in seen or counter_id in _POOL_EXCLUDED_COUNTERS:
+            continue
+        rules = spec.counters.get(counter_id)
+        maximum = rules.maximum if rules is not None else None
+        if maximum is None or maximum <= 0:
+            continue
+        pools.append(build(counter_id, int(maximum)))
+        seen.add(counter_id)
+    return tuple(pools)
+
+
+def _action_groups(actions: Sequence[QuickAction]) -> tuple[tuple[str, tuple[QuickAction, ...]], ...]:
+    """The action palette's groups in reading order, with empty groups left out."""
+    groups = []
+    for key, label in QUICK_ACTION_GROUPS:
+        items = tuple(action for action in actions if action.group == key)
+        if items:
+            groups.append((label, items))
+    return tuple(groups)
+
+
+def _pinned_actions(
+    actions: Sequence[QuickAction], character: Character
+) -> tuple[QuickAction, ...]:
+    """The actions pinned to the character's bar, in pinned order. A stale pinned id from an
+    action the character no longer has is skipped."""
+    by_id = {action.id: action for action in actions}
+    return tuple(by_id[action_id] for action_id in character.pinned_actions if action_id in by_id)
+
+
 def _quick_actions(
     spec: CharacterSpec,
     character: Character,
     context: QuickActionContext,
+    resource_pools: Sequence[ResourcePool] = (),
 ) -> tuple[QuickAction, ...]:
-    """The buttons above the message box for one character: each carried weapon, an unarmed
-    attack when the rule set has one, the spells they can cast, the abilities they can use,
-    their consumables, and Say. The same data that fills the sheet decides what is offered, so
-    every rule set gets the strip; a rule set only changes the wording or names passive
-    features that still count as abilities."""
+    """Every action the palette offers one character: each carried weapon, an unarmed attack
+    when the rule set has one, the spells they can cast, the abilities they can use, their
+    consumables, and Say. The same data that fills the sheet decides what is offered, so every
+    rule set gets the palette; a rule set only changes the wording or names passive features
+    that still count as abilities."""
     rules = context.rules
     item_icons = _item_icons(spec)
     templates = {name_key(entry.name): entry for entry in spec.items.values()}
+    pools = {pool.id: pool for pool in resource_pools}
+    pinned_ids = set(character.pinned_actions)
     actions: list[QuickAction] = []
     seen: set[str] = set()
 
-    def add(action: QuickAction) -> None:
+    def add(action: QuickAction, *, group: str, meta: str, resource_id: str = "") -> None:
         if action.id in seen:
             return
         seen.add(action.id)
+        pool = pools.get(resource_id)
         actions.append(
             replace(
                 action,
                 order=len(actions),
                 short=quick_actions_service.short_label(action.label),
+                group=group,
+                meta=meta,
+                resource_id=pool.id if pool is not None else "",
+                resource_left=pool.left if pool is not None else None,
+                resource_max=pool.maximum if pool is not None else None,
+                resource_kind=pool.kind if pool is not None else "",
+                resource_label=pool.label if pool is not None else "",
+                pinned=action.id in pinned_ids,
             )
         )
 
@@ -3218,13 +3634,23 @@ def _quick_actions(
         if item.condition == "broken":
             continue
         if is_weapon(item):
+            entry = template(item)
+            damage = item.damage or (entry.damage if entry is not None else "") or ""
+            if damage:
+                meta = f"Damage {damage}"
+            elif entry is not None and entry.harm:
+                meta = f"Harm {entry.harm}"
+            else:
+                meta = "Weapon"
             add(
                 QuickAction(
                     id=f"weapon:{name_key(item.name)}",
                     label=item.name,
                     text=rules.attack.format(name=item.name),
                     icon=item_icon(item),
-                )
+                ),
+                group="weapons",
+                meta=meta,
             )
     if context.unarmed:
         add(
@@ -3233,7 +3659,9 @@ def _quick_actions(
                 label="Fists",
                 text=rules.unarmed.format(name="fists"),
                 icon="fist",
-            )
+            ),
+            group="weapons",
+            meta="Unarmed strike",
         )
     prepared = character.marks.get("prepared")
     prepared_ids = {str(entry) for entry in prepared} if isinstance(prepared, list) else None
@@ -3248,13 +3676,21 @@ def _quick_actions(
                 is_always = feature.always_prepared or feature_id in always_ids
                 if prepared_ids is not None and feature_id not in prepared_ids and not is_always:
                     continue
+            slot_id = ""
+            if feature.rank > 0:
+                slot_id = f"slot_{feature.rank}"
+                if slot_id not in pools and "pact_slots" in pools:
+                    slot_id = "pact_slots"
             add(
                 QuickAction(
                     id=f"spell:{feature_id}",
                     label=feature.name,
                     text=rules.spell.format(name=feature.name),
                     icon=feature_icon(feature, rules.tag_icons, "rune-circle"),
-                )
+                ),
+                group="spells",
+                meta="Cantrip" if feature.rank == 0 else f"Level {feature.rank} spell",
+                resource_id=slot_id,
             )
             continue
         if feature.name.endswith(": Ability Scores"):
@@ -3262,9 +3698,10 @@ def _quick_actions(
         key = feature.name.casefold()
         if key in seen_names:
             continue
+        counter_id = _feature_counter_id(spec, feature)
         usable = bool(
             feature.turn_resource
-            or _feature_counter_id(spec, feature)
+            or counter_id
             or feature.reactions
             or feature.feature_type in rules.ability_types
             or feature.tag in rules.ability_tags
@@ -3278,21 +3715,31 @@ def _quick_actions(
                 label=feature.name,
                 text=rules.ability.format(name=feature.name),
                 icon=feature_icon(feature, rules.tag_icons, "skill"),
-            )
+            ),
+            group="abilities",
+            meta=_feature_cost(spec, feature) or "Ability",
+            resource_id=counter_id,
         )
     for item in character.items:
         if item.condition == "broken" or item.max_uses < 1 or is_weapon(item):
             continue
+        uses = f"{item.uses} of {item.max_uses} uses" if item.max_uses else "Consumable"
         add(
             QuickAction(
                 id=f"item:{name_key(item.name)}",
                 label=item.name,
                 text=rules.item.format(name=item.name),
                 icon=item_icon(item),
-            )
+            ),
+            group="items",
+            meta=uses,
         )
     # The one always-offered action: quotes with the caret between them, ready for a line.
-    add(QuickAction(id="say", label="Say", text='""', icon="speech", caret=-1))
+    add(
+        QuickAction(id="say", label="Say", text='""', icon="speech", caret=-1),
+        group="say",
+        meta="Speak in your own words",
+    )
     # Recently used actions lead, in the order the campaign remembers. Everything else keeps
     # the rule set's default order.
     recent = {action_id: index for index, action_id in enumerate(character.quick_actions)}

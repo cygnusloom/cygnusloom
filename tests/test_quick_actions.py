@@ -16,10 +16,12 @@ from cygnusloom.content.definitions import ContentError
 from cygnusloom.content.icons import icon_registry
 from cygnusloom.content.library import ContentLibrary
 from cygnusloom.services.events import (
+    MAX_PINNED_ACTIONS,
     MAX_QUICK_ACTIONS,
     PC_KIND,
     Character,
     EncounterTurnBegun,
+    QuickActionPinned,
     QuickActionUsed,
     load_state,
     record,
@@ -464,35 +466,45 @@ def test_a_quick_action_block_refuses_tag_icons_that_are_not_a_mapping(tmp_path)
         ContentLibrary.load(tree)
 
 
-def test_the_campaign_page_shows_the_strip_in_normal_play_for_the_pc(
+def _console(page: str) -> str:
+    return page.partition('class="play-console"')[2].partition('class="composer"')[0]
+
+
+def _hotbar(console: str) -> str:
+    return console.partition('aria-label="Pinned actions"')[2].partition('class="palette-trigger"')[0]
+
+
+def test_the_campaign_page_shows_the_action_palette_and_hotbar_for_the_pc(
     client_factory: Callable[[], TestClient],
 ) -> None:
     client, campaign_id, _ctx = _campaign(client_factory)
     tools_for(client.app, campaign_id, rule_set="dnd-srd-2024").give_item(FIGHTER, "Longsword")
 
     page = client.get(f"/campaigns/{campaign_id}").text
-    strip = page.partition('class="quick-actions-row"')[2].partition('class="composer"')[0]
+    console = _console(page)
 
-    assert 'class="quick-actions"' in strip
-    assert "data-quick-actions" in strip
-    assert f'data-character="{FIGHTER}"' in strip
-    assert f'data-quick-action-url="/campaigns/{campaign_id}/quick-action"' in strip
-    assert 'data-quick-id="weapon:longsword"' in strip
-    assert 'data-quick-label="Longsword"' in strip
-    assert 'aria-label="Longsword"' in strip
-    assert 'data-quick-text="I attack with my Longsword "' in strip
-    assert 'data-quick-id="unarmed"' in strip
-    assert 'data-quick-id="say"' in strip
-    assert 'data-quick-caret="-1"' in strip
-    # Each icon carries a short tag; the full labels live in the dialog it opens.
-    assert '<span class="quick-action-short" aria-hidden="true">LON</span>' in strip
-    assert '<span class="quick-action-short" aria-hidden="true">SAY</span>' in strip
-    assert '<span class="quick-action-label"' not in page
-    assert 'data-dialog-target="dialog-quick-actions"' in strip
-    assert 'id="dialog-quick-actions"' in page
-    assert "data-quick-action-list" in page
-    assert "data-quick-sort" in page
-    assert '<option value="recent">Recently used</option>' in page
+    assert "data-action-console" in console
+    assert "data-action-palette" in console
+    assert "data-action-search" in console
+    assert 'data-quick-actions' in console
+    assert 'data-hotbar role="group"' in console
+    assert f'data-character="{FIGHTER}"' in console
+    assert f'data-quick-action-url="/campaigns/{campaign_id}/quick-action"' in console
+    assert 'data-quick-id="weapon:longsword"' in console
+    assert 'data-quick-label="Longsword"' in console
+    assert 'data-quick-text="I attack with my Longsword "' in console
+    assert 'data-quick-id="unarmed"' in console
+    assert 'data-quick-id="say"' in console
+    assert 'data-quick-caret="-1"' in console
+    # Each palette row has its own pin toggle and a template for the hotbar copy.
+    assert 'data-pin-action data-action-id="weapon:longsword"' in console
+    assert 'data-hotbar-template="weapon:longsword"' in console
+    assert '<span class="action-pill-label">Longsword</span>' in console
+    assert 'Pin an action to keep it here.' in console
+    # The old actions dialog and icon-only strip are gone.
+    assert 'id="dialog-quick-actions"' not in page
+    assert 'class="quick-actions-row"' not in page
+    assert 'data-quick-sort' not in page
 
 
 def test_a_quick_action_tap_is_stored_on_the_campaign(
@@ -526,8 +538,12 @@ def test_a_quick_action_tap_is_stored_on_the_campaign(
     assert state.characters[FIGHTER.casefold()].quick_actions == ["unarmed", "say"]
 
     page = client.get(f"/campaigns/{campaign_id}").text
-    strip = page.partition('class="quick-actions-row"')[2].partition('class="composer"')[0]
-    assert re.findall(r'data-quick-id="([^"]+)"', strip)[:2] == ["unarmed", "say"]
+    console = _console(page)
+    ids = list(dict.fromkeys(re.findall(r'data-quick-id="([^"]+)"', console)))
+    # The palette groups actions by kind; recent use leads within the weapons group and Say
+    # remains the last group.
+    assert ids[0] == "unarmed"
+    assert ids[-1] == "say"
 
 
 def test_the_quick_action_order_survives_export_and_import(
@@ -623,7 +639,7 @@ def test_the_character_keeps_only_the_newest_quick_actions(
     assert "action-0" not in stored
 
 
-def test_the_strip_is_hidden_while_an_npc_takes_its_turn(
+def test_the_action_console_is_hidden_while_an_npc_takes_its_turn(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:
     client, campaign_id, _ctx = _campaign(client_factory)
@@ -638,3 +654,167 @@ def test_the_strip_is_hidden_while_an_npc_takes_its_turn(
     page = client.get(f"/campaigns/{campaign_id}").text
 
     assert "data-quick-actions" not in page
+    assert 'class="play-console"' not in page
+
+
+def test_a_quick_action_can_be_pinned_and_unpinned(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    tools_for(client.app, campaign_id, rule_set="dnd-srd-2024").give_item(FIGHTER, "Longsword")
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+
+    pinned = client.post(
+        url,
+        data={
+            "csrf_token": token,
+            "character": FIGHTER,
+            "action": "weapon:longsword",
+            "pinned": "1",
+        },
+    )
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json() == {
+        "character": FIGHTER,
+        "action": "weapon:longsword",
+        "pinned": True,
+        "recorded": True,
+    }
+    again = client.post(
+        url,
+        data={
+            "csrf_token": token,
+            "character": FIGHTER,
+            "action": "weapon:longsword",
+            "pinned": "1",
+        },
+    )
+    assert again.json()["recorded"] is False
+
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert state.characters[FIGHTER.casefold()].pinned_actions == ["weapon:longsword"]
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    hotbar = _hotbar(_console(page))
+    assert 'data-hotbar-action="weapon:longsword"' in hotbar
+    assert "data-hotbar-empty hidden" in hotbar
+
+    unpinned = client.post(
+        url,
+        data={
+            "csrf_token": token,
+            "character": FIGHTER,
+            "action": "weapon:longsword",
+            "pinned": "0",
+        },
+    )
+    assert unpinned.json() == {
+        "character": FIGHTER,
+        "action": "weapon:longsword",
+        "pinned": False,
+        "recorded": True,
+    }
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert state.characters[FIGHTER.casefold()].pinned_actions == []
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    hotbar = _hotbar(_console(page))
+    assert "data-hotbar-action" not in hotbar
+    assert "data-hotbar-empty hidden" not in hotbar
+
+
+def test_pinned_actions_keep_the_order_they_were_pinned(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+    for action in ("say", "unarmed"):
+        response = client.post(
+            url,
+            data={
+                "csrf_token": token,
+                "character": FIGHTER,
+                "action": action,
+                "pinned": "1",
+            },
+        )
+        assert response.status_code == 200
+
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert state.characters[FIGHTER.casefold()].pinned_actions == ["say", "unarmed"]
+
+    hotbar = _hotbar(_console(client.get(f"/campaigns/{campaign_id}").text))
+    assert hotbar.index('data-hotbar-action="say"') < hotbar.index(
+        'data-hotbar-action="unarmed"'
+    )
+
+
+def test_pinned_actions_survive_export_and_import(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client, campaign_id, _ctx = _campaign(client_factory)
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+    for action in ("say", "unarmed"):
+        client.post(
+            url,
+            data={
+                "csrf_token": token,
+                "character": FIGHTER,
+                "action": action,
+                "pinned": "1",
+            },
+        )
+
+    imported_id = _imported_id(_import(client, _export(client, campaign_id).content))
+    with Session(client.app.state.engine) as session:
+        state = load_state(session, imported_id)
+
+    assert state.characters[FIGHTER.casefold()].pinned_actions == ["say", "unarmed"]
+
+
+def test_a_quick_action_pin_must_name_a_character_the_player_controls(
+    client_factory: Callable[[], TestClient],
+) -> None:
+    _owner, guest, campaign_id, _invite = _joined_campaign(client_factory)
+    token = csrf_token(guest, f"/campaigns/{campaign_id}")
+    url = f"/campaigns/{campaign_id}/quick-action"
+
+    refused = guest.post(
+        url,
+        data={"csrf_token": token, "character": "Ada", "action": "say", "pinned": "1"},
+    )
+    assert refused.status_code == 400
+    assert "not yours to act for" in refused.text
+
+    own = guest.post(
+        url,
+        data={"csrf_token": token, "character": "Brenna", "action": "say", "pinned": "1"},
+    )
+    assert own.status_code == 200
+    assert own.json()["pinned"] is True
+
+
+def test_a_character_keeps_only_the_newest_pinned_actions(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, _ctx = _campaign(client_factory)
+    with Session(app.state.engine) as session:
+        for index in range(MAX_PINNED_ACTIONS + 1):
+            record(
+                session,
+                campaign_id,
+                QuickActionPinned(name=FIGHTER, action=f"action-{index}"),
+            )
+        session.commit()
+        state = load_state(session, campaign_id)
+
+    stored = state.characters[FIGHTER.casefold()].pinned_actions
+    assert len(stored) == MAX_PINNED_ACTIONS
+    assert stored[-1] == f"action-{MAX_PINNED_ACTIONS}"
+    assert "action-0" not in stored

@@ -820,8 +820,9 @@ def test_the_roster_and_sheets_show_current_and_maximum_hit_points(client_factor
     tools.harm_stat(PC, "hp", 1, cause="a test")
 
     page = client.get(f"/campaigns/{campaign_id}").text
+    location = client.get(f"/campaigns/{campaign_id}/location").text
 
-    roster = page[page.index('class="encounter-roster"') :]
+    roster = location[location.index('class="encounter-roster"') :]
     assert f"HP {hp - 1}/{hp}" in roster
     assert "HP 6/6" in roster
     sheet = page[page.index('class="sheet-hp"') :]
@@ -1691,6 +1692,7 @@ def test_a_defeated_foe_stays_on_the_map_as_a_body(client_factory):
     take_turn(tools, "Grave Thing")
     _hit(tools, "Grave Thing", "Bo", 6, 5, 20, 1)
     page = client.get(f"/campaigns/{campaign_id}").text
-    roster = page[page.index('class="encounter-roster"') :]
+    location = client.get(f"/campaigns/{campaign_id}/location").text
+    roster = location[location.index('class="encounter-roster"') :]
     assert '<span class="roster-status">dead</span>' in roster
     assert "encounter-cell occupied defeated" in page

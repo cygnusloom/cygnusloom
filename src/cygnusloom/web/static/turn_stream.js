@@ -307,7 +307,12 @@
   // comparison: scripts change tab state, filters, and map zoom, so a view can differ from the
   // server's markup even when the campaign has not changed. Comparing with the last markup we
   // applied tells us whether the server has anything new to show.
-  const liveMarkup = { transcript: null, side: null, tools: null };
+  const liveMarkup = {
+    transcript: null,
+    scene: document.querySelector(".scene-bar")?.outerHTML ?? null,
+    side: null,
+    tools: null,
+  };
   const liveViewMarkup = new Map();
   const liveOverlayMarkup = new Map();
 
@@ -348,6 +353,21 @@
     const transcriptTop = transcript.scrollTop;
     let playChanged = false;
 
+    // The scene bar carries the party, their health, and whose turn it is, so a live update
+    // swaps it when any of that changes. The music controls inside it are rebound after the
+    // replacement by the music module's shared sync.
+    const currentSceneBar = currentPlay.querySelector(".scene-bar");
+    const freshSceneBar = freshPlay.querySelector(".scene-bar");
+    if (currentSceneBar && freshSceneBar) {
+      const freshSceneHtml = freshSceneBar.outerHTML;
+      if (liveMarkup.scene !== freshSceneHtml) {
+        liveMarkup.scene = freshSceneHtml;
+        currentSceneBar.replaceWith(freshSceneBar);
+        window.syncMusicControls?.();
+        playChanged = true;
+      }
+    }
+
     const freshTranscriptHtml = freshTranscript.innerHTML;
     if (liveMarkup.transcript !== freshTranscriptHtml) {
       transcript.replaceChildren(
@@ -367,19 +387,32 @@
         transcript.dataset.showThinking === "1",
     );
 
-    // The encounter prompt, the advancement pause, the waiting note, and the quick-action
-    // strip sit between the chat and the composer.
+    // The encounter prompt, the advancement pause, the waiting note, and the resource and
+    // action console sit between the chat and the composer. A live update triggered by
+    // pinning or using an action must not close the palette the player is working in, so keep
+    // its open state and search text across the swap.
+    let consoleState = null;
     for (const selector of [
       ".encounter-turn",
       ".advancement-pause",
       ".turn-note",
-      ".quick-actions-row",
+      ".play-console",
     ]) {
       const current = currentPlay.querySelector(selector);
       const fresh = freshPlay.querySelector(selector);
       const freshMarkup = fresh?.outerHTML ?? "";
       if (liveOverlayMarkup.get(selector) === freshMarkup) continue;
       liveOverlayMarkup.set(selector, freshMarkup);
+      if (selector === ".play-console" && current) {
+        const panel = current.querySelector("[data-action-palette]");
+        if (panel && !panel.hidden) {
+          consoleState = {
+            character: current.querySelector("[data-action-console]")?.dataset.character || "",
+            search: current.querySelector("[data-action-search]")?.value || "",
+            focused: current.contains(document.activeElement),
+          };
+        }
+      }
       current?.remove();
       // The typing note stays in place, so the fresh waiting note goes above it.
       if (fresh) (selector === ".turn-note" && typingNote ? typingNote : composer).before(fresh);
@@ -450,6 +483,24 @@
       window.initMapViews?.(current);
     }
     if (playChanged) window.initWorkspace?.(currentPlay);
+    if (consoleState) {
+      const consoleEl = currentPlay.querySelector("[data-action-console]");
+      const panel = consoleEl?.querySelector("[data-action-palette]");
+      const toggle = consoleEl?.querySelector("[data-action-palette-toggle]");
+      const search = consoleEl?.querySelector("[data-action-search]");
+      if (
+        consoleEl &&
+        (consoleEl.dataset.character || "") === consoleState.character &&
+        panel &&
+        search
+      ) {
+        panel.hidden = false;
+        toggle?.setAttribute("aria-expanded", "true");
+        search.value = consoleState.search;
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        if (consoleState.focused) search.focus();
+      }
+    }
     // The GM's music cue lives on the play view, which applyLive does not replace. Keep the
     // existing workspace's data current, then hand the fresh mood to the player, which keeps
     // the current track when it still fits.
@@ -645,17 +696,20 @@
         fresh
           .closest(".side")
           ?.classList.toggle("in-encounter", Boolean(fresh.querySelector("#panel-encounter")));
-        // The roster lives in the Location tab; the map response carries its fresh copy.
+        // The roster lives in the location dialog's fetched body; update its copy while the
+        // dialog is open so a placement made mid-turn stays current.
         const freshRoster = template.content.querySelector("[data-map-roster]");
-        const locationPanel = document.querySelector("#panel-location");
-        const currentRoster = locationPanel?.querySelector("[data-map-roster]");
-        if (freshRoster) {
+        const locationDialog = document.getElementById("dialog-location");
+        const locationBody = locationDialog?.open
+          ? locationDialog.querySelector("[data-location-body]")
+          : null;
+        const currentRoster = locationBody?.querySelector("[data-map-roster]");
+        if (locationBody && freshRoster) {
           if (currentRoster) currentRoster.replaceWith(freshRoster);
-          else locationPanel?.append(freshRoster);
-        } else {
+          else locationBody.append(freshRoster);
+        } else if (locationBody) {
           currentRoster?.remove();
         }
-        locationPanel?.classList.toggle("with-roster", Boolean(freshRoster));
         window.initWorkspaceTabs?.(fresh);
         if (selected) window.workspaceSelectTab?.(selected);
         window.initMapViews?.(fresh);

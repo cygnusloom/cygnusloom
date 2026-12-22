@@ -8448,6 +8448,7 @@ HOOK_ARITIES: Mapping[str, int] = {
     "after_consume": 5,
     "lodge": 1,
     "status": 1,
+    "resource_maximums": 1,
 }
 
 

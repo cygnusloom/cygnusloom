@@ -78,25 +78,30 @@ def test_the_local_map_board_and_roster_show_actor_icons(
 
     page = client.get(f"/campaigns/{campaign_id}").text
 
-    # Three tokens on the board, and the same actors again in the roster and location list.
+    # Three tokens on the board, the actors in the scene bar, and the same actors again in the
+    # location dialog's roster and details list.
     assert page.count('class="map-token-icon"') == 3
     # The short label is a caption under the icon's base, so the figure stays uncovered.
     assert page.count('class="map-token-base"><img class="map-token-icon"') == 3
     assert page.count('</span><span class="map-token-label"') == 3
-    assert page.count('class="actor-icon"') >= 3
+    scene = page[page.index('class="scene-bar') : page.index('class="chat"')]
+    assert f'src="{icon_path(TOKEN_ICON_PC)}"' in scene
+    assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in scene
+    location = client.get(f"/campaigns/{campaign_id}/location").text
+    assert location.count('class="actor-icon"') >= 3
     for icon in (TOKEN_ICON_PC, TOKEN_ICON_NPC, TOKEN_ICON_NEUTRAL):
-        assert f'src="{icon_path(icon)}"' in page
-    party = page[page.index('aria-label="Party on the map"') :]
+        assert f'src="{icon_path(icon)}"' in location
+    party = location[location.index('aria-label="Party on the map"') :]
     party = party[: party.index("</ul>")]
     assert f'src="{icon_path(TOKEN_ICON_PC)}"' in party
-    alive = page[page.index('aria-label="Living characters on the map"') :]
+    alive = location[location.index('aria-label="Living characters on the map"') :]
     alive = alive[: alive.index("</ul>")]
     assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in alive
-    props = page[page.index('aria-label="Props on the map"') :]
+    props = location[location.index('aria-label="Props on the map"') :]
     props = props[: props.index("</ul>")]
     assert f'src="{icon_path(TOKEN_ICON_NEUTRAL)}"' in props
-    details = page[page.index('class="location-details"') :]
-    details = details[: details.index('id="panel-character"')]
+    details = location[location.index('class="location-details"') :]
+    details = details[: details.index('class="location-roster"')]
     assert f'src="{icon_path(TOKEN_ICON_PC)}"' in details
     assert f'src="{icon_path(TOKEN_ICON_NPC)}"' in details
 
@@ -110,8 +115,12 @@ def test_the_encounter_board_and_roster_show_actor_icons(
     page = client.get(f"/campaigns/{campaign_id}").text
 
     assert page.count('class="map-token-icon"') == 1
-    assert page.count('class="actor-icon"') >= 2
-    roster = page[page.index('aria-label="Turn order"') :]
+    scene = page[page.index('class="scene-bar') : page.index('class="chat"')]
+    for icon in (TOKEN_ICON_PC, TOKEN_ICON_NPC):
+        assert f'src="{icon_path(icon)}"' in scene
+    location = client.get(f"/campaigns/{campaign_id}/location").text
+    assert location.count('class="actor-icon"') >= 2
+    roster = location[location.index('aria-label="Turn order"') :]
     roster = roster[: roster.index("</ul>")]
     for icon in (TOKEN_ICON_PC, TOKEN_ICON_NPC):
         assert f'src="{icon_path(icon)}"' in roster

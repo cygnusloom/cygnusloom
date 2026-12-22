@@ -1,0 +1,77 @@
+{% macro scene_actor_chip(actor) -%}
+{% set fallen = actor.dead or actor.defeated %}
+{% set low = actor.low and not fallen %}
+<button type="button" class="sb-actor sb-{{ actor.kind }}{% if actor.acting %} active{% endif %}{% if low %} low{% endif %}{% if fallen %} dead{% endif %}" data-statblock-name="{{ actor.name }}" title="{{ actor.label }}{% if actor.hp is not none %} — HP {{ actor.hp }}/{{ actor.hp_max }}{% elif actor.harm is not none %} — Harm {{ actor.harm }}/{{ actor.harm_max }}{% endif %}{% if actor.acting %} · acting{% endif %}" aria-label="{{ actor.label }}{% if actor.hp is not none %}, HP {{ actor.hp }} of {{ actor.hp_max }}{% elif actor.harm is not none %}, Harm {{ actor.harm }} of {{ actor.harm_max }}{% endif %}{% if fallen %}, fallen{% endif %}{% if actor.acting %}, acting{% endif %}">
+  {% if actor.order %}<span class="sb-order" aria-hidden="true">{{ actor.order }}</span>{% endif %}
+  <img class="sb-avatar" src="{{ token_icon_path(actor.icon) }}" alt="">
+  <span class="sb-actor-text">
+    <span class="sb-actor-name">{{ actor.label }}</span>
+    {% if actor.hp is not none %}<span class="sb-hpbar" aria-hidden="true"><i style="width: {{ actor.hp_percent }}%"></i></span>{% endif %}
+  </span>
+  {% if actor.hp is not none %}<span class="sb-hp">{{ actor.hp }}/{{ actor.hp_max }}</span>{% elif actor.harm is not none %}<span class="sb-hp">{{ actor.harm }}/{{ actor.harm_max }}</span>{% endif %}
+  {% if actor.acting %}<span class="sb-acting">Acting</span>{% endif %}
+</button>
+{%- endmacro %}
+<header class="scene-bar sb-a" data-scene-bar aria-label="Scene">
+  <h1 class="visually-hidden">{{ scene_bar.campaign_name }}</h1>
+  <button type="button" class="sb-campaign" data-dialog-target="dialog-campaign-info" aria-haspopup="dialog" title="Campaign details: world, rules, settings">
+    <span class="sb-campaign-mark" aria-hidden="true">◆</span>
+    <span class="sb-campaign-name">{{ scene_bar.campaign_name }}</span>
+    <svg class="sb-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  {% if scene_bar.location_name %}
+  <button type="button" class="sb-location" data-location-url="/campaigns/{{ campaign.id }}/location" data-location-name="{{ scene_bar.location_name }}" aria-haspopup="dialog" title="Location details: {{ scene_bar.location_name }}">
+    <img src="{{ place_icon_path(scene_bar.location_icon) }}" alt=""><span>{{ scene_bar.location_name }}</span>
+  </button>
+  {% endif %}
+  <span class="sb-sep" aria-hidden="true"></span>
+  <div class="sb-actors" role="list" aria-label="Actors in the scene">
+    {% if scene_bar.in_encounter %}
+    <span class="sb-group sb-round-label" role="listitem">Round {{ scene_bar.round }}</span>
+    {% for actor in scene_bar.actors %}
+    <span class="sb-actor-slot" role="listitem">{{ scene_actor_chip(actor) }}</span>
+    {% endfor %}
+    {% else %}
+    {% if scene_bar.party %}
+    <span class="sb-group" role="listitem">Party</span>
+    {% for actor in scene_bar.party %}
+    <span class="sb-actor-slot" role="listitem">{{ scene_actor_chip(actor) }}</span>
+    {% endfor %}
+    {% endif %}
+    {% if scene_bar.party and scene_bar.others %}<span class="sb-sep" aria-hidden="true"></span>{% endif %}
+    {% if scene_bar.others %}
+    <span class="sb-group" role="listitem">Here</span>
+    {% for actor in scene_bar.others %}
+    <span class="sb-actor-slot" role="listitem">{{ scene_actor_chip(actor) }}</span>
+    {% endfor %}
+    {% endif %}
+    {% if not scene_bar.party and not scene_bar.others %}<span class="sb-group" role="listitem">No one else here</span>{% endif %}
+    {% endif %}
+  </div>
+  <span class="sb-grow"></span>
+  <div class="music-widget" data-music-widget>
+    <button type="button" class="music-menu-toggle" data-music-menu-toggle aria-expanded="false" aria-label="Music" title="Music">
+      <span class="music-mood-label" data-music-mood-label>{{ music.label }}</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    </button>
+    <div class="music-panel" data-music-panel role="group" aria-label="Music controls">
+      <div class="music-controls">
+        <div class="music-buttons">
+          <button type="button" class="music-toggle" data-music-toggle aria-pressed="true" aria-label="Mute music" title="Mute music">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          </button>
+          <button type="button" class="music-skip" data-music-skip aria-label="Next track" title="Next track">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l9 7-9 7z"/><path d="M19 5v14"/></svg>
+          </button>
+        </div>
+        <input type="range" class="music-volume" min="0" max="100" step="1" value="35" data-music-volume aria-label="Music volume">
+      </div>
+      <p class="music-ticker" data-music-ticker aria-hidden="true" hidden>
+        <span class="music-ticker-track">
+          <span class="music-ticker-item" data-music-ticker-text></span>
+          <span class="music-ticker-item" data-music-ticker-text></span>
+        </span>
+      </p>
+    </div>
+  </div>
+</header>

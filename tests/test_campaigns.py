@@ -357,7 +357,8 @@ def test_model_change_is_saved_on_the_campaign(
     assert response.headers["location"] == f"/campaigns/{campaign_id}"
     page = client.get(response.headers["location"]).text
     assert 'value="ollama/test-model" checked' in page
-    assert "· ollama/test-model" in page
+    # The campaign chip's dialog names the model the table is playing on.
+    assert "<dd>ollama/test-model</dd>" in page
 
 
 def test_blank_label_gets_the_worlds_next_default(client_factory: Callable[[], TestClient]):

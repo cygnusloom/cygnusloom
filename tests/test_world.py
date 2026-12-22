@@ -1015,10 +1015,10 @@ def test_campaign_page_panels_show_only_the_scene(client_factory: Callable[[], T
         db.commit()
     page = client.get(f"/campaigns/{campaign_id}").text
 
-    characters = page[page.index('id="panel-location"') : page.index('id="panel-character"')]
-    assert "Brin Gallowcap" in characters
-    assert "Mara Thistledown" not in characters
-    assert "Mossbell Hollow" not in characters
+    location = client.get(f"/campaigns/{campaign_id}/location").text
+    assert "Brin Gallowcap" in location
+    assert "Mara Thistledown" not in location
+    assert "Mossbell Hollow" not in location
 
     sheet = page[page.index('id="panel-character"') : page.index('id="panel-inventory"')]
     assert "Tall, with a red scarf." in sheet
@@ -1902,9 +1902,10 @@ def test_the_player_sees_the_summary_not_the_full_description(
         {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
     )
     page = client.get(f"/campaigns/{campaign_id}").text
-    location = page[page.index('id="panel-location"') : page.index('id="panel-character"')]
+    location = client.get(f"/campaigns/{campaign_id}/location").text
     assert "Glowing caps line the ring." in location
     assert full not in page
+    assert full not in location
 
 
 def test_the_player_discovers_what_they_visit_but_npcs_do_not(
