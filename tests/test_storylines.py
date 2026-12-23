@@ -422,7 +422,7 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
     assert found["storylines"] == []
 
 
-def test_the_journal_story_tab_shows_every_player_facing_storyline(
+def test_the_chronicle_story_filter_shows_every_player_facing_storyline(
     client_factory: Callable[[], TestClient],
 ):
     client, campaign_id = campaign_ready_fast(client_factory)
@@ -439,9 +439,10 @@ def test_the_journal_story_tab_shows_every_player_facing_storyline(
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
-    # Storylines live in the Journal view now, not the small side panel.
-    assert 'id="journal-tab-story"' in page.text
-    assert 'id="journal-panel-story"' in page.text
+    # Storylines live in the Chronicle view's Story filter, not the small side panel.
+    assert "<h2 id=\"journal-title\">Chronicle</h2>" in page.text
+    assert 'data-chronicle-filter="story"' in page.text
+    assert 'data-chronicle-kind="story"' in page.text
     assert 'id="tab-story"' not in page.text
     assert 'id="panel-story"' not in page.text
     # The focused thread, the deactivated thread, and their summaries are all shown.
@@ -595,7 +596,7 @@ def test_a_resolved_storyline_can_still_feed_a_later_storyline(
     assert by_id[second["id"]]["resolved"] is False
 
 
-def test_the_story_tab_shows_resolved_storylines_in_their_own_section(
+def test_the_chronicle_shows_resolved_storylines_with_their_outcome(
     client_factory: Callable[[], TestClient],
 ):
     client, campaign_id = campaign_ready_fast(client_factory)
@@ -619,6 +620,7 @@ def test_the_story_tab_shows_resolved_storylines_in_their_own_section(
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
+    assert 'class="chronicle-thread is-resolved"' in page.text
     assert "Resolved" in page.text
     assert "The Missing Heir" in page.text
     assert "Outcome:" in page.text

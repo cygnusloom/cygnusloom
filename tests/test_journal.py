@@ -17,6 +17,7 @@ from cygnusloom.services.prompts import (
     OPENING_PROMPT,
     OPENING_REPLY_INSTRUCTION,
 )
+from cygnusloom.services.views import journal_entries
 from cygnusloom.services.world_support import MAX_JOURNAL_DAY_WORDS
 from tests.conftest import is_journal_edit_messages, is_journal_messages, is_review_messages
 from tests.factories import handle_of
@@ -511,7 +512,20 @@ def test_the_state_step_reasoning_is_not_replayed_to_the_journal_or_narration(
         assert asked <= answered
 
 
-def test_the_journal_panel_shows_the_text_and_has_an_empty_state(
+def test_journal_entries_split_day_headings_and_keep_an_opening():
+    entries = journal_entries(
+        "The party met in Neverwinter.\n"
+        "Day 1: They took the road.\n"
+        "Day 2: They reached town."
+    )
+    assert [(entry.day, entry.text) for entry in entries] == [
+        (None, "The party met in Neverwinter."),
+        (1, "They took the road."),
+        (2, "They reached town."),
+    ]
+
+
+def test_the_chronicle_shows_journal_days_newest_first_and_has_an_empty_state(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
     client, campaign_id = _campaign_id(client_factory)
@@ -519,6 +533,7 @@ def test_the_journal_panel_shows_the_text_and_has_an_empty_state(
     start = page.index('data-view="journal"')
     journal_view = page[start : page.index("</section>", start)]
     assert "The journal is empty so far." in journal_view
+    assert 'data-chronicle-filter="all"' not in journal_view
 
     _tool(app, campaign_id, "append_journal", {"text": "Day 1: First entry about the hollow."})
     _tool(app, campaign_id, "append_journal", {"text": "Day 2: Second entry about the bridge."})
@@ -526,8 +541,17 @@ def test_the_journal_panel_shows_the_text_and_has_an_empty_state(
     start = page.index('data-view="journal"')
     journal_view = page[start : page.index("</section>", start)]
     assert "The journal is empty" not in journal_view
-    assert "<p>Day 1: First entry about the hollow.</p>" in journal_view
-    assert journal_view.index("First entry") < journal_view.index("Second entry")
+    assert "<h3>Day 1</h3>" in journal_view
+    assert "<h3>Day 2</h3>" in journal_view
+    assert "First entry about the hollow." in journal_view
+    assert "Second entry about the bridge." in journal_view
+    assert "Day 1: First entry" not in journal_view
+    assert journal_view.index("Second entry") < journal_view.index("First entry")
+    assert 'data-chronicle-filter="all"' in journal_view
+    assert 'data-chronicle-filter="journey"' in journal_view
+    assert 'data-chronicle-filter="story"' in journal_view
+    assert 'data-chronicle-kind="journey"' in journal_view
+    assert 'data-count-journey="2 days"' in journal_view
 
 
 def test_the_opening_introduction_is_written_into_the_journal(

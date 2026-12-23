@@ -1541,15 +1541,98 @@ a.sheet-action-card:hover, a.sheet-action-card:focus-visible { border-color: var
   .app-dialog.more-resources-dialog { width: calc(100% - 0.6rem); padding: 0.7rem; }
 }
 .character-advancement { flex: none; margin: 0; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border); }
-/* The journal's Journey and Story tabs share the scrollable view instead of a fixed panel. */
-.journal-tab-panel { padding-top: 0.75rem; }
-.journal-tab-panel[hidden] { display: none; }
-.storyline + .storyline { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
-.storyline h3 { margin: 0 0 0.35rem; font-size: 1rem; }
-.storyline.is-inactive { opacity: 0.65; }
-.storyline.is-resolved { opacity: 0.65; }
-.story-resolved-heading { margin: 1.5rem 0 0.75rem; font-size: 1rem; }
-.story-status { margin-left: 0.35rem; padding: 0.05rem 0.45rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.75rem; font-weight: normal; color: var(--muted); vertical-align: middle; }
+/* The Journal destination is one Chronicle feed: the focused thread, a flat filter bar,
+   then the journal days and story threads in a single column. */
+.chronicle-page { padding-bottom: 1.5rem; }
+.chronicle { max-width: 48rem; margin: 0 auto; }
+.chronicle-head { margin-bottom: 0.9rem; }
+.chronicle-context {
+  margin: 0 0 0.25rem; color: var(--accent); font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.chronicle-head h2 { margin: 0; font-size: 1.4rem; line-height: 1.15; }
+.chronicle-sub { margin: 0.28rem 0 0; color: var(--muted); font-size: 0.84rem; }
+.chronicle-now {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, 16rem); gap: 1rem;
+  margin-bottom: 0.9rem; padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px;
+  background: var(--panel);
+}
+.chronicle-kicker {
+  margin: 0; color: var(--muted); font-size: 0.64rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.chronicle-now h3 { margin: 0.22rem 0 0.28rem; font-size: 1.02rem; line-height: 1.25; }
+.chronicle-now-summary { margin: 0; color: var(--text); font-size: 0.86rem; line-height: 1.5; overflow-wrap: anywhere; }
+.chronicle-now-side { min-width: 0; padding-left: 1rem; border-left: 1px solid var(--border); }
+.chronicle-now-list {
+  list-style: none; margin: 0.35rem 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 0.25rem;
+}
+.chronicle-now-list li { color: var(--muted); font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; }
+
+.chronicle-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.3rem 0.75rem; margin-bottom: 0.8rem; border-bottom: 1px solid var(--border);
+}
+.chronicle-filters {
+  display: flex; flex-wrap: nowrap; gap: 0.15rem;
+  overflow-x: auto; scrollbar-width: none;
+}
+.chronicle-filters::-webkit-scrollbar { display: none; }
+.chronicle-filter {
+  flex: none; padding: 0.42rem 0.6rem; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; background: transparent; color: var(--muted);
+  font-size: 0.82rem; font-weight: 600;
+}
+.chronicle-filter:hover, .chronicle-filter:focus-visible { color: var(--text); }
+.chronicle-filter.is-on { color: var(--text); border-bottom-color: var(--accent); }
+.chronicle-count { margin: 0 0 0.3rem auto; color: var(--muted); font-size: 0.74rem; white-space: nowrap; }
+
+.chronicle-feed { display: flex; flex-direction: column; gap: 0.85rem; }
+.chronicle-day { display: flex; flex-direction: column; gap: 0.32rem; }
+.chronicle-day[hidden], .chronicle-thread[hidden], .chronicle-empty[hidden] { display: none; }
+.chronicle-day-head { display: flex; align-items: baseline; gap: 0.45rem; }
+.chronicle-day-head h3 {
+  margin: 0; color: var(--muted); font-size: 0.7rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.chronicle-day.is-current .chronicle-day-head h3 { color: var(--accent); }
+.chronicle-day-head span { color: var(--muted); font-size: 0.7rem; }
+.chronicle-day-body, .chronicle-thread {
+  padding: 0.6rem 0.72rem; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel);
+}
+.chronicle-thread { background: var(--field); }
+.chronicle-prose {
+  margin: 0; color: #dedcd5; overflow-wrap: anywhere; white-space: pre-line;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+  font-size: 0.94rem; line-height: 1.62;
+}
+.chronicle-status {
+  margin: 0 0 0.18rem; color: var(--muted); font-size: 0.64rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.chronicle-status.is-focused { color: var(--accent); }
+.chronicle-status.is-resolved { color: #9bbf9f; }
+.chronicle-thread h3 { margin: 0 0 0.28rem; font-size: 0.95rem; line-height: 1.28; overflow-wrap: anywhere; }
+.chronicle-thread .chronicle-prose { color: #d6d5d0; font-size: 0.88rem; line-height: 1.55; }
+.chronicle-outcome {
+  margin: 0.45rem 0 0; padding-top: 0.42rem; border-top: 1px solid var(--border);
+  color: #cbdccf; font-size: 0.82rem; line-height: 1.5;
+}
+.chronicle-outcome strong { color: #9bbf9f; font-weight: 700; }
+.chronicle-empty { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.86rem; }
+@media (max-width: 700px) {
+  .chronicle-now { grid-template-columns: minmax(0, 1fr); gap: 0.55rem; }
+  .chronicle-now-side {
+    padding-left: 0; padding-top: 0.55rem;
+    border-left: 0; border-top: 1px solid var(--border);
+  }
+  .chronicle-now-list { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+  .chronicle-day-body, .chronicle-thread { padding: 0.55rem 0.6rem; }
+  .chronicle-prose { font-size: 0.9rem; }
+}
 /* The map panel's own tabs are chrome, not part of the board: never let the map squeeze them. */
 .map-panel > .tab-list {
   flex: none; align-self: stretch; align-items: center; min-height: 2.5rem;

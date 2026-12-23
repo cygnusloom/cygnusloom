@@ -1,4 +1,4 @@
-{% from "macros.html" import character_actions, journal_text, map_board, map_places, time_strip, vehicle_views %}
+{% from "macros.html" import character_actions, map_board, map_places, time_strip, vehicle_views %}
     <section class="view map-page" id="view-map" data-view="map" aria-labelledby="map-title" hidden>
       <h2 id="map-title">Map</h2>
       {{ map_board(world_map, framed=true, prefix="side") }}
@@ -6,36 +6,93 @@
       <h3>Places</h3>
       {{ map_places(world_map) }}
     </section>
-    <section class="view" id="view-journal" data-view="journal" aria-labelledby="journal-title" hidden>
-      <h2 id="journal-title">Journal</h2>
-      <div class="tab-list" role="tablist" aria-label="Journal views">
-        <button type="button" class="tab" role="tab" id="journal-tab-journey" aria-controls="journal-panel-journey" aria-selected="true">Journey</button>
-        <button type="button" class="tab" role="tab" id="journal-tab-story" aria-controls="journal-panel-story" aria-selected="false" tabindex="-1">Story</button>
-      </div>
-      <div class="journal-tab-panel" role="tabpanel" id="journal-panel-journey" aria-labelledby="journal-tab-journey">
-        <div class="journal">{{ journal_text(scene.journal) }}</div>
-      </div>
-      <div class="journal-tab-panel" role="tabpanel" id="journal-panel-story" aria-labelledby="journal-tab-story" hidden>
-        {% if story and (story.storylines or story.resolved) %}
-        {% for storyline in story.storylines %}
-        <article class="storyline{% if not storyline.active %} is-inactive{% endif %}">
-          <h3>{{ storyline.name }} <span class="story-status">{{ "Focused" if storyline.focused else ("Active" if storyline.active else "Deactivated") }}</span></h3>
-          {% if storyline.summary %}<p>{{ storyline.summary }}</p>{% endif %}
-        </article>
-        {% endfor %}
-        {% if story.resolved %}
-        <h3 class="story-resolved-heading">Resolved</h3>
-        {% for storyline in story.resolved %}
-        <article class="storyline is-resolved">
-          <h3>{{ storyline.name }} <span class="story-status">Resolved</span></h3>
-          {% if storyline.summary %}<p>{{ storyline.summary }}</p>{% endif %}
-          {% if storyline.resolution %}<p><strong>Outcome:</strong> {{ storyline.resolution }}</p>{% endif %}
-        </article>
-        {% endfor %}
+    <section class="view chronicle-page" id="view-journal" data-view="journal" aria-labelledby="journal-title" hidden>
+      {% set entries = scene.journal_entries %}
+      {% set entry_count = entries | length %}
+      {% set storylines = story.storylines if story is defined and story else [] %}
+      {% set resolved = story.resolved if story is defined and story else [] %}
+      {% set thread_count = (storylines | length) + (resolved | length) %}
+      {% set focused_matches = storylines | selectattr("focused") | list %}
+      {% set focused = focused_matches[0] if focused_matches else none %}
+      {% set other_open = storylines | rejectattr("focused") | selectattr("active") | list %}
+      {% set everything_count = entry_count + thread_count - (1 if focused else 0) %}
+      {% set has_any = entry_count > 0 or thread_count > 0 %}
+      {% set days_label = entry_count ~ " day" ~ ("" if entry_count == 1 else "s") %}
+      {% set threads_label = thread_count ~ " thread" ~ ("" if thread_count == 1 else "s") %}
+      <div class="chronicle" data-chronicle>
+        <header class="chronicle-head">
+          <p class="chronicle-context">{{ campaign.name }}{% if time is defined and time %} · Day {{ time.day }}{% endif %}{% if scene.location %} · {{ scene.location.name }}{% endif %}</p>
+          <h2 id="journal-title">Chronicle</h2>
+          <p class="chronicle-sub">The journey and the threads pulling it forward, in one place.</p>
+        </header>
+        {% if focused %}
+        <section class="chronicle-now" aria-labelledby="chronicle-focus-title">
+          <div class="chronicle-now-main">
+            <p class="chronicle-kicker">Thread in focus</p>
+            <h3 id="chronicle-focus-title">{{ focused.name }}</h3>
+            {% if focused.summary %}<p class="chronicle-now-summary">{{ focused.summary }}</p>{% endif %}
+          </div>
+          {% if other_open %}
+          <div class="chronicle-now-side">
+            <p class="chronicle-kicker">Other open threads</p>
+            <ul class="chronicle-now-list">
+              {% for thread in other_open %}<li>{{ thread.name }}</li>{% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+        </section>
         {% endif %}
-        {% else %}
-        <p class="muted">No storylines yet. The GM adds one as the story begins.</p>
+        {% if has_any %}
+        <div class="chronicle-bar">
+          <div class="chronicle-filters" role="group" aria-label="Filter the chronicle">
+            <button type="button" class="chronicle-filter is-on" data-chronicle-filter="all" aria-pressed="true">Everything</button>
+            <button type="button" class="chronicle-filter" data-chronicle-filter="journey" aria-pressed="false">Journey</button>
+            <button type="button" class="chronicle-filter" data-chronicle-filter="story" aria-pressed="false">Story</button>
+          </div>
+          <p class="chronicle-count" data-chronicle-count data-count-all="{{ days_label }} · {{ threads_label }}" data-count-journey="{{ days_label }}" data-count-story="{{ threads_label }}">{{ days_label }} · {{ threads_label }}</p>
+        </div>
         {% endif %}
+        <div class="chronicle-feed" data-chronicle-feed>
+          {% for entry in entries | reverse %}
+          <article class="chronicle-day{% if time is defined and time and entry.day == time.day %} is-current{% endif %}" data-chronicle-item data-chronicle-kind="journey" data-chronicle-in-all>
+            <header class="chronicle-day-head">
+              {% if entry.day is not none %}
+              <h3>Day {{ entry.day }}</h3>
+              {% if time is defined and time %}<span>{{ "Today" if entry.day == time.day else "Earlier" }}</span>{% endif %}
+              {% else %}
+              <h3>Opening</h3>
+              {% endif %}
+            </header>
+            <div class="chronicle-day-body"><p class="chronicle-prose">{{ entry.text }}</p></div>
+          </article>
+          {% endfor %}
+          {% for storyline in storylines %}
+          {% set status = "Focused" if storyline.focused else ("Active" if storyline.active else "Deactivated") %}
+          {% set status_class = "focused" if storyline.focused else ("active" if storyline.active else "deactivated") %}
+          <article class="chronicle-thread{% if storyline.focused %} is-focused{% endif %}" data-chronicle-item data-chronicle-kind="story"{% if not storyline.focused %} data-chronicle-in-all{% endif %}{% if storyline.focused %} hidden{% endif %}>
+            <p class="chronicle-status is-{{ status_class }}">{{ status }}</p>
+            <h3>{{ storyline.name }}</h3>
+            {% if storyline.summary %}<p class="chronicle-prose">{{ storyline.summary }}</p>{% endif %}
+          </article>
+          {% endfor %}
+          {% for storyline in resolved %}
+          <article class="chronicle-thread is-resolved" data-chronicle-item data-chronicle-kind="story" data-chronicle-in-all>
+            <p class="chronicle-status is-resolved">Resolved</p>
+            <h3>{{ storyline.name }}</h3>
+            {% if storyline.summary %}<p class="chronicle-prose">{{ storyline.summary }}</p>{% endif %}
+            {% if storyline.resolution %}<p class="chronicle-outcome"><strong>Outcome:</strong> {{ storyline.resolution }}</p>{% endif %}
+          </article>
+          {% endfor %}
+          {% if everything_count == 0 %}
+          <p class="chronicle-empty muted" data-chronicle-empty="all">The journal is empty so far. It fills in as the story goes on.</p>
+          {% endif %}
+          {% if entry_count == 0 %}
+          <p class="chronicle-empty muted" data-chronicle-empty="journey" hidden>The journal is empty so far. It fills in as the story goes on.</p>
+          {% endif %}
+          {% if thread_count == 0 %}
+          <p class="chronicle-empty muted" data-chronicle-empty="story" hidden>No storylines yet. The GM adds one as the story begins.</p>
+          {% endif %}
+        </div>
       </div>
     </section>
     <section class="view characters-page" id="view-characters" data-view="characters" aria-labelledby="characters-title" hidden>

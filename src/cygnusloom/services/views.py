@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -124,6 +125,39 @@ class KnownNpcView:
 
 
 @dataclass(frozen=True)
+class JournalEntryView:
+    """One passage of the journal, oldest entries first. `day` is None for unheaded text before
+    the first 'Day N:' heading."""
+
+    day: int | None
+    text: str
+
+
+_DAY_HEADING = re.compile(r"^[ \t]*Day\s+(\d+)\s*:\s*", re.IGNORECASE | re.MULTILINE)
+
+
+def journal_entries(text: str) -> tuple[JournalEntryView, ...]:
+    """Split the journal into its day passages, oldest first. Each 'Day N:' heading begins a
+    passage; unheaded text before the first heading is kept as an opening entry."""
+    source = (text or "").strip()
+    if not source:
+        return ()
+    headings = list(_DAY_HEADING.finditer(source))
+    if not headings:
+        return (JournalEntryView(day=None, text=source),)
+    entries: list[JournalEntryView] = []
+    opening = source[: headings[0].start()].strip()
+    if opening:
+        entries.append(JournalEntryView(day=None, text=opening))
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(source)
+        entries.append(
+            JournalEntryView(day=int(heading.group(1)), text=source[heading.end() : end].strip())
+        )
+    return tuple(entries)
+
+
+@dataclass(frozen=True)
 class StorylineView:
     """One storyline on the player-facing Story page. Only the name, summary, and resolution are
     shown; the GM's private plot, cast, places, objects, and notes stay hidden."""
@@ -134,7 +168,6 @@ class StorylineView:
     focused: bool
     resolved: bool = False
     resolution: str = ""
-
 
 @dataclass(frozen=True)
 class StoryView:
@@ -422,6 +455,7 @@ class SceneView:
     npcs: list[Character]
     sheet: list[str]
     journal: str = ""
+    journal_entries: tuple[JournalEntryView, ...] = ()
     # The player character's inventory, and the inventory of every hireling the player plays
     # for. Both are None or empty when the rule set has no inventory.
     inventory: CharacterInventoryView | None = None
@@ -1969,6 +2003,7 @@ def scene_view(
         npcs=npcs,
         sheet=sheet,
         journal=state.journal,
+        journal_entries=journal_entries(state.journal),
         inventory=inventory_view,
         hireling_inventories=hireling_inventories,
         hirelings=hirelings,

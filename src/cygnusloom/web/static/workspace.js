@@ -5,6 +5,7 @@
   const bindings = new WeakMap();
   const boundTabLists = new WeakSet();
   const boundCompendiums = new WeakSet();
+  const boundChronicles = new WeakSet();
   const dialogOpeners = new WeakMap();
   const on = (element, key, type, handler, options) => {
     if (!element) return;
@@ -1075,10 +1076,59 @@
     });
   };
 
+  // The Chronicle keeps one chosen filter (Everything, Journey, or Story) across a live refresh
+  // that redraws the Journal view, just as the vehicle views remember their choice.
+  let chronicleFilter = "all";
+  const bindChronicle = (root) => {
+    root.querySelectorAll("[data-chronicle]").forEach((chronicle) => {
+      const buttons = Array.from(chronicle.querySelectorAll("[data-chronicle-filter]"));
+      const items = Array.from(chronicle.querySelectorAll("[data-chronicle-item]"));
+      const empties = Array.from(chronicle.querySelectorAll("[data-chronicle-empty]"));
+      const count = chronicle.querySelector("[data-chronicle-count]");
+      const apply = (filter) => {
+        let visible = 0;
+        for (const item of items) {
+          const show =
+            filter === "all"
+              ? item.hasAttribute("data-chronicle-in-all")
+              : item.dataset.chronicleKind === filter;
+          item.hidden = !show;
+          if (show) visible += 1;
+        }
+        for (const button of buttons) {
+          const chosen = button.dataset.chronicleFilter === filter;
+          button.classList.toggle("is-on", chosen);
+          button.setAttribute("aria-pressed", String(chosen));
+        }
+        for (const empty of empties) {
+          empty.hidden = empty.dataset.chronicleEmpty !== filter || visible > 0;
+        }
+        if (count) {
+          const key = `count${filter[0].toUpperCase()}${filter.slice(1)}`;
+          if (count.dataset[key]) count.textContent = count.dataset[key];
+        }
+      };
+      if (!boundChronicles.has(chronicle)) {
+        boundChronicles.add(chronicle);
+        buttons.forEach((button) => {
+          on(button, "chronicle-filter", "click", () => {
+            chronicleFilter = button.dataset.chronicleFilter || "all";
+            apply(chronicleFilter);
+          });
+        });
+      }
+      const available = buttons.some(
+        (button) => button.dataset.chronicleFilter === chronicleFilter,
+      );
+      apply(available ? chronicleFilter : "all");
+    });
+  };
+
   const initWorkspace = (root = document) => {
     initTabs(root);
     bindViewLinks(root);
     bindFilters(root);
+    bindChronicle(root);
     bindCompendiumSearch(root);
     bindDialogButtons(root);
     bindMessageEditButtons(root);
