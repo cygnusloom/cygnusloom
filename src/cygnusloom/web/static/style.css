@@ -951,31 +951,94 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 .map-place { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
 .map-place p { margin: 0.25rem 0 0; }
 
-.characters-page { display: flex; flex-direction: column; gap: 0.75rem; }
-.characters-page > h2 { margin: 0; }
+/* The Characters page reads as a roster: the player character anchors the top, hirelings and
+   known faces sit in two-column cards, and the fallen drop to a quiet final group. */
+.characters-page { padding-bottom: 1.5rem; }
 .filter-field { margin: 0; }
 .filter-field input { width: 100%; max-width: 32rem; }
-.character-list { display: flex; flex-direction: column; gap: 1.25rem; }
-.character-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; align-items: start; }
-.character-group[hidden] { display: none; }
-.character-group > h3 { grid-column: 1 / -1; margin: 0; }
-.character-card { padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.character-roster {
+  max-width: 50rem; margin: 0 auto; display: flex; flex-direction: column; gap: 0.7rem;
+}
+.roster-head {
+  display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+}
+.roster-context {
+  margin: 0 0 0.22rem; color: var(--accent); font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.roster-head h2 { margin: 0; font-size: 1.4rem; line-height: 1.15; }
+.roster-sub { margin: 0.26rem 0 0; color: var(--muted); font-size: 0.84rem; }
+.roster-count { flex: none; color: var(--muted); font-size: 0.74rem; padding-top: 0.2rem; white-space: nowrap; }
+.roster-search input { max-width: 28rem; margin-top: 0; }
+.character-list { display: flex; flex-direction: column; gap: 0.9rem; }
+.roster-group { display: flex; flex-direction: column; gap: 0.32rem; min-width: 0; }
+.roster-group[hidden] { display: none; }
+.roster-group-head { display: flex; align-items: baseline; gap: 0.35rem; }
+.roster-group-head h3 {
+  margin: 0; color: var(--muted); font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.roster-group-head span { color: var(--muted); font-size: 0.66rem; }
+.roster-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.55rem; align-items: start;
+}
+.character-card {
+  display: flex; align-items: flex-start; gap: 0.55rem; min-width: 0;
+  padding: 0.62rem 0.68rem; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel);
+}
 .character-card[hidden] { display: none; }
-.character-card.is-dead {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
-  background: color-mix(in srgb, var(--danger) 6%, var(--panel));
+.character-avatar {
+  display: block; flex: none; width: 2.15rem; height: 2.15rem; padding: 0.16rem;
+  border-radius: 7px; background: #e8dfcd;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); object-fit: contain;
+}
+.character-avatar.is-dead, .character-card.is-dead .character-avatar { filter: grayscale(0.85); opacity: 0.7; }
+.character-card-main { flex: 1; min-width: 0; }
+.character-card-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem; }
+.character-card h4 { margin: 0; font-size: 0.92rem; line-height: 1.25; }
+.character-card h4 .statblock-name { font-weight: 650; }
+.character-facts {
+  display: flex; flex-wrap: wrap; gap: 0.16rem 0.78rem; margin: 0.12rem 0 0;
+  color: var(--muted); font-size: 0.74rem; line-height: 1.35;
+}
+.character-relation { color: var(--accent); font-weight: 600; }
+.character-relationship {
+  margin: 0.28rem 0 0; color: #d6d5d0; font-size: 0.8rem; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.character-relationship strong { color: var(--text); font-weight: 600; }
+.character-summary {
+  margin: 0.22rem 0 0; color: #d6d5d0; font-size: 0.82rem; line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+.character-card .character-detail-links { margin-top: 0.38rem; gap: 0.35rem; }
+.character-card .character-detail-links button { padding: 0.25rem 0.5rem; font-size: 0.78rem; }
+.roster-group.is-you .character-card {
+  border-left: 3px solid var(--accent); background: var(--field);
+}
+.roster-group.is-you .character-card h4 { font-size: 1rem; }
+.roster-group.is-you .character-summary { font-size: 0.84rem; }
+.roster-group.is-you .character-facts { font-size: 0.77rem; }
+.roster-group.is-fallen .character-card {
+  background: color-mix(in srgb, var(--field) 60%, transparent);
 }
 .character-card.is-dead h4 { color: var(--muted); }
+.character-card.is-dead h4 .statblock-name { color: var(--muted); }
 .tag-dead {
   color: var(--danger);
   border-color: currentColor;
   background: color-mix(in srgb, var(--danger) 14%, transparent);
   font-weight: 700;
 }
-.character-card h4 { margin: 0 0 0.25rem; }
-.character-card p { margin: 0.25rem 0; overflow-wrap: anywhere; }
-.character-facts { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; color: var(--muted); font-size: 0.9rem; }
-.character-relation { color: var(--accent); font-weight: 600; }
+.character-card .tag-dead {
+  padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: var(--danger); font-size: 0.64rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.roster-empty { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.82rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Compendium: reference material for the current world and rule set, in the workspace and on its

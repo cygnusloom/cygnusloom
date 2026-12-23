@@ -350,6 +350,35 @@ def test_characters_page_shows_known_people_and_their_last_known_place(
     assert "Mara Thistledown" in characters
 
 
+def test_the_characters_page_uses_the_field_roster_with_avatars_and_counts(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client, campaign_id = _campaign_id(client_factory)
+    _place_pc(client, campaign_id, "Glowcap Ring")
+    hired = _tool(
+        app,
+        campaign_id,
+        "hire_hireling",
+        {
+            "name": "Wick",
+            "employer": handle_of(app, campaign_id, PC),
+            "wage": 1,
+            "description": "A lantern-bearer.",
+        },
+    )
+    assert "error" not in hired
+
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert '<h2 id="characters-title">Characters</h2>' in page
+    assert 'class="character-roster"' in page
+    assert 'class="roster-group is-you"' in page
+    assert 'class="roster-grid"' in page
+    assert 'src="/static/icons/tokens/pc.svg"' in page
+    assert 'src="/static/icons/tokens/hireling.svg"' in page
+    assert 'src="/static/icons/tokens/npc.svg"' in page
+    assert '<span class="roster-count">3 people</span>' in page
+
+
 def test_describe_character_summarizes_the_player_character_and_hirelings(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):
