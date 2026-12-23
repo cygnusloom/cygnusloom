@@ -11751,7 +11751,7 @@ def _tool_binding(
     for target, value in bind.items():
         if target not in accepted:
             raise ContentError(f"{label}: 'bind' names {target!r}, which the method does not take")
-        if target in properties:
+        if target in properties and not isinstance(value, Mapping):
             raise ContentError(f"{label}: 'bind' target {target!r} is also a schema argument")
         if target in rename.values():
             raise ContentError(f"{label}: 'bind' target {target!r} is also a rename target")

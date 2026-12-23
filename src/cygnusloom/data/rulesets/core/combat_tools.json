@@ -341,11 +341,12 @@
     "requires": [
       "combat"
     ],
-    "description": "Create a monster NPC from a bestiary statblock: find its id with search_monster and pass it as template, and any value you give replaces the template's. A creature named exactly like a statblock uses that statblock unless force is set. Attacks replace the template's attacks when given.",
+    "description": "Create a monster NPC from a bestiary statblock, or from a statblock read from an uploaded source document. Find a bestiary id with search_monster and pass it as template, or when there is no match give the printed values in stats, armor, attacks, attacks_per_action, and description. Any value you give replaces the template's value. A creature named exactly like a statblock uses that statblock unless force is set. Attacks replace the template's attacks when given; attacks_per_action replaces its attack count. A source document may use any layout or terminology: interpret the statblock's meaning and map it to this rule set's stat ids and attack fields. If a required stat id is missing, the tool reports the ids it needs.",
     "parameters": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "The monster's name. It must be new."
         },
         "location": {
           "type": "string",
@@ -353,19 +354,56 @@
           "description": "Its ref, from find or the world state."
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "description": "What the monster looks like, how it behaves, and the full statblock prose and special abilities the source gives."
         },
         "template": {
           "type": "string",
           "ref_kind": "monster",
-          "description": "Its ref, from find or the world state."
+          "description": "A bestiary id, from search_monster or the world state. Leave it out for a creature built from source statblock values."
+        },
+        "stats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Its stat sheet keyed by the rule set's stat ids, required when no template is given; omit derived stats. Values you give replace the template's. If a required stat id is missing, the error names the ids to use."
         },
         "armor": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Its armor value, copied from the statblock. Replaces the template's when given."
+        },
+        "attacks": {
+          "type": "array",
+          "description": "Its attacks copied from the statblock or source: each has a name and a damage dice formula, plus whatever attack fields this rule set accepts, such as reach, ranges, flags, shock, or shock_ac. Replaces the template's attacks when given.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The attack's name."
+              },
+              "dice": {
+                "type": "string",
+                "description": "The damage dice formula, including any flat modifier, such as '1d8' or '1d10+3'."
+              }
+            },
+            "required": [
+              "name",
+              "dice"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "attacks_per_action": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many attacks the creature makes in one attack action, such as 2 for a multiattack. Omit to use the template's count or 1."
         },
         "force": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Set true only to create a custom creature under the name of a published statblock. Otherwise that name uses the published statblock and refuses values of its own."
         }
       },
       "required": [

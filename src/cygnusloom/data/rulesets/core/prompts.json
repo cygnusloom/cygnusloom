@@ -151,6 +151,15 @@
   },
   {
     "type": "prompt",
+    "id": "npc_statblocks",
+    "step": "state",
+    "requires": [
+      "combat"
+    ],
+    "text": "Use a bestiary statblock with create_monster's template id. For a source document statblock with no bestiary match, call create_monster with its printed stats in this rule set's stat ids, armor, attacks, attacks_per_action, and description; missing stat ids are named by the tool. Never invent values the source does not give."
+  },
+  {
+    "type": "prompt",
     "id": "custom_content",
     "step": "state",
     "text": "To invent campaign rules content, or look up how, call load_tool for content and start with list_content_types and describe_content_type. Custom JSON definitions apply at once to every lookup, sheet, and compendium entry; use new ids and make an expansion real in play rather than only prose."

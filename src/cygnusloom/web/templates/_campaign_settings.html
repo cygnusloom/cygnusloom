@@ -146,7 +146,7 @@
       </li>
       {% endfor %}
     </ul>
-    <p class="muted">Scanning reads a bounded set of character-option chapters or sections with the campaign's AI model and adds validated backgrounds, species, feats, and similar options to this campaign. Existing options are skipped.{% if not single_player %} A scan costs {% if document_scan_price %}{{ document_scan_price }} credit{{ "" if document_scan_price == 1 else "s" }}{% else %}nothing{% endif %} for this campaign's model.{% endif %}</p>
+    <p class="muted">Scanning has the campaign's AI model interpret the document and add validated character options to this campaign, whatever layout or terminology the source uses. Existing options are skipped.{% if not single_player %} A scan costs {% if document_scan_price %}{{ document_scan_price }} credit{{ "" if document_scan_price == 1 else "s" }}{% else %}nothing{% endif %} for this campaign's model.{% endif %}</p>
     {% else %}
     <p class="muted">This campaign has no source documents yet.</p>
     {% endif %}

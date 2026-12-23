@@ -1,11 +1,12 @@
 """Scan an uploaded source document for playable character options.
 
-The scan is deliberately lightweight and bounded: it reads a rule set's document index,
-selects the likely character-origin and feat chapters (or matching sections), splits them into
-a handful of paragraph-aligned excerpts, and asks the campaign's model for validated custom
-``template`` and ``feature`` definitions. Valid new definitions are added to the campaign's
-custom content, so species and backgrounds appear on the character creation screen and feats
-appear in the rule set's level-up picks. Existing standard and custom options are skipped.
+The scan is deliberately lightweight and bounded, and it does not assume a document layout.
+The whole document is split into paragraph-aligned excerpts; when it fits in the scan budget the
+model reads every excerpt, and when it is larger a preview map lets the model choose the excerpts
+most likely to contain playable options. The model then writes validated custom ``template`` and
+``feature`` definitions from its own reading of the source, using the rule set's actual template
+kinds, feature types, ids, tags, and ranks. Valid new definitions are added to the campaign's
+custom content. Existing standard and custom options are skipped.
 """
 
 from __future__ import annotations
@@ -32,34 +33,19 @@ from cygnusloom.services.custom_content import (
 from cygnusloom.services.documents import DocumentSection
 from cygnusloom.services.events import load_state, name_key
 
-# A scan reads at most this many bounded excerpts. Two full PHB option chapters (origins and
-# feats) fit in eight 12,000-character excerpts, which keeps the scan cheap while covering every
-# background, species, and feat in those chapters.
+# A scan reads at most this many bounded excerpts. A document fitting in this budget is read in
+# full; a larger document is previewed and the model chooses what to read. This keeps the scan
+# cheap and bounded for any document size while the model, not a heading pattern, decides what
+# is relevant.
 MAX_SCAN_CHUNKS = 8
 SCAN_CHUNK_CHARS = 12_000
 MAX_CANDIDATES_PER_CHUNK = 24
 MAX_SCAN_CANDIDATES = 160
+PREVIEW_CHARS = 420
+MAX_PREVIEW_CHUNKS = 160
 TOOL_NAME = "submit_character_options"
-
-_CHAPTER = re.compile(r"^\s*(chapter|part)\b", re.IGNORECASE)
-_ORIGIN_TITLE = re.compile(
-    r"\b(character origins?|backgrounds?|species|ancestries|ancestry|heritage|heritages|"
-    r"races?|peoples?|lineages?)\b",
-    re.IGNORECASE,
-)
-_FEAT_TITLE = re.compile(
-    r"\b(feats?|talents?|character options?|fighting styles?|epic boons?|invocations?|"
-    r"metamagic)\b",
-    re.IGNORECASE,
-)
-_OPTION_TITLE = re.compile(
-    r"\b(backgrounds?|species|ancestries|ancestry|heritage|heritages|races?|origins?|"
-    r"lineages?|feats?|talents?|fighting styles?|epic boons?|invocations?|metamagic|"
-    r"character options?|subclasses?|archetypes?|playbooks?|kits?)\b",
-    re.IGNORECASE,
-)
+SELECT_TOOL_NAME = "select_source_excerpts"
 _SLUG = re.compile(r"[^a-z0-9]+")
-_FEAT_TAGS = ("origin", "general", "fighting-style", "epic-boon", "invocation", "metamagic")
 
 # The extraction tool keeps the model's output structured. Definitions are plain objects so the
 # guide text and local validation, not another hard-coded schema, decide what a valid option is.
@@ -110,6 +96,17 @@ class ScanChunk:
 
 
 @dataclass(frozen=True)
+class ScanPassage:
+    """One paragraph-aligned part of a document, without copying its text."""
+
+    index: int
+    title: str
+    section_titles: tuple[str, ...]
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
 class ScanResult:
     """What one document scan added, skipped, or could not validate."""
 
@@ -146,108 +143,206 @@ def _parse_sections(raw: str) -> list[DocumentSection]:
     return sections
 
 
-def _chunk_region(
-    text: str,
-    title: str,
-    start: int,
-    end: int,
-    remaining: int,
-) -> list[ScanChunk]:
-    """Split a region into paragraph-aligned excerpts, up to `remaining` chunks."""
-    chunks: list[ScanChunk] = []
-    position = max(0, start)
-    limit_end = min(len(text), end)
-    while position < limit_end and len(chunks) < remaining:
-        limit = min(position + SCAN_CHUNK_CHARS, limit_end)
-        if limit < limit_end:
-            floor = position + int(SCAN_CHUNK_CHARS * 0.55)
+def _passage_spans(text: str, chunk_chars: int) -> list[tuple[int, int]]:
+    """Split all text into paragraph-aligned spans of at most roughly `chunk_chars`."""
+    if not text or chunk_chars <= 0:
+        return []
+    spans: list[tuple[int, int]] = []
+    position = 0
+    length = len(text)
+    while position < length:
+        limit = min(position + chunk_chars, length)
+        if limit < length:
+            floor = position + int(chunk_chars * 0.55)
             cut = text.rfind("\n\n", floor, limit)
-            if cut > position:
-                limit = cut + 2
-            else:
+            if cut <= position:
                 cut = text.rfind("\n", floor, limit)
-                if cut > position:
-                    limit = cut + 1
-        piece = text[position:limit].strip()
-        if len(piece) >= 120:
-            chunks.append(ScanChunk(title=title, text=piece, start=position, end=limit))
+            if cut > position:
+                limit = cut + (2 if text.startswith("\n\n", cut) else 1)
+        start = position
+        end = limit
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        if start < end:
+            spans.append((start, end))
         if limit <= position:
             break
         position = limit
-    return chunks
+    # A tiny trailing fragment after a paragraph boundary belongs with the previous excerpt.
+    if len(spans) > 1 and spans[-1][1] - spans[-1][0] < 120:
+        previous_start, _previous_end = spans[-2]
+        _last_start, last_end = spans[-1]
+        spans[-2] = (previous_start, last_end)
+        spans.pop()
+    return spans
 
 
-def select_chunks(
+def split_passages(
     text: str,
-    sections: Sequence[DocumentSection],
+    sections: Sequence[DocumentSection] = (),
     *,
-    max_chunks: int = MAX_SCAN_CHUNKS,
-) -> list[ScanChunk]:
-    """Choose bounded excerpts likely to contain playable character options.
+    chunk_chars: int = SCAN_CHUNK_CHARS,
+) -> list[ScanPassage]:
+    """Split a document into bounded, paragraph-aligned passages without assuming its layout.
 
-    A book with explicit chapter headings uses the character-origin and feat chapters (the
-    chapters that carry backgrounds, species, and feats in a PHB-like book). A book without
-    chapter headings falls back to matching option section titles, capped so a single heading
-    cannot pull in an entire rulebook. A bestiary with neither returns no chunks.
+    Section titles from the upload index are optional hints attached to a passage; they never
+    filter or select content. Any text, including prose with no headings at all, becomes
+    passages.
     """
-    if not text or max_chunks <= 0:
+    if not text or chunk_chars <= 0:
         return []
     ordered = sorted(
         (section for section in sections if 0 <= section.offset < len(text)),
         key=lambda section: section.offset,
     )
-    branches = [(section.offset, section.title) for section in ordered if _CHAPTER.match(section.title)]
-    chapters: list[tuple[int, str, int, int]] = []
-    if branches:
-        for index, (start, title) in enumerate(branches):
-            end = branches[index + 1][0] if index + 1 < len(branches) else len(text)
-            if _ORIGIN_TITLE.search(title):
-                priority = 100
-            elif _FEAT_TITLE.search(title):
-                priority = 95
-            else:
-                continue
-            if end > start:
-                chapters.append((priority, start, end, title))
-    if chapters:
-        chunks: list[ScanChunk] = []
-        # Keep offset order within equal priority so a document reads naturally, while a
-        # origins chapter still wins budget over a later lower-priority chapter.
-        for _priority, start, end, title in sorted(chapters, key=lambda item: (-item[0], item[1])):
-            if len(chunks) >= max_chunks:
-                break
-            chunks.extend(_chunk_region(text, title, start, end, max_chunks - len(chunks)))
-        return sorted(chunks, key=lambda chunk: chunk.start)
+    passages: list[ScanPassage] = []
+    for start, end in _passage_spans(text, chunk_chars):
+        inside = tuple(
+            dict.fromkeys(
+                section.title
+                for section in ordered
+                if start <= section.offset < end and section.title
+            )
+        )
+        title = inside[0] if inside else ""
+        if not title:
+            before = [section.title for section in ordered if section.offset <= start]
+            title = before[-1] if before else ""
+        if not title:
+            title = " ".join(text[start : min(end, start + 160)].split())[:80]
+        passages.append(
+            ScanPassage(
+                index=len(passages),
+                title=(title or f"Excerpt {len(passages) + 1}")[:120],
+                section_titles=inside,
+                start=start,
+                end=end,
+            )
+        )
+    return passages
 
-    # No matching chapter markers: match option-bearing headings and use each heading's range
-    # up to the next chapter (or a bounded span when the book has no chapters).
-    chapter_starts = [offset for offset, _title in branches]
-    regions: list[tuple[int, int, str]] = []
-    for section in ordered:
-        if not _OPTION_TITLE.search(section.title):
-            continue
-        start = section.offset
-        next_chapters = [offset for offset in chapter_starts if offset > start]
-        end = next_chapters[0] if next_chapters else len(text)
-        end = min(end, start + SCAN_CHUNK_CHARS * 3)
-        if end > start:
-            regions.append((start, end, section.title))
-    if not regions:
+
+def _preview_indices(count: int, limit: int) -> list[int]:
+    """Evenly sampled passage indexes, or every index when they fit."""
+    if count <= 0 or limit <= 0:
         return []
-    # Merge overlapping/adjacent regions so a heading and its subsections do not repeat text.
-    merged: list[tuple[int, int, str]] = []
-    for start, end, title in sorted(regions):
-        if merged and start <= merged[-1][1]:
-            previous_start, previous_end, previous_title = merged[-1]
-            merged[-1] = (previous_start, max(previous_end, end), previous_title)
+    if count <= limit:
+        return list(range(count))
+    if limit == 1:
+        return [0]
+    step = (count - 1) / (limit - 1)
+    return sorted({min(count - 1, round(index * step)) for index in range(limit)})
+
+
+def _preview_text(text: str, passage: ScanPassage) -> str:
+    snippet = " ".join(text[passage.start : passage.end].split())
+    if len(snippet) > PREVIEW_CHARS:
+        snippet = snippet[:PREVIEW_CHARS].rstrip() + "..."
+    return snippet
+
+
+def _preview_passages(
+    text: str,
+    passages: Sequence[ScanPassage],
+    *,
+    limit: int = MAX_PREVIEW_CHUNKS,
+) -> list[str]:
+    """Compact generic previews from across the whole document, with excerpt numbers."""
+    lines: list[str] = []
+    for index in _preview_indices(len(passages), limit):
+        passage = passages[index]
+        hints = ""
+        if passage.section_titles:
+            hints = " Section hints: " + "; ".join(passage.section_titles[:3]) + "."
+        elif passage.title:
+            hints = f" Title hint: {passage.title}."
+        lines.append(
+            f"Excerpt {passage.index + 1} ({passage.end - passage.start} chars).{hints}\n"
+            f"{_preview_text(text, passage)}"
+        )
+    return lines
+
+
+def _selection_tool(count: int) -> dict[str, Any]:
+    """The tool the model calls to choose which document excerpts to read."""
+    return {
+        "type": "function",
+        "function": {
+            "name": SELECT_TOOL_NAME,
+            "description": (
+                "Choose the document excerpts most likely to contain playable character "
+                "options for this rule set. Call this tool exactly once."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "chunks": {
+                        "type": "array",
+                        "description": (
+                            "1-based excerpt numbers from the previews, most relevant first. "
+                            f"Choose at most {MAX_SCAN_CHUNKS}; return an empty list if none "
+                            "contains playable character options."
+                        ),
+                        "maxItems": MAX_SCAN_CHUNKS,
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": max(1, count),
+                        },
+                    }
+                },
+                "required": ["chunks"],
+            },
+        },
+    }
+
+
+def _selected_indices(reply: ChatReply, count: int, max_chunks: int) -> list[int]:
+    """The excerpt indexes the model chose, converted to 0-based document order."""
+    raw: Any = None
+    for request in reply.tool_requests:
+        if request.name != SELECT_TOOL_NAME:
+            continue
+        try:
+            arguments = json.loads(request.arguments or "{}")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(arguments, Mapping):
+            raw = arguments.get("chunks")
+            if isinstance(raw, list):
+                break
+    if raw is None and reply.text:
+        text = reply.text.strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            parsed = None
+        if isinstance(parsed, Mapping):
+            raw = parsed.get("chunks")
+        elif isinstance(parsed, list):
+            raw = parsed
+    if not isinstance(raw, list):
+        return []
+    chosen: list[int] = []
+    for item in raw:
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            number = item
+        elif isinstance(item, str) and item.strip().isdigit():
+            number = int(item.strip())
         else:
-            merged.append((start, end, title))
-    chunks = []
-    for start, end, title in merged:
-        if len(chunks) >= max_chunks:
+            continue
+        index = number - 1
+        if 0 <= index < count and index not in chosen:
+            chosen.append(index)
+        if len(chosen) >= max_chunks:
             break
-        chunks.extend(_chunk_region(text, title, start, end, max_chunks - len(chunks)))
-    return chunks
+    return sorted(chosen)
 
 
 def _compact_guide(kind: str) -> str:
@@ -273,54 +368,90 @@ def _compact_guide(kind: str) -> str:
 
 
 def _existing_summary(rule_set: RuleSet) -> str:
+    """A compact, data-driven description of what this rule set can offer."""
+    character = rule_set.character
+    lines = [f"Rule set: {rule_set.name}"]
+    if rule_set.description:
+        lines.append(f"Rule set description: {rule_set.description[:500]}")
+    kinds = list(character.kinds())
     by_kind: dict[str, list[str]] = {}
-    for template in rule_set.character.templates.values():
+    for template in character.templates.values():
         by_kind.setdefault(template.kind, []).append(template.name)
-    lines = ["Existing templates (skip any option already covered by these):"]
-    for kind in sorted(by_kind):
-        names = sorted(by_kind[kind], key=str.casefold)
-        listed = ", ".join(names[:40])
-        if len(names) > 40:
+    lines.append(
+        "Template kinds available to characters (use one as a template's `kind` when it fits):"
+    )
+    for kind in kinds or sorted(by_kind):
+        names = sorted(set(by_kind.get(kind, [])), key=str.casefold)
+        listed = ", ".join(names[:35])
+        if len(names) > 35:
             listed += ", ..."
-        lines.append(f"- {kind}: {listed}")
-    feat_pairs = sorted(
-        {
-            (feature.name, feature_id)
-            for feature_id, feature in rule_set.character.features.items()
-            if feature.feature_type == "feat"
-        },
-        key=lambda pair: (pair[0].casefold(), pair[1]),
-    )
-    if feat_pairs:
-        listed = ", ".join(f"{feature_id} ({name})" for name, feature_id in feat_pairs[:90])
-        if len(feat_pairs) > 90:
+        lines.append(f"- {kind}: {listed or '(no existing examples)'}")
+    lines.append("All existing template kinds: " + (", ".join(kinds) or "(none)"))
+    if character.feature_types:
+        lines.append("Valid feature types: " + ", ".join(sorted(character.feature_types)))
+    by_type: dict[str, list[Any]] = {}
+    for feature in character.features.values():
+        by_type.setdefault(feature.feature_type, []).append(feature)
+    if by_type:
+        lines.append(
+            "Existing features (skip names already here; a template may reference an "
+            "existing feature id when it grants that feature):"
+        )
+    for feature_type in sorted(by_type):
+        features = sorted(
+            by_type[feature_type], key=lambda item: (item.name.casefold(), item.id)
+        )
+        limit = len(features) if len(features) <= 100 else 60
+        listed = ", ".join(f"{item.id} ({item.name})" for item in features[:limit])
+        if len(features) > limit:
             listed += ", ..."
-        lines.append(
-            "Existing feat ids (reference one when a background grants that feat): " + listed
-        )
-    lines.append(
-        "Existing template kinds: " + ", ".join(rule_set.character.kinds())
-    )
-    lines.append(
-        "Valid skill ids: " + ", ".join(sorted(rule_set.character.skills))
-    )
-    lines.append(
-        "Valid stat ids: " + ", ".join(sorted(rule_set.character.stats))
-    )
-    if rule_set.character.feature_types:
-        lines.append(
-            "Valid feature types: " + ", ".join(sorted(rule_set.character.feature_types))
-        )
-    feat_tags = sorted(
-        {
-            feature.tag
-            for feature in rule_set.character.features.values()
-            if feature.feature_type == "feat" and feature.tag
-        }
-    )
-    if feat_tags:
-        lines.append("Existing feat tags: " + ", ".join(feat_tags))
+        lines.append(f"- {feature_type}: {listed}")
+        tag_groups: dict[str, list[Any]] = {}
+        for feature in features:
+            if feature.tag:
+                tag_groups.setdefault(feature.tag, []).append(feature)
+        if tag_groups:
+            patterns: list[str] = []
+            for tag, grouped in sorted(tag_groups.items()):
+                ranks = sorted({item.rank for item in grouped})
+                examples = ", ".join(item.name for item in grouped[:2])
+                patterns.append(
+                    f"{tag} (rank {', '.join(str(rank) for rank in ranks)}; e.g. {examples})"
+                )
+            if len(patterns) > 30:
+                patterns = [*patterns[:30], "..."]
+            lines.append("  existing tags/ranks: " + "; ".join(patterns))
+    if character.skills:
+        lines.append("Valid skill ids: " + ", ".join(sorted(character.skills)))
+    if character.stats:
+        lines.append("Valid stat ids: " + ", ".join(sorted(character.stats)))
+    if character.counters:
+        lines.append("Valid counter ids: " + ", ".join(sorted(character.counters)))
+    tables = sorted(character.tables)
+    if tables:
+        listed = ", ".join(tables[:60])
+        if len(tables) > 60:
+            listed += ", ..."
+        lines.append("Valid table ids: " + listed)
     return "\n".join(lines)
+
+
+def _selection_system_prompt(rule_set: RuleSet) -> str:
+    return (
+        "You choose which excerpts of a user's uploaded tabletop source document to read for "
+        "playable character options.\n\n"
+        "The document can use any structure, headings, prose style, tables, terminology, or "
+        "no headings at all. Do not assume chapters or labels; judge by the meaning of the "
+        "text. Select the excerpts most likely to define new playable options this rule set "
+        "can represent as custom templates or features. Do not select excerpts that only "
+        "describe monsters, items, setting lore, fiction, or rules unless the rule set's "
+        "feature types make them playable character options.\n\n"
+        f"Choose at most {MAX_SCAN_CHUNKS} excerpt numbers, best first. Return an empty list "
+        f"when no excerpt defines playable character options. Call {SELECT_TOOL_NAME} exactly "
+        "once.\n\n"
+        "RULE SET CONTEXT:\n"
+        f"{_existing_summary(rule_set)}"
+    )
 
 
 def _system_prompt(rule_set: RuleSet) -> str:
@@ -329,43 +460,42 @@ def _system_prompt(rule_set: RuleSet) -> str:
     return (
         "You extract playable character options from a user's uploaded tabletop source book "
         "into custom JSON definitions for this rule set.\n\n"
-        "Call the submit_character_options tool exactly once with an `options` array. Every "
-        "entry is {\"definition\": {...}} where the definition includes its `type` (\"template\" "
-        "or \"feature\"), `id`, and `name`. Do not answer with prose, markdown, or options that "
+        "The source may use any layout, headings, prose, tables, terminology, or no structure "
+        "at all. Interpret what the text means rather than expecting fixed section names. Do "
+        "not assume this rule set uses any particular vocabulary; use the template kinds and "
+        "feature types listed under RULE SET CONTEXT.\n\n"
+        f"Call the {TOOL_NAME} tool exactly once with an `options` array. Every entry is "
+        "{\"definition\": {...}} where the definition includes its `type` (\"template\" or "
+        "\"feature\"), `id`, and `name`. Do not answer with prose, markdown, or options that "
         "are not supported by the excerpt.\n\n"
         "Extraction rules:\n"
-        "- Only create `template` and `feature` definitions. A background, species, ancestry, "
-        "heritage, race, origin, or starting kit is a `template`. A feat, talent, fighting "
-        "style, epic boon, invocation, or metamagic option is a `feature` with `feature_type` "
-        "\"feat\" (or the rule set's feat type) when that type exists, otherwise \"trait\".\n"
-        "- Use ids that start with \"doc-\", such as \"doc-background-artisan\" or "
-        "\"doc-feat-sharpshooter\". Never reuse an existing standard id.\n"
-        "- Skip any option whose name already appears in the existing list below. Do not "
+        "- Only create `template` and `feature` definitions. A template fills one of this rule "
+        "set's template kinds listed below; choose the existing kind whose meaning best matches "
+        "the option in the source (a new kind appears under More options if none fits). A "
+        "feature uses one of the rule set's feature types listed below; choose the type whose "
+        "meaning best matches the source. Do not hard-code the categories or terminology of "
+        "another rule set.\n"
+        "- Use ids that start with \"doc-\", such as \"doc-playbook-ash-runner\" or "
+        "\"doc-feature-steady-hands\". Never reuse an existing standard or custom id.\n"
+        "- Skip any option whose name already appears in the existing lists below. Do not "
         "invent mechanics or options absent from the excerpt.\n"
-        "- For a species/background template, put the complete player-facing rules in "
-        "`description` and fill the structured fields the excerpt clearly states: skill "
-        "proficiencies in `skills`; equipment kits or A/B choices in `grant` (`items`, "
-        "`silver`, and `options` with `id` a/b, `label`, `items`, and `silver`) using exact "
-        "catalogue item names; and supporting traits or referenced feats in `features`. If the "
-        "excerpt gives ability score increases among named abilities (such as +2 to one and "
-        "+1 to another, or +1 to each of three), create a supporting trait feature with the "
-        "`picks` ability-score shape shown in the feature guide and reference it from the "
-        "template. When a background names a feat, reference the matching existing feat id "
-        "from the list below when there is one; otherwise reference `doc-feat-<slug>` for a "
-        "feat in the excerpt or book. You may also create one supporting trait feature per "
-        "template (feature_type \"trait\", tag \"species\" or \"background\"); keep supporting "
-        "descriptions complete because they show on the character sheet. Use only skill/stat "
-        "ids from the valid lists below in `skills`, `stats`, and `counters`; omit a field "
-        "when the excerpt is uncertain.\n"
-        "- For a feat feature, put the full rules text in `description`. Set `tag` to one of "
-        "the rule set's feat tags when one fits (D&D 2024: origin, general, fighting-style, "
-        "epic-boon, invocation, metamagic) and set `rank` to its minimum character level "
-        "(origin 1, general 4, fighting-style 1, epic-boon 19). If the excerpt plainly states "
-        "a simple unconditional bonus that the feature guide names (`level_hp_bonus`, "
-        "`attack_bonus`, `damage_bonus`, `defense_bonus`, `attacks_per_turn`, "
-        "`temporary_hit_points`, and so on), set that field; leave conditional or choice "
-        "mechanics in `description` rather than inventing fields. Do not add class or subclass "
-        "templates; they need class progression that this rule set may not support.\n"
+        "- Put the complete player-facing rules and mechanics in `description`. Fill structured "
+        "fields only when the excerpt clearly states them: template `skills`, `stats`, "
+        "`counters`, `grant` (items, silver, and options with id/label/items/silver), and "
+        "`features`; feature `picks`, effects, bonuses, tags, and rank. Use only the valid "
+        "skill, stat, counter, feature, and table ids listed below in structured fields; omit "
+        "a field when the excerpt is uncertain or the field does not fit this rule set.\n"
+        "- A template may reference an existing feature id from the lists below when the "
+        "source says it grants that feature, or a `doc-...` feature id created in the same "
+        "answer. Keep supporting trait descriptions complete because they show on the "
+        "character sheet. If a rule in the excerpt asks for a structured choice, use the "
+        "`picks` shape in the feature guide when it fits, and keep detailed rule-set-specific "
+        "mechanics in `description`.\n"
+        "- Set `tag` and `rank` from the meaning and the patterns existing features use in "
+        "the RULE SET CONTEXT. They tell this rule set's choices and advancement which options "
+        "exist; copy another rule set's tags or level numbers only if this rule set itself "
+        "uses them. If the source gives no category or rank, leave `tag` empty and `rank` 0 "
+        "unless an existing pattern clearly applies.\n"
         "- Keep optional mechanics conservative: omit `picks`, `effects`, `triggers`, and "
         "other complex fields when the excerpt does not support them or you are not sure of "
         "their exact schema. The description still makes the option selectable and readable.\n"
@@ -436,48 +566,44 @@ def _as_int(value: object, default: int = 0) -> int:
     return value
 
 
-def _normalize_tag(value: object, title: str, rank: int) -> str:
-    raw = str(value or "").strip().casefold().replace("_", "-").replace(" ", "-")
-    aliases = {
-        "origin-feat": "origin",
-        "general-feat": "general",
-        "fighting-style-feat": "fighting-style",
-        "epic-boon-feat": "epic-boon",
-        "fightingstyle": "fighting-style",
-        "epicboon": "epic-boon",
-    }
-    if raw in aliases:
-        raw = aliases[raw]
-    if raw:
-        return raw
-    lower_title = title.casefold()
-    if "epic boon" in lower_title:
-        return "epic-boon"
-    if "fighting style" in lower_title:
-        return "fighting-style"
-    if "origin" in lower_title:
-        return "origin"
-    if "general" in lower_title:
-        return "general"
-    if "invocation" in lower_title:
-        return "invocation"
-    if "metamagic" in lower_title:
-        return "metamagic"
-    if rank >= 19:
-        return "epic-boon"
-    if rank >= 4:
-        return "general"
-    return "origin"
+def _choice_key(value: str) -> str:
+    return _SLUG.sub("-", value.casefold()).strip("-")
 
 
-def _rank_for_tag(tag: str) -> int:
-    if tag == "epic-boon":
-        return 19
-    if tag == "general":
-        return 4
-    if tag in {"origin", "fighting-style", "invocation", "metamagic"}:
-        return 1
-    return 0
+def _match_known(value: object, known: Sequence[str] | set[str]) -> str:
+    """Match a model-given label to a known rule-set value, or return an empty string."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    raw_key = _choice_key(raw)
+    for candidate in sorted(set(known), key=str.casefold):
+        if candidate.casefold() == raw.casefold() or _choice_key(candidate) == raw_key:
+            return candidate
+    return ""
+
+
+def _normalize_kind(value: object, kinds: Sequence[str]) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    return _match_known(raw, kinds) or _choice_key(raw)
+
+
+def _normalize_feature_type(value: object, feature_types: Sequence[str], default: str) -> str:
+    return _match_known(value, feature_types) or default
+
+
+def _normalize_tag(value: object, known_tags: Sequence[str]) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    return _match_known(raw, known_tags) or _choice_key(raw) or raw.casefold()
+
+
+def _default_feature_type(feature_types: Sequence[str]) -> str:
+    if "trait" in feature_types:
+        return "trait"
+    return min(feature_types) if feature_types else ""
 
 
 def _clean_strings(value: object) -> list[str] | None:
@@ -566,85 +692,81 @@ def _prepare_candidates(
         for feature in rule_set.character.features.values()
     }
     existing_feature_ids = set(rule_set.character.features)
-    kinds = rule_set.character.kinds()
-    feature_types = set(rule_set.character.feature_types)
+    kinds = list(rule_set.character.kinds())
+    feature_types = sorted(rule_set.character.feature_types)
+    kind_lookup = {_choice_key(kind): kind for kind in kinds}
+    type_lookup = {_choice_key(item): item for item in feature_types}
+    known_tags = sorted(
+        {feature.tag for feature in rule_set.character.features.values() if feature.tag}
+    )
+    default_feature_type = _default_feature_type(feature_types)
     used = set(existing_keys)
     id_map: dict[str, str] = {}
     staged: list[tuple[str, str, dict[str, Any], str]] = []
-    for index, (title, raw_item) in enumerate(raw):
+    for index, (_title, raw_item) in enumerate(raw):
         data = dict(raw_item)
-        raw_type = str(data.get("type", "")).strip().casefold()
-        if raw_type in {"background", "species", "ancestry", "heritage", "race", "origin", "kit"}:
-            data.setdefault("kind", raw_type)
-            raw_type = "template"
-        if raw_type in {"feat", "talent", "fighting-style", "epic-boon", "invocation", "metamagic"}:
-            data.setdefault("feature_type", "feat")
-            data.setdefault("tag", raw_type)
-            raw_type = "feature"
-        if raw_type not in {"template", "feature"}:
+        raw_type_raw = str(data.get("type", "")).strip()
+        raw_type = _choice_key(raw_type_raw)
+        if raw_type == "template":
+            kind = "template"
+        elif raw_type == "feature":
+            kind = "feature"
+        elif raw_type in kind_lookup:
+            data.setdefault("kind", kind_lookup[raw_type])
+            kind = "template"
+        elif raw_type in type_lookup:
+            data.setdefault("feature_type", type_lookup[raw_type])
+            kind = "feature"
+        else:
             skipped.append(
-                {"type": raw_type or "unknown", "id": str(data.get("id", "")), "reason": "unsupported type"}
+                {
+                    "type": raw_type_raw.casefold() or "unknown",
+                    "id": str(data.get("id", "")),
+                    "reason": "unsupported type",
+                }
             )
             continue
-        kind = raw_type
         name = str(data.get("name", "")).strip()[:120]
         if not name:
-            failed.append({"type": kind, "id": str(data.get("id", "")), "error": "a definition needs a name"})
+            failed.append(
+                {"type": kind, "id": str(data.get("id", "")), "error": "a definition needs a name"}
+            )
             continue
         original_id = str(data.get("id", "")).strip()
         if kind == "template":
-            template_kind = str(data.get("kind", "")).strip().casefold().replace(" ", "-")
+            template_kind = _normalize_kind(data.get("kind"), kinds)
             if not template_kind:
-                lower_title = title.casefold()
-                if "background" in lower_title:
-                    template_kind = "background"
-                elif "species" in lower_title or "ancestr" in lower_title or "heritage" in lower_title:
-                    template_kind = "species"
-                elif "background" in kinds:
-                    template_kind = "background"
-                elif kinds:
+                if len(kinds) == 1:
                     template_kind = kinds[0]
                 else:
-                    template_kind = "background"
-            if "class" == template_kind and "class" in kinds:
-                skipped.append(
-                    {"type": kind, "id": original_id or name, "reason": "class templates are not supported"}
-                )
-                continue
-            data["kind"] = template_kind
-        else:
-            feature_type = str(data.get("feature_type", "")).strip().casefold()
-            if feature_type not in feature_types:
-                lower_title = title.casefold()
-                raw_tag = str(data.get("tag", "")).strip().casefold().replace("_", "-").replace(" ", "-")
-                feat_like = (
-                    "feat" in lower_title
-                    or "boon" in lower_title
-                    or "fighting style" in lower_title
-                    or raw_tag in set(_FEAT_TAGS)
-                )
-                if "feat" in feature_types and feat_like:
-                    feature_type = "feat"
-                elif "trait" in feature_types:
-                    feature_type = "trait"
-                elif feature_types:
-                    feature_type = min(feature_types)
-                else:
+                    options = ", ".join(kinds) if kinds else "none defined"
                     failed.append(
-                        {"type": kind, "id": original_id or name, "error": "the rule set has no feature types"}
+                        {
+                            "type": kind,
+                            "id": original_id or name,
+                            "error": f"a template needs a kind (valid: {options})",
+                        }
                     )
                     continue
-            data["feature_type"] = feature_type
-            tag = _normalize_tag(data.get("tag"), title, _as_int(data.get("rank"), 0))
-            data["tag"] = tag
-            rank = _as_int(data.get("rank"), -1)
-            if rank < 0:
-                rank = _rank_for_tag(tag) if feature_type == "feat" else 0
+            data["kind"] = template_kind
+        else:
+            if not default_feature_type:
+                failed.append(
+                    {
+                        "type": kind,
+                        "id": original_id or name,
+                        "error": "the rule set has no feature types",
+                    }
+                )
+                continue
+            data["feature_type"] = _normalize_feature_type(
+                data.get("feature_type"), feature_types, default_feature_type
+            )
+            data["tag"] = _normalize_tag(data.get("tag"), known_tags)
+            rank = data.get("rank", 0)
+            if isinstance(rank, bool) or not isinstance(rank, int) or rank < 0:
+                rank = 0
             data["rank"] = rank
-            if feature_type != "feat":
-                # Non-feat trait features still keep a meaningful tag, but level-up tags only
-                # matter for feats.
-                data["tag"] = tag if tag else str(data.get("tag") or "species")
         data["type"] = kind
         data["name"] = name
         description = data.get("description", "")
@@ -824,7 +946,7 @@ def _fallback_definition(
         fallback: dict[str, Any] = {
             "type": "template",
             "id": data["id"],
-            "kind": data.get("kind", "background"),
+            "kind": data.get("kind", ""),
             "name": data["name"],
             "description": data.get("description", data["name"]),
             "order": data.get("order", 100),
@@ -850,13 +972,32 @@ def _fallback_definition(
         "type": "feature",
         "id": data["id"],
         "name": data["name"],
-        "feature_type": data.get("feature_type", "trait"),
+        "feature_type": data.get("feature_type", ""),
         "description": data.get("description", ""),
     }
     for key in ("tag", "rank", "repeatable", "attacks_per_turn"):
         if key in data:
             fallback[key] = data[key]
     return fallback
+
+
+def _charge_scan(
+    engine: Engine,
+    campaign: Campaign,
+    scan_price: int,
+    document_name: str,
+) -> int:
+    if scan_price <= 0:
+        return 0
+    credit_service.charge_document(
+        engine,
+        campaign.owner_id,
+        scan_price,
+        campaign_id=campaign.id or 0,
+        note=f"character option scan of {document_name}",
+        reason=credit_service.DOCUMENT_SCAN_REASON,
+    )
+    return scan_price
 
 
 async def scan_document(
@@ -885,8 +1026,8 @@ async def scan_document(
             for item in getattr(state, "custom_content", {}).values()
             if isinstance(item, Mapping)
         }
-    chunks = select_chunks(text, sections)
-    if not chunks:
+    passages = split_passages(text, sections)
+    if not passages:
         return ScanResult(
             document_name=document_name,
             chunks=0,
@@ -897,7 +1038,7 @@ async def scan_document(
             failed=(),
             charged=0,
             note=(
-                "No character-option chapters or sections were found in this document. "
+                "This document has no readable text to scan. "
                 "The GM can still search and read it during play."
             ),
         )
@@ -912,6 +1053,50 @@ async def scan_document(
                 f"Scanning this document costs {scan_price} {noun}, but the owner has {current}."
             )
     provider, model_name = providers(campaign.model)
+    if len(passages) <= MAX_SCAN_CHUNKS:
+        selected = list(range(len(passages)))
+    else:
+        previews = _preview_passages(text, passages)
+        selection_user = (
+            f"Source document: {document_name}\n"
+            f"The document is split into {len(passages)} excerpts; previews from across it are "
+            f"below. Choose at most {MAX_SCAN_CHUNKS} excerpts most likely to contain playable "
+            "character options.\n\n" + "\n\n".join(previews)
+        )
+        selection_reply = await provider.chat(
+            model_name,
+            [
+                {"role": "system", "content": _selection_system_prompt(effective)},
+                {"role": "user", "content": selection_user},
+            ],
+            tools=[_selection_tool(len(passages))],
+        )
+        selected = _selected_indices(selection_reply, len(passages), MAX_SCAN_CHUNKS)
+        if not selected:
+            charged = _charge_scan(engine, campaign, scan_price, document_name)
+            return ScanResult(
+                document_name=document_name,
+                chunks=0,
+                sections=(),
+                candidates=0,
+                added=(),
+                skipped=0,
+                failed=(),
+                charged=charged,
+                note=(
+                    "The AI model found no excerpts likely to contain playable character "
+                    "options. The GM can still search and read this document during play."
+                ),
+            )
+    chunks = [
+        ScanChunk(
+            title=passages[index].title,
+            text=text[passages[index].start : passages[index].end],
+            start=passages[index].start,
+            end=passages[index].end,
+        )
+        for index in selected
+    ]
     system = _system_prompt(effective)
     raw_candidates: list[tuple[str, Mapping[str, Any]]] = []
     chunk_titles: list[str] = []
@@ -919,8 +1104,9 @@ async def scan_document(
         chunk_titles.append(chunk.title)
         user = (
             f"Source document: {document_name}\n"
-            f"Excerpt {index} of {len(chunks)} — section/chapter: {chunk.title}\n\n"
-            "Extract the playable character options from this excerpt.\n\n"
+            f"Excerpt {index} of {len(chunks)}. Title hint: {chunk.title}\n\n"
+            "Extract the playable character options from this excerpt. The source may use any "
+            "layout or terminology; interpret its meaning.\n\n"
             "--- EXCERPT START ---\n"
             f"{chunk.text}\n"
             "--- EXCERPT END ---"
@@ -997,17 +1183,7 @@ async def scan_document(
             added.extend(retried["added"])
             skipped.extend(retried["skipped"])
             failed.extend(retried["failed"])
-    charged = 0
-    if scan_price > 0:
-        credit_service.charge_document(
-            engine,
-            campaign.owner_id,
-            scan_price,
-            campaign_id=campaign_id,
-            note=f"character option scan of {document_name}",
-            reason=credit_service.DOCUMENT_SCAN_REASON,
-        )
-        charged = scan_price
+    charged = _charge_scan(engine, campaign, scan_price, document_name)
     return ScanResult(
         document_name=document_name,
         chunks=len(chunks),
@@ -1022,10 +1198,14 @@ async def scan_document(
 
 __all__ = [
     "EXTRACT_TOOL",
+    "MAX_PREVIEW_CHUNKS",
     "MAX_SCAN_CHUNKS",
+    "PREVIEW_CHARS",
     "SCAN_CHUNK_CHARS",
+    "SELECT_TOOL_NAME",
     "ScanChunk",
+    "ScanPassage",
     "ScanResult",
     "scan_document",
-    "select_chunks",
+    "split_passages",
 ]

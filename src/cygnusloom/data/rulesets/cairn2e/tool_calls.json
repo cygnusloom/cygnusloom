@@ -11,7 +11,7 @@
         "wil": "willpower"
       }
     },
-    "description": "Create a monster NPC in the world. Give a template to start from a bestiary statblock (see search_monster), and any value you give replaces the template's. A creature named exactly like a statblock uses that statblock and gives no stats of its own; set force to create a custom creature with that name instead. Without a statblock, give a description and every stat: hit_points, strength, dexterity, and willpower are required. Attacks replace the template's attacks when given.",
+    "description": "Create a monster NPC in the world. Give a template to start from a bestiary statblock (see search_monster), or leave it out and give a description plus every stat from a statblock in an uploaded source document: hit_points, strength, dexterity, and willpower are required. Any value you give replaces the template's. A creature named exactly like a statblock uses that statblock and gives no stats of its own; set force to create a custom creature with that name instead. Attacks replace the template's attacks when given; attacks_per_action replaces its attack count. A source document may use any layout or terminology; interpret its statblock into these fields.",
     "parameters": {
       "properties": {
         "name": {

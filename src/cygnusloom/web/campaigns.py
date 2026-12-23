@@ -1983,7 +1983,11 @@ async def scan_campaign_document(request: Request, campaign_id: int, document_id
             request, user, campaign_id, 502, f"The character-option scan failed: {exc}"
         )
     if not result.chunks:
-        _flash(request, result.note or "No character-option sections were found.")
+        note = result.note or "No character-option excerpts were found."
+        if result.charged:
+            credit_noun = "credit" if result.charged == 1 else "credits"
+            note = f"{note} Charged {result.charged} {credit_noun}."
+        _flash(request, note)
         return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
     parts = [
         (

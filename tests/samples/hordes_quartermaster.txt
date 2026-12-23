@@ -1,0 +1,5 @@
+Quartermaster is a playbook for someone who keeps a crew supplied when the supply lines have already failed. You might have run a depot desk before the collapse, or learned to forage and trade from a family that moved between camps. Either way you know that a missing box of nails can stop a job as surely as a broken axle.
+
+Your training covers counting, negotiating, and spotting a bad crate before it is opened. You can stretch a week of rations into ten days with careful portions, and you know which local plants and scraps are worth carrying.
+
+Requisition: Once per job, when the crew needs a common tool, part, or a small amount of fuel that could plausibly be found in the area, describe where you look and make a Know-How check. On a success, you find or trade for one such item without spending the crew's remaining cash. On a failure, you find it but mark a complication with the supplier or the place you searched.

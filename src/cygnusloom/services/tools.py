@@ -1242,11 +1242,21 @@ def _bound_arguments(tool: ToolCall, arguments: Mapping[str, Any]) -> dict[str, 
         tool.rename.get(name, name): value for name, value in arguments.items() if name not in built
     }
     for name, value in tool.bind.items():
-        call_arguments[name] = (
-            {key: arguments.get(source) for key, source in value.items()}
-            if isinstance(value, Mapping)
-            else value
-        )
+        if not isinstance(value, Mapping):
+            call_arguments[name] = value
+            continue
+        direct = arguments.get(name)
+        if isinstance(direct, Mapping):
+            # A schema object may be built both directly and from flat shorthand fields. Keep
+            # the direct map, and let supplied shorthand fields replace matching keys.
+            merged = dict(direct)
+            for key, source in value.items():
+                mapped = arguments.get(source)
+                if mapped is not None:
+                    merged[key] = mapped
+            call_arguments[name] = merged
+        else:
+            call_arguments[name] = {key: arguments.get(source) for key, source in value.items()}
     return call_arguments
 
 

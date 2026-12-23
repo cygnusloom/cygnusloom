@@ -941,14 +941,15 @@
     "type": "tool_call",
     "id": "create_monster",
     "extends": "core:tool_call/create_monster",
-    "description": "Create a creature from the bestiary and place it at a location. Give the template id (use search_monster to find it) and any changes to its stats, armor, or attacks.",
+    "description": "Create a creature from the bestiary or from a statblock read from an uploaded source document, and place it at a location. Give the bestiary template id (use search_monster to find it) and any changes to its stats, armor, attacks, or attached rules, or leave template out and give the source statblock's printed stats, armor, attacks, attacks_per_action, and description when search_monster has no match.",
     "parameters": {
       "properties": {
         "stats": {
           "type": "object",
           "additionalProperties": {
             "type": "integer"
-          }
+          },
+          "description": "Its stat sheet by stat id, required without a template: str, dex, con, int, wis, cha, hp, attack_bonus, and castings, plus any derived stats the source lists. Values you give replace the template's. If a required stat id is missing, the error names the ids to use."
         },
         "armor": {
           "maximum": 30
@@ -997,8 +998,7 @@
       },
       "required": [
         "name",
-        "location",
-        "template"
+        "location"
       ]
     }
   },

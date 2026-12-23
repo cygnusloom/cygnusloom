@@ -495,11 +495,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "effects": [{"op": "armor", "delta": 1}],
         },
         [
-            "An ability-score choice such as D&D's background +2/+1 or +1/+1/+1 is a "
-            "supporting trait feature with `picks`: `[{\"id\": \"scores\", \"kind\": \"stat\", "
+            "A choice that increases ability scores among named stats is a supporting trait "
+            "feature with `picks`: `[{\"id\": \"scores\", \"kind\": \"stat\", "
             "\"label\": \"Abilities\", \"grant\": \"score\", \"amount\": 1, \"count\": 3, "
             "\"max_value\": 20, \"choices\": [stat ids], \"patterns\": [[1, 1, 1], [2, 1]]}]`; "
-            "reference that feature from the template.",
+            "reference that feature from the template. Use the stat ids and value range this "
+            "rule set defines.",
             "`effects` are creation-time ops, not the generic effect ops: `stat` (`id`, "
             "`delta`, optional integer `cap`), `skill` (`id`, `delta`), `counter` (`id`, "
             "`delta`), `armor` (`delta`), and `note` (`text`). They run once when the "
@@ -516,10 +517,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "`learn_spells`, `always_prepared`, `free_cast`, `requires_feature`, `min_level`, "
             "`armor_training`, `weapon_training`, `tool_training`, `mastery_options`, "
             "`temporary_immunities`, `defense_floor`, and `weapon_bonus`.",
-            "A feat-level-up option is a feature with `feature_type` naming the rule set's "
-            "feat type and `tag` matching the level-up tag (D&D's are `origin`, `general`, "
-            "`fighting-style`, `epic-boon`, `invocation`, and `metamagic`); `rank` sets its "
-            "minimum character level.",
+            "A feature offered during advancement is a feature with `feature_type`, `tag`, "
+            "and `rank` matching the pattern this rule set's existing features use. Read the "
+            "rule set's context rather than copying another rule set's tags or rank scale.",
             "`feature_type`, `rules`, `imposes`, `resource_counter`, and pick references "
             "must match ids the rule set defines.",
         ],
@@ -668,9 +668,8 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "loads, so use names from the rule set's item list when you want an item to bind "
             "to its mechanics.",
             "`feat_picks` offers features from the effective rule set by `feature_type`, `tag` "
-            "or `tags`, and `max_rank`. Custom feats with the rule set's level-up tags "
-            "therefore become selectable at level up in rule sets that use tag-based feat "
-            "picks, such as D&D 2024.",
+            "or `tags`, and `max_rank`. A rule set that uses tag-based advancement picks can "
+            "therefore select custom features whose tag and rank match its existing options.",
             "Do not use a `classes` field; list compatible template kinds and ids under "
             "`compatible_with`.",
         ],

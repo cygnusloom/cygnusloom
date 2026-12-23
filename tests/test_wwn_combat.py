@@ -44,7 +44,7 @@ from cygnusloom.services.events import (
     name_key,
     record,
 )
-from cygnusloom.services.tools import Ask, RollAnswer, ToolRequest, run_tool
+from cygnusloom.services.tools import Ask, RollAnswer, ToolRequest, ToolRun, run_tool
 from cygnusloom.services.views import scene_view
 from cygnusloom.services.world import WorldTools
 from tests.conftest import content_library, csrf_token
@@ -2004,6 +2004,50 @@ def test_stage_encounter_returns_the_roster_combat_stats(client_factory):
     assert "HP 6/6" in stats
     assert "Armor: 12" in stats
     assert "hook" in stats
+
+
+def test_create_monster_tool_accepts_a_source_statblock_without_a_template(client_factory):
+    _client, _campaign_id, tools = _wwn_campaign(client_factory)
+    tools.create_location(YARD, "Cobbles around a dry well.")
+    request = ToolRequest(
+        id="call-doc-statblock",
+        name="create_monster",
+        arguments=json.dumps(
+            {
+                "name": "Ash Hound",
+                "location": handle_for(tools, YARD),
+                "description": "A lean hunting beast with a smouldering coat.",
+                "stats": {
+                    "str": 12,
+                    "dex": 14,
+                    "con": 14,
+                    "int": 3,
+                    "wis": 10,
+                    "cha": 3,
+                    "hp": 9,
+                    "attack_bonus": 3,
+                    "castings": 0,
+                },
+                "armor": 13,
+                "attacks": [{"name": "Bite", "dice": "1d6"}],
+                "attacks_per_action": 2,
+            }
+        ),
+    )
+    run = asyncio.run(
+        run_tool(
+            WWN.tool_calls,
+            request,
+            None,
+            ctx=SimpleNamespace(world=tools),
+        )
+    )
+    assert isinstance(run, ToolRun), run
+    result = json.loads(run.output)
+    assert result["stats"]["hp"] == 9
+    assert result["armor"] == 13
+    assert result["attacks"] == {"Bite": "1d6"}
+    assert result["attacks_per_action"] == 2
 
 
 def test_negative_shock_is_clamped_to_zero() -> None:

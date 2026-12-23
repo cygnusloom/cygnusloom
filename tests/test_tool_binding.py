@@ -564,3 +564,25 @@ def test_a_bound_tool_builds_an_object_from_flat_arguments():
             "stats": {"hp": 3, "str": 6, "dex": None, "wil": None},
         }
     ]
+
+
+def test_a_bound_tool_merges_a_direct_object_with_flat_arguments():
+    tool = content_library().rule_sets["cairn2e"].tool_calls["create_monster"]
+    world = _MonsterWorld()
+    _run(
+        tool,
+        {
+            "name": "Wolf",
+            "location": "Ford",
+            "stats": {"hp": 3, "str": 8, "wil": 5},
+            "strength": 6,
+        },
+        _context(world),
+    )
+    assert world.calls == [
+        {
+            "name": "Wolf",
+            "location": "Ford",
+            "stats": {"hp": 3, "str": 6, "wil": 5},
+        }
+    ]

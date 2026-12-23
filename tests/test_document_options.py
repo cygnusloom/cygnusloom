@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from cygnusloom.db.models import Campaign, CampaignDocument, CreditEntry, LlmModel, User
+from cygnusloom.llm.base import ChatReply, ToolRequest
+from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.rules import dnd_srd_2024
-from cygnusloom.services import credits, custom_content, documents, level_up
-from cygnusloom.services.document_options import select_chunks
+from cygnusloom.services import credits, custom_content, level_up
+from cygnusloom.services.document_options import (
+    MAX_SCAN_CHUNKS,
+    SELECT_TOOL_NAME,
+    TOOL_NAME,
+    split_passages,
+)
+from cygnusloom.services.documents import DocumentSection
 from cygnusloom.services.events import load_state
 from tests.conftest import csrf_token
 from tests.factories import (
@@ -61,11 +71,13 @@ def _set_price(app: FastAPI, model_id: str, price: int) -> None:
         session.commit()
 
 
-def _add_document(client: TestClient, campaign_id: int, text: str) -> int:
+def _add_document(
+    client: TestClient, campaign_id: int, text: str, filename: str = "options.md"
+) -> int:
     response = client.post(
         f"/campaigns/{campaign_id}/documents",
         data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
-        files={"file": ("options.md", text.encode("utf-8"), "text/markdown")},
+        files={"file": (filename, text.encode("utf-8"), "text/markdown")},
         follow_redirects=False,
     )
     assert response.status_code == 303, response.text
@@ -77,6 +89,50 @@ def _add_document(client: TestClient, campaign_id: int, text: str) -> int:
         ).first()
         assert row is not None
         return row.id or 0
+
+
+def _sample(filename: str) -> str:
+    return (Path(__file__).parent / "samples" / filename).read_text(encoding="utf-8")
+
+
+def _script_scan_provider(
+    fake: FakeProvider,
+    options: list[dict],
+    *,
+    selected: list[int] | None = None,
+) -> list[tuple[list[dict], list[str]]]:
+    """Script a scan: selection returns `selected` (1-based), extraction returns options."""
+    calls: list[tuple[list[dict], list[str]]] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        calls.append((messages, names))
+        if SELECT_TOOL_NAME in names:
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="select",
+                        name=SELECT_TOOL_NAME,
+                        arguments=json.dumps({"chunks": list(selected or [])}),
+                    ),
+                ),
+            )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps(
+                        {"options": [{"definition": option} for option in options]}
+                    ),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    return calls
 
 
 def _document_with_options(options: list[dict], heading: str = "# Chapter 4: Character Origins") -> str:
@@ -264,7 +320,7 @@ def test_a_scan_keeps_ai_extracted_background_mechanics_and_feat_links(
     assert "feature-choice-doc-background-guard-asi-scores-mode" in creation
 
 
-def test_a_document_without_option_sections_costs_nothing_and_does_not_scan(
+def test_a_document_with_no_options_is_still_a_charged_model_scan(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ):
     client = signed_in_client(client_factory)
@@ -280,15 +336,16 @@ def test_a_document_without_option_sections_costs_nothing_and_does_not_scan(
     credits.set_balance(app.state.engine, user.id, 20, reason="admin")
     status, page = _scan(client, campaign_id, document_id)
     assert status == 200
-    assert "No character-option chapters" in page
-    assert _account(app).credit_balance == 20
+    assert "added no new options" in page
+    assert "Charged 1 credit" in page
+    assert _account(app).credit_balance == 19
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
         assert state.custom_content == {}
         entry = session.exec(
             select(CreditEntry).where(CreditEntry.reason == credits.DOCUMENT_SCAN_REASON)
-        ).first()
-        assert entry is None
+        ).one()
+    assert entry.delta == -1
 
 
 def test_a_scan_costs_one_reply_and_charges_the_owner(
@@ -363,29 +420,276 @@ def test_a_malformed_option_falls_back_to_a_minimal_valid_definition(
     assert "feature:doc-feat-broken" in state.custom_content
 
 
-def test_select_chunks_prefers_origin_and_feat_chapters_and_skips_bestiaries():
+def test_split_passages_covers_arbitrary_text_without_structure_assumptions():
     text = (
-        "# Chapter 3: Character Classes\n\n"
-        + "class text " * 100
-        + "\n# Chapter 4: Character Origins\n\n"
-        + "species and background text " * 100
-        + "\n# Chapter 5: Feats\n\n"
-        + "feat text " * 100
-        + "\n# Chapter 7: Spells\n\n"
-        + "spell text " * 100
+        "Monster notes describe claws, hides, and hunting grounds. " * 30
+        + "\n\n"
+        + "A quiet village background explains who a character was before. " * 30
     )
+    passages = split_passages(text, [], chunk_chars=300)
+    assert len(passages) > 1
+    assert passages[0].start == 0
+    assert passages[-1].end == len(text.rstrip())
+    covered = " ".join(text[passage.start : passage.end] for passage in passages)
+    assert "Monster notes" in covered
+    assert "quiet village background" in covered
+    assert all(passage.title for passage in passages)
+
+
+def test_split_passages_treats_section_titles_as_hints_not_filters():
+    first = "A bestiary and rules chapter with no playable choices at all. " * 30
+    second = "A chapter about something else entirely, still worth reading. " * 30
+    text = f"# Weird Heading One\n\n{first}\n\n# Another Heading\n\n{second}"
     sections = [
-        documents.DocumentSection("Chapter 3: Character Classes", 0),
-        documents.DocumentSection("Chapter 4: Character Origins", text.index("# Chapter 4")),
-        documents.DocumentSection("Chapter 5: Feats", text.index("# Chapter 5")),
-        documents.DocumentSection("Chapter 7: Spells", text.index("# Chapter 7")),
+        DocumentSection("Weird Heading One", 0),
+        DocumentSection("Another Heading", text.index("# Another Heading")),
     ]
-    chunks = select_chunks(text, sections)
-    assert chunks
-    assert all(chunk.title in {"Chapter 4: Character Origins", "Chapter 5: Feats"} for chunk in chunks)
-    assert any("species and background" in chunk.text for chunk in chunks)
-    assert any("feat text" in chunk.text for chunk in chunks)
-    assert not any("spell text" in chunk.text for chunk in chunks)
-    beast = "# Introduction: How to Use a Monster\n\n" + "monster text " * 100
-    beast_sections = [documents.DocumentSection("Introduction: How to Use a Monster", 0)]
-    assert select_chunks(beast, beast_sections) == []
+    passages = split_passages(text, sections, chunk_chars=1000)
+    assert len(passages) > 1
+    hints = {title for passage in passages for title in passage.section_titles}
+    assert {"Weird Heading One", "Another Heading"} <= hints
+    covered = " ".join(text[passage.start : passage.end] for passage in passages)
+    assert "no playable choices" in covered
+    assert "something else entirely" in covered
+
+
+@pytest.mark.parametrize(
+    (
+        "rule_set_id",
+        "world_template",
+        "sample",
+        "options",
+        "expected_keys",
+        "prompt_checks",
+    ),
+    [
+        (
+            "cairn2e",
+            "twin-lakes",
+            "cairn2e_bellringer.txt",
+            [
+                {
+                    "type": "template",
+                    "id": "doc-background-bellringer",
+                    "kind": "Background",
+                    "name": "Bellringer",
+                    "description": "A tower keeper who hears trouble before it starts.",
+                    "features": ["doc-trait-steady-hands"],
+                },
+                {
+                    "type": "feature",
+                    "id": "doc-trait-steady-hands",
+                    "name": "Steady Hands",
+                    "feature_type": "Trait",
+                    "tag": "knack",
+                    "rank": 0,
+                    "description": "Once per watch, brace a fall or jammed mechanism.",
+                },
+            ],
+            ("template:doc-background-bellringer", "feature:doc-trait-steady-hands"),
+            ("Rule set: Cairn 2e", "Valid stat ids: dex, hp, str, wil", "- background:"),
+        ),
+        (
+            "worldswithoutnumber",
+            "unwritten-world",
+            "wwn_lantern_bearer.txt",
+            [
+                {
+                    "type": "template",
+                    "id": "doc-kit-lantern-bearer",
+                    "kind": "Kit",
+                    "name": "Lantern Bearer",
+                    "description": "A caravan guide who reads the dark road by lamplight.",
+                    "features": ["doc-feat-ember-sight"],
+                },
+                {
+                    "type": "feature",
+                    "id": "doc-feat-ember-sight",
+                    "name": "Ember Sight",
+                    "feature_type": "Feat",
+                    "tag": "High",
+                    "rank": 0,
+                    "description": "Spend Effort to see heat and motion around a flame.",
+                },
+            ],
+            ("template:doc-kit-lantern-bearer", "feature:doc-feat-ember-sight"),
+            (
+                "Rule set: Worlds Without Number",
+                "- kit:",
+                "attack_bonus, castings",
+                "high (rank",
+            ),
+        ),
+        (
+            "hordes",
+            "unwritten-apocalypse",
+            "hordes_quartermaster.txt",
+            [
+                {
+                    "type": "template",
+                    "id": "doc-playbook-quartermaster",
+                    "kind": "Playbook",
+                    "name": "Quartermaster",
+                    "description": "A playbook for keeping a crew supplied.",
+                    "features": ["doc-trait-requisition"],
+                },
+                {
+                    "type": "feature",
+                    "id": "doc-trait-requisition",
+                    "name": "Requisition",
+                    "feature_type": "Trait",
+                    "tag": "Knowledge",
+                    "rank": 0,
+                    "description": "Once per job, find a common tool or part in the area.",
+                },
+            ],
+            ("template:doc-playbook-quartermaster", "feature:doc-trait-requisition"),
+            (
+                "Rule set: Hordes",
+                "- playbook:",
+                "Valid stat ids: grit, know_how, presence, reflexes, wits",
+                "knowledge (rank",
+            ),
+        ),
+        (
+            "academia-arcana",
+            "unwritten-academy",
+            "academia_arcana_chronomancy.txt",
+            [
+                {
+                    "type": "template",
+                    "id": "doc-playbook-timekeeper",
+                    "kind": "Playbook",
+                    "name": "Timekeeper",
+                    "description": "A student who measures moments and their echoes.",
+                    "features": ["doc-subject-chronomancy"],
+                },
+                {
+                    "type": "feature",
+                    "id": "doc-subject-chronomancy",
+                    "name": "Chronomancy",
+                    "feature_type": "Subject",
+                    "tag": "Divination",
+                    "rank": 1,
+                    "description": "The study of moments and the echoes left by events.",
+                },
+                {
+                    "type": "feature",
+                    "id": "doc-enchantment-borrowed-second",
+                    "name": "Borrowed Second",
+                    "feature_type": "Enchantment",
+                    "tag": "Enchantments",
+                    "rank": 1,
+                    "description": "Reroll one failed check once per scene, then repay the moment.",
+                },
+            ],
+            (
+                "template:doc-playbook-timekeeper",
+                "feature:doc-subject-chronomancy",
+                "feature:doc-enchantment-borrowed-second",
+            ),
+            (
+                "Rule set: Academia Arcana",
+                "- playbook:",
+                "Valid stat ids: alchemy, charm, cunning, practice, theory",
+                "Valid feature types: enchantment, feat, potion, spell, subject, trait",
+            ),
+        ),
+    ],
+)
+def test_document_scans_use_each_rulesets_own_character_model(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+    rule_set_id: str,
+    world_template: str,
+    sample: str,
+    options: list[dict],
+    expected_keys: tuple[str, ...],
+    prompt_checks: tuple[str, ...],
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, world_template=world_template, rule_set=rule_set_id
+    )
+    document_id = _add_document(client, campaign_id, _sample(sample), filename=sample)
+    calls = _script_scan_provider(fake, options)
+    status, page = _scan(client, campaign_id, document_id)
+    assert status == 200
+    assert "added" in page
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    for key in expected_keys:
+        assert key in state.custom_content
+    assert calls[-1][1] == [TOOL_NAME]
+    system = calls[-1][0][0]["content"]
+    user = calls[-1][0][1]["content"]
+    for expected in prompt_checks:
+        assert expected in system
+    assert "D&D 2024" not in system
+    markers = ("Steady Hands", "Ember Sight", "Requisition", "Chronomancy")
+    assert any(marker in user for marker in markers)
+
+
+def test_a_large_document_lets_the_model_select_excerpts_to_extract(
+    app: FastAPI, client_factory: Callable[[], TestClient], fake: FakeProvider
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    paragraphs = [
+        (
+            "EMBER KIT "
+            if index == 9
+            else f"FILLER SEGMENT {index} "
+        )
+        + ("quiet road and empty hills " * 400)
+        for index in range(12)
+    ]
+    text = "\n\n".join(paragraphs)
+    passages = split_passages(text)
+    assert len(passages) > MAX_SCAN_CHUNKS
+    selected = next(
+        passage.index + 1
+        for passage in passages
+        if "EMBER KIT" in text[passage.start : passage.end]
+    )
+    document_id = _add_document(client, campaign_id, text)
+    calls = _script_scan_provider(fake, _options(), selected=[selected])
+    status, page = _scan(client, campaign_id, document_id)
+    assert status == 200
+    assert "added 3" in page
+    assert calls[0][1] == [SELECT_TOOL_NAME]
+    assert calls[1][1] == [TOOL_NAME]
+    selection_system = calls[0][0][0]["content"]
+    selection_user = calls[0][0][1]["content"]
+    extraction_user = calls[1][0][1]["content"]
+    assert "Template kinds available" in selection_system
+    assert "EMBER KIT" in selection_user
+    assert "FILLER SEGMENT" in selection_user
+    assert "EMBER KIT" in extraction_user
+    assert "FILLER SEGMENT 0" not in extraction_user
+
+
+def test_a_large_document_with_no_selected_excerpts_is_still_charged(
+    app: FastAPI, client_factory: Callable[[], TestClient], fake: FakeProvider
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    text = "\n\n".join(
+        f"FILLER SEGMENT {index} " + ("quiet road and empty hills " * 450)
+        for index in range(12)
+    )
+    document_id = _add_document(client, campaign_id, text)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 20, reason="admin")
+    calls = _script_scan_provider(fake, _options(), selected=[])
+    status, page = _scan(client, campaign_id, document_id)
+    assert status == 200
+    assert calls[0][1] == [SELECT_TOOL_NAME]
+    assert "found no excerpts" in page
+    assert "Charged 1 credit" in page
+    assert _account(app).credit_balance == 19
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert state.custom_content == {}

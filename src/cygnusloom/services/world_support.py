@@ -1838,7 +1838,7 @@ def create_monster(
     if unknown:
         raise InvalidInput("unknown stats: " + ", ".join(unknown))
     missing = [
-        spec.stats[key].name
+        f"{spec.stats[key].name} ({key})"
         for key in spec.stats
         if key not in merged and spec.stats[key].derived is None
     ]

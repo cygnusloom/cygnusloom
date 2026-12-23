@@ -230,17 +230,28 @@ def test_tool_specs_match_the_enabled_catalog_for_each_step(rule_set_id: str) ->
     assert offered(review_step=True) == review
 
 
-# The core create_monster schema owns only the fields both combat rule sets share. Each rule set
-# adds its own stat model and attack shape; these explicit sets keep a future core edit from
-# silently dropping a source-specific field.
-MONSTER_CORE_PROPERTIES = {"name", "location", "description", "template", "armor", "force"}
+# The core create_monster schema owns the generic statblock fields every combat rule set can
+# use, including document statblocks. Each rule set adds only its stat shorthand and ruleset
+# specific attack fields; these explicit sets keep a future core edit from silently dropping a
+# source-specific field.
+MONSTER_CORE_PROPERTIES = {
+    "name",
+    "location",
+    "description",
+    "template",
+    "stats",
+    "armor",
+    "attacks",
+    "attacks_per_action",
+    "force",
+}
 MONSTER_EXTRA_PROPERTIES = {
-    "cairn2e": {"hit_points", "strength", "dexterity", "willpower", "attacks", "detachment"},
-    "worldswithoutnumber": {"stats", "attacks", "rules"},
+    "cairn2e": {"hit_points", "strength", "dexterity", "willpower", "detachment"},
+    "worldswithoutnumber": {"rules"},
 }
 MONSTER_REQUIRED = {
     "cairn2e": ["name", "location"],
-    "worldswithoutnumber": ["name", "location", "template"],
+    "worldswithoutnumber": ["name", "location"],
 }
 
 
@@ -251,6 +262,8 @@ def test_create_monster_is_one_core_tool_with_ruleset_extensions() -> None:
     assert core.requires == ("combat",)
     assert set(core.parameters["properties"]) == MONSTER_CORE_PROPERTIES
     assert core.parameters["required"] == ["name", "location"]
+    assert core.parameters["properties"]["stats"]["type"] == "object"
+    assert core.parameters["properties"]["attacks"]["items"]["additionalProperties"] is True
 
     for rule_set_id, extra in MONSTER_EXTRA_PROPERTIES.items():
         call = library.rule_sets[rule_set_id].tool_calls["create_monster"]
@@ -284,7 +297,7 @@ def test_create_monster_keeps_each_rulesets_stat_model() -> None:
         }
     }
 
-    # The two attack shapes only overlap on a name and dice, so neither is in the core base.
+    # Each ruleset keeps its own attack shape while the core schema offers a generic one.
     assert set(cairn_properties["attacks"]["items"]["properties"]) == {
         "name",
         "dice",
@@ -299,16 +312,20 @@ def test_create_monster_keeps_each_rulesets_stat_model() -> None:
         "reach",
         "ranges",
     }
-    assert "required" not in wwn_properties["attacks"]["items"]
+    assert wwn_properties["attacks"]["items"]["required"] == ["name", "dice"]
 
-    # WWN takes one stats map and a template, with its own armor cap and force default.
-    assert wwn_properties["stats"] == {
-        "type": "object",
-        "additionalProperties": {"type": "integer"},
-    }
-    assert wwn_properties["armor"] == {"type": "integer", "minimum": 0, "maximum": 30}
-    assert wwn_properties["force"] == {"type": "boolean", "default": False}
+    # WWN takes one stats map with its own ids and now allows custom creatures without a
+    # template, with its own armor cap and force default.
+    assert wwn_properties["stats"]["type"] == "object"
+    assert wwn_properties["stats"]["additionalProperties"] == {"type": "integer"}
+    assert "castings" in wwn_properties["stats"]["description"]
+    assert wwn_properties["armor"]["type"] == "integer"
+    assert wwn_properties["armor"]["minimum"] == 0
+    assert wwn_properties["armor"]["maximum"] == 30
+    assert wwn_properties["force"]["type"] == "boolean"
+    assert wwn_properties["force"]["default"] is False
     assert wwn_properties["rules"]["items"] == {"type": "string"}
+    assert "attacks_per_action" in wwn_properties
     assert wwn.bind == {}
 
 
