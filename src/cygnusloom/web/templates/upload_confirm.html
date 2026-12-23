@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <section class="card narrow upload-confirm">
+    <h1>{{ heading }}</h1>
+    <p class="muted">Check the files and the charge before uploading. Nothing has been stored or charged yet.</p>
+    <ul class="source-document-list">
+      {% for document in documents %}
+      <li class="source-document-row">
+        <div class="source-document-info">
+          <strong>{{ document.name }}</strong>
+          <span class="muted">{% if document.kind == "pdf" %}PDF{% elif document.kind == "markdown" %}Markdown{% else %}Text{% endif %} · {{ "{:,}".format(document.characters) }} characters{% if document.pages %} · {{ "{:,}".format(document.pages) }} pages{% endif %}</span>
+        </div>
+        <span class="upload-confirm-cost">{{ document.credits }} credit{{ "" if document.credits == 1 else "s" }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="upload-confirm-total">Total: <strong>{{ total }} credit{{ "" if total == 1 else "s" }}</strong>. Your balance is {{ balance }} credit{{ "" if balance == 1 else "s" }}; {{ remaining }} credit{{ "" if remaining == 1 else "s" }} will remain.</p>
+    <form method="post" action="{{ action }}" class="upload-confirm-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_token" value="{{ token }}">
+      <input type="hidden" name="confirm_upload" value="1">
+      {% for field, value in fields.items() %}
+      <input type="hidden" name="{{ field }}" value="{{ value }}">
+      {% endfor %}
+      <div class="dialog-actions">
+        <button type="submit" data-busy-label="{{ busy_label }}">{{ submit_label }}</button>
+        <a class="button secondary" href="{{ cancel_url }}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

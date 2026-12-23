@@ -15,6 +15,9 @@ import json
 import logging
 import math
 import re
+import secrets
+import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -47,6 +50,12 @@ CHARACTERS_PER_CREDIT = 100_000
 READ_LENGTH = 6000
 MAX_READ_LENGTH = 20000
 SEARCH_RESULTS = 8
+# A quote keeps the extracted files on the server until its upload is confirmed, so the browser
+# does not send them again and the charge covers exactly what was priced. The store is small and
+# short-lived; abandoned quotes are dropped after the TTL or when newer ones need the room.
+PENDING_TTL_SECONDS = 2 * 60 * 60
+PENDING_MAX_UPLOADS = 16
+PENDING_MAX_CHARACTERS = 100_000_000
 # How far around a query word another query word may sit and still share a passage's score.
 _SEARCH_WINDOW = 260
 _SEARCH_TERM = re.compile(r"[^\W_]+", re.UNICODE)
@@ -169,6 +178,52 @@ class DocumentPricing:
             fee = "credit" if self.per_100k == 1 else "credits"
             return f"the greater of {by_replies} or {self.per_100k} {fee} per 100,000 characters"
         return f"{by_replies} per document"
+
+
+@dataclass(frozen=True)
+class QuotedDocument:
+    """One file of an upload quote: what was read and what storing it will cost."""
+
+    name: str
+    kind: str
+    characters: int
+    pages: int
+    credits: int
+
+
+@dataclass(frozen=True)
+class DocumentQuote:
+    """The exact cost of uploading a set of prepared documents before anything is charged."""
+
+    documents: tuple[QuotedDocument, ...]
+    total: int
+    balance: int
+    reply_price: int
+    pricing: DocumentPricing
+
+    @property
+    def free(self) -> bool:
+        return self.total == 0
+
+    @property
+    def affordable(self) -> bool:
+        return self.total <= self.balance
+
+
+@dataclass(frozen=True)
+class PendingUpload:
+    """A quoted upload held until the person confirms its price. `campaign_id` is None for a
+    new campaign, which does not exist yet."""
+
+    token: str
+    owner_id: int
+    campaign_id: int | None
+    entries: tuple[tuple[str, DocumentText], ...]
+    created_at: float
+
+
+_PENDING_LOCK = threading.Lock()
+_PENDING: dict[str, PendingUpload] = {}
 
 
 def prepare(filename: str, data: bytes) -> DocumentText:
@@ -418,12 +473,33 @@ def document_credits(
 ) -> int:
     """The upload's price after the campaign's model and the owner's exemption are applied.
     A free model or an exempt account makes the document free, exactly like a reply."""
-    reply_price = credit_service.model_price(engine, campaign.model)
+    return document_credits_for(
+        engine,
+        settings,
+        campaign.owner_id,
+        campaign.model,
+        chars,
+        force_charges=campaign.force_credit_charges,
+    )
+
+
+def document_credits_for(
+    engine: Engine,
+    settings: Settings | None,
+    owner_id: int,
+    model_id: str,
+    chars: int,
+    *,
+    force_charges: bool = False,
+) -> int:
+    """One document's price for an account and model. A new campaign has no campaign row yet,
+    so its price is worked out from the owner and the chosen model."""
+    reply_price = credit_service.model_price(engine, model_id)
     if reply_price <= 0:
         return 0
-    if credit_service.is_exempt(engine, settings, campaign):
+    if credit_service.is_exempt_user(engine, settings, owner_id, force_charges=force_charges):
         return 0
-    return document_pricing(engine, campaign.model).price(chars, reply_price)
+    return document_pricing(engine, model_id).price(chars, reply_price)
 
 
 def document_pricing(engine: Engine, model_id: str) -> DocumentPricing:
@@ -443,6 +519,127 @@ def document_pricing(engine: Engine, model_id: str) -> DocumentPricing:
     if row is None:
         return DocumentPricing()
     return DocumentPricing(mode=row[0], multiple=int(row[1]), per_100k=int(row[2]))
+
+
+def quote_documents(
+    engine: Engine,
+    settings: Settings | None,
+    owner_id: int,
+    model_id: str,
+    documents: Sequence[tuple[str, DocumentText]],
+    *,
+    force_charges: bool = False,
+) -> DocumentQuote:
+    """Price prepared documents without storing or charging anything. The quote uses the same
+    pricing as `add_documents`, so what the person confirms is what gets charged."""
+    pricing = document_pricing(engine, model_id)
+    reply_price = credit_service.model_price(engine, model_id)
+    exempt = reply_price <= 0 or credit_service.is_exempt_user(
+        engine, settings, owner_id, force_charges=force_charges
+    )
+    quoted = tuple(
+        QuotedDocument(
+            name=name,
+            kind=prepared.kind,
+            characters=len(prepared.text),
+            pages=prepared.pages,
+            credits=0 if exempt else pricing.price(len(prepared.text), reply_price),
+        )
+        for name, prepared in documents
+    )
+    return DocumentQuote(
+        documents=quoted,
+        total=sum(document.credits for document in quoted),
+        balance=credit_service.balance(engine, owner_id),
+        reply_price=reply_price,
+        pricing=pricing,
+    )
+
+
+def shortfall_message(total: int, balance: int, count: int) -> str:
+    """The refusal shared by an upload quote and the final charge when the balance is short."""
+    noun = "credit" if total == 1 else "credits"
+    subject = "that source document" if count == 1 else "those source documents"
+    return (
+        f"{subject} would cost {total} {noun}, but the owner has {balance}. "
+        "An administrator can add credits."
+    )
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def _prune_pending(now: float) -> None:
+    """Drop expired quotes. The caller holds `_PENDING_LOCK`."""
+    for token, pending in list(_PENDING.items()):
+        if now - pending.created_at > PENDING_TTL_SECONDS:
+            del _PENDING[token]
+
+
+def _evict_oldest_pending() -> None:
+    oldest = min(_PENDING, key=lambda token: _PENDING[token].created_at)
+    del _PENDING[oldest]
+
+
+def _pending_characters() -> int:
+    return sum(
+        len(prepared.text) for pending in _PENDING.values() for _name, prepared in pending.entries
+    )
+
+
+def hold_upload(
+    owner_id: int,
+    campaign_id: int | None,
+    documents: Sequence[tuple[str, DocumentText]],
+) -> PendingUpload:
+    """Keep extracted documents under a random token until their quoted price is confirmed."""
+    entries = tuple((name, prepared) for name, prepared in documents)
+    characters = sum(len(prepared.text) for _name, prepared in entries)
+    token = secrets.token_urlsafe(24)
+    now = _now()
+    with _PENDING_LOCK:
+        _prune_pending(now)
+        while len(_PENDING) >= PENDING_MAX_UPLOADS:
+            _evict_oldest_pending()
+        while _PENDING and _pending_characters() + characters > PENDING_MAX_CHARACTERS:
+            _evict_oldest_pending()
+        pending = PendingUpload(
+            token=token,
+            owner_id=owner_id,
+            campaign_id=campaign_id,
+            entries=entries,
+            created_at=now,
+        )
+        _PENDING[token] = pending
+    return pending
+
+
+def pending_upload(token: str, *, owner_id: int, campaign_id: int | None) -> PendingUpload | None:
+    """Return the held upload for this token, owner, and campaign (or a new campaign)."""
+    if not token:
+        return None
+    now = _now()
+    with _PENDING_LOCK:
+        _prune_pending(now)
+        pending = _PENDING.get(token)
+    if pending is None or pending.owner_id != owner_id or pending.campaign_id != campaign_id:
+        return None
+    return pending
+
+
+def discard_upload(token: str) -> None:
+    """Forget a held upload after it has been stored or cancelled."""
+    if not token:
+        return
+    with _PENDING_LOCK:
+        _PENDING.pop(token, None)
+
+
+def clear_pending_uploads() -> None:
+    """Drop every held upload. Tests use this so one upload cannot affect another."""
+    with _PENDING_LOCK:
+        _PENDING.clear()
 
 
 def add_document(
@@ -471,20 +668,17 @@ def add_documents(
     entries = list(documents)
     if not entries:
         return []
-    prices = [
-        document_credits(engine, settings, campaign, len(prepared.text))
-        for _name, prepared in entries
-    ]
-    total = sum(prices)
-    if total > 0:
-        current = credit_service.balance(engine, campaign.owner_id)
-        if current < total:
-            noun = "credit" if total == 1 else "credits"
-            subject = "that source document" if len(entries) == 1 else "those source documents"
-            raise InvalidInput(
-                f"{subject} would cost {total} {noun}, but the owner has {current}. "
-                "An administrator can add credits."
-            )
+    quote = quote_documents(
+        engine,
+        settings,
+        campaign.owner_id,
+        campaign.model,
+        entries,
+        force_charges=campaign.force_credit_charges,
+    )
+    if not quote.affordable:
+        raise InvalidInput(shortfall_message(quote.total, quote.balance, len(entries)))
+    prices = [document.credits for document in quote.documents]
     stored: list[tuple[DocumentSummary, int]] = []
     with session_scope(engine) as db:
         for (name, prepared), price in zip(entries, prices, strict=True):

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import json
+import re
 from collections.abc import Callable
 
 import pytest
@@ -40,12 +42,39 @@ def _account(app: FastAPI, email: str = "ada@example.com") -> User:
         return session.exec(select(User).where(User.email == email)).one()
 
 
+@pytest.fixture(autouse=True)
+def _clear_pending_uploads():
+    documents.clear_pending_uploads()
+    yield
+    documents.clear_pending_uploads()
+
+
+def _hidden_value(page: str, name: str) -> str:
+    match = re.search(rf'name="{name}" value="([^"]*)"', page)
+    assert match, f"missing hidden field {name}"
+    return html.unescape(match.group(1))
+
+
+def _confirm_new_campaign(client: TestClient, page: str):
+    data = {
+        "csrf_token": _hidden_value(page, "csrf_token"),
+        "label": _hidden_value(page, "label"),
+        "world_template": _hidden_value(page, "world_template"),
+        "rule_set": _hidden_value(page, "rule_set"),
+        "model": _hidden_value(page, "model"),
+        "upload_token": _hidden_value(page, "upload_token"),
+        "confirm_upload": "1",
+    }
+    return client.post("/campaigns/new", data=data, follow_redirects=False)
+
+
 def _new_campaign(
     client: TestClient,
     *,
     text: str | None = None,
     filename: str = "adventure.md",
     label: str = "Source test",
+    confirm: bool = False,
 ):
     data = {
         "csrf_token": csrf_token(client, "/campaigns/new"),
@@ -53,6 +82,8 @@ def _new_campaign(
         "world_template": WORLD,
         "rule_set": RULESET,
     }
+    if confirm:
+        data["confirm_upload"] = "1"
     if text is None:
         return client.post("/campaigns/new", data=data, follow_redirects=False)
     return client.post(
@@ -87,13 +118,27 @@ def _add_sources(
     client: TestClient,
     campaign_id: int,
     files: list[tuple[str, str]],
+    *,
+    confirm: bool = False,
 ):
+    data = {"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")}
+    if confirm:
+        data["confirm_upload"] = "1"
     return client.post(
         f"/campaigns/{campaign_id}/documents",
-        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
+        data=data,
         files=[("file", (name, text.encode("utf-8"), "text/markdown")) for name, text in files],
         follow_redirects=False,
     )
+
+
+def _confirm_campaign_upload(client: TestClient, campaign_id: int, page: str):
+    data = {
+        "csrf_token": _hidden_value(page, "csrf_token"),
+        "upload_token": _hidden_value(page, "upload_token"),
+        "confirm_upload": "1",
+    }
+    return client.post(f"/campaigns/{campaign_id}/documents", data=data, follow_redirects=False)
 
 
 def _remove_source(client: TestClient, campaign_id: int, document_id: int):
@@ -326,8 +371,16 @@ def test_a_source_document_costs_three_replies_by_default(
     _set_price(app, "fake/scripted", 1)
     user = _account(app)
     credits.set_balance(app.state.engine, user.id, 10, reason="admin")
-    response = _new_campaign(client, text=_module_text())
-    campaign_id = _campaign_id(response)
+    confirmation = _new_campaign(client, text=_module_text())
+    # The exact charge is confirmed before anything is stored or charged.
+    assert confirmation.status_code == 200
+    assert "3 credits" in confirmation.text
+    assert "7 credits will remain" in confirmation.text
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Campaign)).all() == []
+        assert session.exec(select(CampaignDocument)).all() == []
+    assert _account(app).credit_balance == 10
+    campaign_id = _campaign_id(_confirm_new_campaign(client, confirmation.text))
     row = _stored_documents(app, campaign_id)[0]
     price = documents.DocumentPricing().price(row.characters, 1)
     assert price == 3
@@ -354,7 +407,10 @@ def test_the_saved_document_pricing_applies_to_an_upload(
         session.commit()
     user = _account(app)
     credits.set_balance(app.state.engine, user.id, 20, reason="admin")
-    campaign_id = _campaign_id(_new_campaign(client, text=_module_text()))
+    confirmation = _new_campaign(client, text=_module_text())
+    assert confirmation.status_code == 200
+    assert "9 credits" in confirmation.text
+    campaign_id = _campaign_id(_confirm_new_campaign(client, confirmation.text))
     row = _stored_documents(app, campaign_id)[0]
     # 250,000 characters is three started blocks at 3 credits each.
     assert row.credits == 9
@@ -375,6 +431,180 @@ def test_an_upload_that_costs_more_than_the_balance_is_refused(
         assert session.exec(select(Campaign)).all() == []
         assert session.exec(select(CampaignDocument)).all() == []
     assert _account(app).credit_balance == 2
+
+
+def test_the_quote_endpoint_prices_a_new_campaign_without_charging(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 10, reason="admin")
+    token = csrf_token(client, "/campaigns/new")
+    text = _module_text()
+    response = client.post(
+        "/campaigns/new/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("adventure.md", text.encode("utf-8"), "text/markdown"))],
+    )
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    payload = response.json()
+    assert payload["total"] == 3
+    assert payload["balance"] == 10
+    assert payload["affordable"] is True
+    assert payload["free"] is False
+    assert payload["show_credits"] is True
+    assert payload["token"]
+    assert payload["documents"] == [
+        {
+            "name": "adventure.md",
+            "kind": "markdown",
+            "characters": len(text.strip()),
+            "pages": 0,
+            "credits": 3,
+        }
+    ]
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Campaign)).all() == []
+        assert session.exec(select(CampaignDocument)).all() == []
+    assert _account(app).credit_balance == 10
+
+
+def test_a_quote_can_be_repriced_for_another_model(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    _set_price(app, "ollama/test-model", 2)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 10, reason="admin")
+    token = csrf_token(client, "/campaigns/new")
+    quoted = client.post(
+        "/campaigns/new/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("adventure.md", _module_text().encode(), "text/markdown"))],
+    )
+    assert quoted.status_code == 200
+    first = quoted.json()
+    repriced = client.post(
+        "/campaigns/new/documents/quote",
+        data={
+            "csrf_token": token,
+            "upload_token": first["token"],
+            "model": "ollama/test-model",
+        },
+    )
+    assert repriced.status_code == 200
+    second = repriced.json()
+    assert second["token"] == first["token"]
+    assert second["documents"][0]["characters"] == first["documents"][0]["characters"]
+    assert first["total"] == 3
+    assert second["total"] == 6
+    assert second["balance"] == 10
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Campaign)).all() == []
+
+
+def test_confirming_a_quote_creates_the_campaign_and_charges_once(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 10, reason="admin")
+    token = csrf_token(client, "/campaigns/new")
+    quoted = client.post(
+        "/campaigns/new/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("adventure.md", _module_text().encode(), "text/markdown"))],
+    )
+    upload_token = quoted.json()["token"]
+    confirm = {
+        "csrf_token": token,
+        "label": "Quoted",
+        "world_template": WORLD,
+        "rule_set": RULESET,
+        "model": "",
+        "upload_token": upload_token,
+        "confirm_upload": "1",
+    }
+    response = client.post("/campaigns/new", data=confirm, follow_redirects=False)
+    campaign_id = _campaign_id(response)
+    assert [row.name for row in _stored_documents(app, campaign_id)] == ["adventure.md"]
+    assert _account(app).credit_balance == 7
+    # A spent quote cannot be confirmed twice.
+    again = client.post("/campaigns/new", data=confirm, follow_redirects=False)
+    assert again.status_code == 400
+    assert "expired" in again.text
+    with Session(app.state.engine) as session:
+        assert len(session.exec(select(Campaign)).all()) == 1
+        assert len(session.exec(select(CampaignDocument)).all()) == 1
+    assert _account(app).credit_balance == 7
+
+
+def test_an_expired_quote_is_refused(
+    client_factory: Callable[[], TestClient], app: FastAPI, monkeypatch
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 10, reason="admin")
+    token = csrf_token(client, "/campaigns/new")
+    quoted = client.post(
+        "/campaigns/new/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("adventure.md", _module_text().encode(), "text/markdown"))],
+    )
+    upload_token = quoted.json()["token"]
+    later = documents._now() + documents.PENDING_TTL_SECONDS + 1
+    monkeypatch.setattr(documents, "_now", lambda: later)
+    response = client.post(
+        "/campaigns/new",
+        data={
+            "csrf_token": token,
+            "label": "Late",
+            "world_template": WORLD,
+            "rule_set": RULESET,
+            "upload_token": upload_token,
+            "confirm_upload": "1",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 400
+    assert "expired" in response.text
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Campaign)).all() == []
+    assert _account(app).credit_balance == 10
+
+
+def test_a_held_upload_belongs_to_its_owner_and_campaign():
+    prepared = documents.prepare("adventure.md", _module_text(1_000).encode())
+    held = documents.hold_upload(7, None, [("adventure.md", prepared)])
+    assert documents.pending_upload(held.token, owner_id=7, campaign_id=None) is not None
+    assert documents.pending_upload(held.token, owner_id=8, campaign_id=None) is None
+    assert documents.pending_upload(held.token, owner_id=7, campaign_id=5) is None
+    documents.discard_upload(held.token)
+    assert documents.pending_upload(held.token, owner_id=7, campaign_id=None) is None
+
+
+def test_a_bad_quote_request_returns_a_json_error_and_requires_csrf(
+    client_factory: Callable[[], TestClient],
+):
+    client = signed_in_client(client_factory)
+    token = csrf_token(client, "/campaigns/new")
+    bad = client.post(
+        "/campaigns/new/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("notes.txt", b"tiny", "text/plain"))],
+    )
+    assert bad.status_code == 400
+    assert bad.json() == {"error": "that file has almost no readable text"}
+    missing_csrf = client.post(
+        "/campaigns/new/documents/quote",
+        files=[("file", ("notes.txt", b"word " * 100, "text/plain"))],
+    )
+    assert missing_csrf.status_code == 403
 
 
 def test_a_refused_source_reopens_its_panel(
@@ -632,6 +862,65 @@ def test_the_owner_can_add_and_remove_source_documents_mid_game(
     missing = _remove_source(client, campaign_id, bestiary_id or 0)
     assert missing.status_code == 400
     assert "there is no such source document" in missing.text
+
+
+def test_a_settings_upload_confirms_the_exact_price_before_charging(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 10, reason="admin")
+    campaign_id = _campaign_id(_new_campaign(client, label="Settings upload"))
+    bestiary = (
+        "# Marsh Creatures\n\nFen hags haunt the reeds with pale lanterns.\n\n"
+        "## Fen Hag\n\nA fen hag speaks in a drowned voice and fears clean iron."
+    )
+    quoted = client.post(
+        f"/campaigns/{campaign_id}/documents/quote",
+        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
+        files=[("file", ("bestiary.md", bestiary.encode(), "text/markdown"))],
+    )
+    assert quoted.status_code == 200
+    assert quoted.json()["total"] == 3
+    assert quoted.json()["documents"][0]["name"] == "bestiary.md"
+    assert _stored_documents(app, campaign_id) == []
+    assert _account(app).credit_balance == 10
+
+    confirmation = _add_sources(client, campaign_id, [("bestiary.md", bestiary)])
+    assert confirmation.status_code == 200
+    assert "3 credits" in confirmation.text
+    assert "7 credits will remain" in confirmation.text
+    assert _stored_documents(app, campaign_id) == []
+    assert _account(app).credit_balance == 10
+
+    confirmed = _confirm_campaign_upload(client, campaign_id, confirmation.text)
+    assert confirmed.status_code == 303, confirmed.text
+    rows = _stored_documents(app, campaign_id)
+    assert [row.name for row in rows] == ["bestiary.md"]
+    assert rows[0].credits == 3
+    assert _account(app).credit_balance == 7
+    again = _confirm_campaign_upload(client, campaign_id, confirmation.text)
+    assert again.status_code == 400
+    assert "expired" in again.text
+    assert len(_stored_documents(app, campaign_id)) == 1
+    assert _account(app).credit_balance == 7
+
+
+def test_only_the_owner_can_quote_an_upload(
+    client_factory: Callable[[], TestClient],
+):
+    owner = signed_in_client(client_factory, "ada@example.com")
+    campaign_id = _campaign_id(_new_campaign(owner, text=_module_text(1_000)))
+    member = signed_in_client(client_factory, "bob@example.com")
+    token = csrf_token(member, "/campaigns")
+    response = member.post(
+        f"/campaigns/{campaign_id}/documents/quote",
+        data={"csrf_token": token},
+        files=[("file", ("extra.md", _module_text(1_000).encode(), "text/markdown"))],
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]
 
 
 def test_only_the_owner_can_change_source_documents(

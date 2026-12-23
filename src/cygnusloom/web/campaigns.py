@@ -265,6 +265,99 @@ async def _prepare_uploads(
     return prepared
 
 
+async def _upload_entries(
+    form: FormData,
+    *,
+    owner_id: int,
+    campaign_id: int | None,
+    required: bool = False,
+) -> tuple[list[tuple[str, documents_service.DocumentText]], str]:
+    """The files for an upload: a priced quote that was confirmed, or the submitted files.
+    Returns the entries and the quote token they came from (empty for submitted files)."""
+    token = form_text(form, "upload_token").strip()
+    if token:
+        pending = documents_service.pending_upload(
+            token, owner_id=owner_id, campaign_id=campaign_id
+        )
+        if pending is not None:
+            return list(pending.entries), token
+    entries = await _prepare_uploads(form)
+    if entries:
+        return entries, ""
+    if token:
+        raise InvalidInput("that upload expired; choose the files again")
+    if required:
+        raise InvalidInput("choose one or more PDF, Markdown, or text files to add")
+    return [], ""
+
+
+def _quote_model(form: FormData, catalog: Any) -> str:
+    model = form_text(form, "model").strip() or catalog.default_model_id()
+    if model not in catalog.model_ids():
+        raise InvalidInput("that model is not available")
+    return model
+
+
+def _quote_error(message: str, *, status_code: int) -> JSONResponse:
+    return JSONResponse(
+        {"error": message}, status_code=status_code, headers={"Cache-Control": "no-store"}
+    )
+
+
+def _quote_payload(
+    token: str, quote: documents_service.DocumentQuote, *, show_credits: bool
+) -> dict[str, Any]:
+    return {
+        "token": token,
+        "documents": [
+            {
+                "name": document.name,
+                "kind": document.kind,
+                "characters": document.characters,
+                "pages": document.pages,
+                "credits": document.credits,
+            }
+            for document in quote.documents
+        ],
+        "total": quote.total,
+        "balance": quote.balance,
+        "affordable": quote.affordable,
+        "free": quote.free,
+        "show_credits": show_credits,
+        "pricing": quote.pricing.describe(quote.reply_price),
+    }
+
+
+def _upload_confirm_page(
+    request: Request,
+    *,
+    heading: str,
+    action: str,
+    cancel_url: str,
+    token: str,
+    quote: documents_service.DocumentQuote,
+    fields: Mapping[str, str],
+    submit_label: str,
+    busy_label: str,
+) -> Response:
+    """The price confirmation shown before a paid upload is stored and charged."""
+    return render(
+        request,
+        "upload_confirm.html",
+        heading=heading,
+        action=action,
+        cancel_url=cancel_url,
+        token=token,
+        documents=quote.documents,
+        total=quote.total,
+        balance=quote.balance,
+        remaining=quote.balance - quote.total,
+        fields=fields,
+        submit_label=submit_label,
+        busy_label=busy_label,
+    )
+
+
 @router.post("/new")
 async def create(request: Request) -> Response:
     user = page_user(request)
@@ -288,9 +381,52 @@ async def create(request: Request) -> Response:
             error="No language model is configured. An administrator must add one under Admin → Models.",
         )
     # Source documents are optional and read before the campaign exists, so a bad file never
-    # leaves a half-made campaign behind.
+    # leaves a half-made campaign behind. A paid upload is priced exactly and confirmed before
+    # the campaign is created or charged.
     try:
-        prepared_documents = await _prepare_uploads(form)
+        prepared_documents, upload_token = await _upload_entries(
+            form, owner_id=user.id, campaign_id=None
+        )
+        if prepared_documents:
+            chosen_model = model or catalog.default_model_id()
+            if chosen_model not in models:
+                raise InvalidInput("that model is not available")
+            quote = documents_service.quote_documents(
+                request.app.state.engine,
+                request.app.state.settings,
+                user.id,
+                chosen_model,
+                prepared_documents,
+            )
+            if quote.total > 0:
+                if not quote.affordable:
+                    raise InvalidInput(
+                        documents_service.shortfall_message(
+                            quote.total, quote.balance, len(prepared_documents)
+                        )
+                    )
+                if form_text(form, "confirm_upload").strip() != "1":
+                    if not upload_token:
+                        upload_token = documents_service.hold_upload(
+                            user.id, None, prepared_documents
+                        ).token
+                    credits_text = "1 credit" if quote.total == 1 else f"{quote.total} credits"
+                    return _upload_confirm_page(
+                        request,
+                        heading="Confirm source documents",
+                        action="/campaigns/new",
+                        cancel_url="/campaigns/new",
+                        token=upload_token,
+                        quote=quote,
+                        fields={
+                            "label": label,
+                            "world_template": world_template,
+                            "rule_set": rule_set,
+                            "model": model,
+                        },
+                        submit_label=f"Create campaign · {credits_text}",
+                        busy_label="Creating campaign…",
+                    )
     except InvalidInput as exc:
         return _new_form(
             request,
@@ -349,6 +485,7 @@ async def create(request: Request) -> Response:
                 model=model,
                 open_source=True,
             )
+        documents_service.discard_upload(upload_token)
         charged = sum(price for _summary, price in added)
         characters = sum(summary.characters for summary, _price in added)
         names = ", ".join(summary.name for summary, _price in added)
@@ -360,6 +497,68 @@ async def create(request: Request) -> Response:
             note = f" with {len(added)} source documents: {names} ({characters:,} characters{cost})"
     _flash(request, f"Created {campaign.name}{note}.")
     return RedirectResponse(f"/campaigns/{campaign.id}", status_code=303)
+
+
+@router.post("/new/documents/quote")
+async def quote_new_campaign_documents(request: Request) -> Response:
+    """Read source files and return their exact credit cost without charging or creating."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    engine = request.app.state.engine
+    settings = request.app.state.settings
+    try:
+        model = _quote_model(form, request.app.state.catalog)
+        entries, token = await _upload_entries(
+            form, owner_id=user.id, campaign_id=None, required=True
+        )
+        quote = documents_service.quote_documents(engine, settings, user.id, model, entries)
+        if not token:
+            token = documents_service.hold_upload(user.id, None, entries).token
+    except InvalidInput as exc:
+        return _quote_error(str(exc), status_code=400)
+    return JSONResponse(
+        _quote_payload(token, quote, show_credits=not settings.single_player),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/{campaign_id}/documents/quote")
+async def quote_campaign_documents(request: Request, campaign_id: int) -> Response:
+    """Read source files for an existing campaign and return their exact credit cost."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    engine = request.app.state.engine
+    settings = request.app.state.settings
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        entries, token = await _upload_entries(
+            form,
+            owner_id=user.id,
+            campaign_id=campaign.id or campaign_id,
+            required=True,
+        )
+        quote = documents_service.quote_documents(
+            engine,
+            settings,
+            campaign.owner_id,
+            campaign.model,
+            entries,
+            force_charges=campaign.force_credit_charges,
+        )
+        if not token:
+            token = documents_service.hold_upload(
+                user.id, campaign.id or campaign_id, entries
+            ).token
+    except InvalidInput as exc:
+        return _quote_error(str(exc), status_code=400)
+    except NotFound:
+        return _quote_error("that campaign is not available", status_code=404)
+    return JSONResponse(
+        _quote_payload(token, quote, show_credits=not settings.single_player),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/import")
@@ -1930,19 +2129,54 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     await verify_csrf(request)
     form = await request.form()
     engine = request.app.state.engine
+    settings = request.app.state.settings
     try:
         campaign = get_owned_campaign(engine, user.id, campaign_id)
-        prepared = await _prepare_uploads(form)
-        if not prepared:
-            raise InvalidInput("choose one or more PDF, Markdown, or text files to add")
+        prepared, upload_token = await _upload_entries(
+            form,
+            owner_id=user.id,
+            campaign_id=campaign.id or campaign_id,
+            required=True,
+        )
+        quote = documents_service.quote_documents(
+            engine,
+            settings,
+            campaign.owner_id,
+            campaign.model,
+            prepared,
+            force_charges=campaign.force_credit_charges,
+        )
+        if quote.total > 0:
+            if not quote.affordable:
+                raise InvalidInput(
+                    documents_service.shortfall_message(quote.total, quote.balance, len(prepared))
+                )
+            if form_text(form, "confirm_upload").strip() != "1":
+                if not upload_token:
+                    upload_token = documents_service.hold_upload(
+                        user.id, campaign.id or campaign_id, prepared
+                    ).token
+                credits_text = "1 credit" if quote.total == 1 else f"{quote.total} credits"
+                return _upload_confirm_page(
+                    request,
+                    heading="Confirm source documents",
+                    action=f"/campaigns/{campaign_id}/documents",
+                    cancel_url=f"/campaigns/{campaign_id}#view-settings",
+                    token=upload_token,
+                    quote=quote,
+                    fields={},
+                    submit_label=f"Upload · {credits_text}",
+                    busy_label="Uploading documents…",
+                )
         added = documents_service.add_documents(
             engine,
-            request.app.state.settings,
+            settings,
             campaign,
             prepared,
         )
     except InvalidInput as exc:
         return _campaign_page(request, user, campaign_id, 400, str(exc))
+    documents_service.discard_upload(upload_token)
     for summary, _price in added:
         documents_service.record_added(engine, campaign.id or campaign_id, summary)
     names = ", ".join(summary.name for summary, _price in added)

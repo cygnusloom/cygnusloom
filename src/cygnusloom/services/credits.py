@@ -91,21 +91,32 @@ def _has_credit_exempt_role(roles: Iterable[str]) -> bool:
     return any(role.casefold() == wanted for role in roles)
 
 
+def is_exempt_user(
+    engine: Engine, settings: Settings | None, user_id: int, *, force_charges: bool = False
+) -> bool:
+    """Whether an account is never charged. Administrators, single-player accounts, and
+    accounts in the credit-exempt role are exempt; `force_charges` overrides that so a debug
+    campaign can test the paid flow with an exempt account."""
+    if force_charges:
+        return False
+    if settings is not None and settings.single_player:
+        return True
+    with session_scope(engine) as db:
+        user = db.get(User, user_id)
+        if user is None:
+            return False
+        roles = user_roles(user)
+        return has_admin_role(roles, _admin_values(settings)) or _has_credit_exempt_role(roles)
+
+
 def is_exempt(engine: Engine, settings: Settings | None, campaign: Campaign) -> bool:
     """Administrators, single-player accounts, and accounts in the credit-exempt role are not
     charged. The role is read from the campaign owner, who pays for every reply, so joining
     someone else's campaign does not exempt it. A debug campaign can force charges so the flow
     can be tested with an exempt account."""
-    if campaign.force_credit_charges:
-        return False
-    if settings is not None and settings.single_player:
-        return True
-    with session_scope(engine) as db:
-        user = db.get(User, campaign.owner_id)
-        if user is None:
-            return False
-        roles = user_roles(user)
-        return has_admin_role(roles, _admin_values(settings)) or _has_credit_exempt_role(roles)
+    return is_exempt_user(
+        engine, settings, campaign.owner_id, force_charges=campaign.force_credit_charges
+    )
 
 
 def can_afford(engine: Engine, settings: Settings | None, campaign: Campaign) -> bool:

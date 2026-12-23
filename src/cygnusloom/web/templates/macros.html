@@ -344,6 +344,18 @@
   </section>
 {%- endmacro %}
 
+{# Live feedback while source documents are uploaded, read, and priced. The script fills this in
+   when files are chosen; the upload is confirmed only after the exact charge is shown. #}
+{% macro document_upload_status() -%}
+  <div class="upload-status" data-upload-status hidden>
+    <p class="upload-status-line" data-upload-status-line role="status" aria-live="polite"></p>
+    <progress class="upload-progress-bar" data-upload-progress max="100" value="0" aria-label="Upload progress" hidden></progress>
+    <ul class="upload-files" data-upload-files hidden></ul>
+    <p class="upload-cost" data-upload-cost role="status" aria-live="polite" hidden></p>
+    <p class="upload-error" data-upload-error role="alert" hidden></p>
+  </div>
+{%- endmacro %}
+
 {# A skill or feature pick: a readable summary, a dice button, and a searchable dialog of rich
    options. The native select stays in the form for submission and for the constraint script. #}
 {% macro pick_control(name, label, hint=None, select_attributes="", empty="Roll one", roll=true, clear_label="Leave to roll", clear=true) -%}

@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% from "macros.html" import optional_panel, pick_control, world_option %}
+{% from "macros.html" import document_upload_status, optional_panel, pick_control, world_option %}
 {% block title %}New campaign{% endblock %}
 {% block content %}
   <section class="card narrow">
     <h1>New campaign</h1>
-    <form method="post" action="/campaigns/new" enctype="multipart/form-data">
+    <form method="post" action="/campaigns/new" enctype="multipart/form-data" data-document-upload data-document-quote-url="/campaigns/new/documents/quote" data-show-credits="{{ '1' if not single_player else '0' }}" data-busy-label="Creating campaign…">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_token" value="" data-upload-token>
+      <input type="hidden" name="confirm_upload" value="" data-upload-confirm>
       <div class="campaign-picker">
         {% call pick_control("rule_set", "Rule set", "Choose the game system this campaign plays with.", "required", empty="Choose a rule set", roll=false, clear=false) %}
           {% for rule_set in rule_sets %}
@@ -47,6 +49,7 @@
       {# The sources are optional, so they stay folded away until someone wants them. #}
       {% call optional_panel("source-panel", "Source documents (optional)", open_source) %}
         <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf" aria-labelledby="source-panel">
+        {{ document_upload_status() }}
         <p class="muted">
           Upload one or more source documents: an adventure, character options, setting details,
           a bestiary, or another reference. Each may be a PDF, Markdown, or plain-text file.

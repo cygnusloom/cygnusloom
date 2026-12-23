@@ -1,4 +1,4 @@
-{% from "macros.html" import confirm_value, optional_panel %}
+{% from "macros.html" import confirm_value, document_upload_status, optional_panel %}
 <section class="view settings-page" id="view-settings" data-view="settings" aria-labelledby="settings-title" hidden>
   <h2 id="settings-title">Settings</h2>
   <section class="settings-section" aria-labelledby="settings-view-title">
@@ -150,9 +150,12 @@
     {% else %}
     <p class="muted">This campaign has no source documents yet.</p>
     {% endif %}
-    <form method="post" action="/campaigns/{{ campaign.id }}/documents" enctype="multipart/form-data" class="source-document-upload">
+    <form method="post" action="/campaigns/{{ campaign.id }}/documents" enctype="multipart/form-data" class="source-document-upload" data-document-upload data-document-quote-url="/campaigns/{{ campaign.id }}/documents/quote" data-show-credits="{{ '1' if not single_player else '0' }}" data-busy-label="Uploading documents…">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_token" value="" data-upload-token>
+      <input type="hidden" name="confirm_upload" value="" data-upload-confirm>
       <label>Add source documents <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf"></label>
+      {{ document_upload_status() }}
       <p class="muted">Choose one or more PDF, Markdown, or plain-text files.{% if not single_player %} This campaign's model charges {{ document_pricing_label }} per document.{% endif %}</p>
       <button type="submit">Upload</button>
     </form>

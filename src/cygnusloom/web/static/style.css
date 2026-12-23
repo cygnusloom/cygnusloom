@@ -299,6 +299,29 @@ label.check input { width: auto; margin: 0; }
 .source-document-actions { display: flex; align-items: center; gap: 0.4rem; flex: 0 0 auto; }
 .source-document-row form { flex: 0 0 auto; }
 .source-document-upload { margin-top: 0.75rem; }
+/* Source document uploads: upload progress, each chosen file, and the exact credit cost
+   before the upload is confirmed. */
+.upload-status { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.25rem 0; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; background: var(--field); }
+.upload-status[hidden] { display: none; }
+.upload-status-line { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.9rem; }
+.upload-status-line[hidden] { display: none; }
+.upload-status-line .spinner { width: 0.7rem; height: 0.7rem; }
+.upload-progress-bar { width: 100%; height: 0.55rem; accent-color: var(--accent); }
+.upload-progress-bar[hidden] { display: none; }
+.upload-files { list-style: none; display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; }
+.upload-files[hidden] { display: none; }
+.upload-file { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.15rem 0.75rem; font-size: 0.85rem; }
+.upload-file-name { min-width: 0; overflow-wrap: anywhere; }
+.upload-file-meta { color: var(--muted); }
+.upload-cost { margin: 0; font-size: 0.9rem; }
+.upload-cost[hidden] { display: none; }
+.upload-cost.upload-cost-error, .upload-error { color: var(--danger); }
+.upload-error { margin: 0; font-size: 0.9rem; }
+.upload-error[hidden] { display: none; }
+.upload-confirm .source-document-list { margin-top: 1rem; }
+.upload-confirm-cost { flex: none; font-weight: 600; white-space: nowrap; }
+.upload-confirm-total { margin: 0 0 1rem; }
+.upload-confirm-form .dialog-actions { justify-content: flex-start; flex-wrap: wrap; }
 .source-custom-options { margin-top: 0.75rem; }
 .source-custom-options ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 .settings-page .danger-zone {
