@@ -1124,11 +1124,41 @@
     });
   };
 
+  // On phones the Places panel in the Map view is a bottom sheet opened from a floating button.
+  // Desktop CSS shows the panel permanently; the state only controls the narrow layout and
+  // survives a live turn refresh that rebuilds the view.
+  let mapPlacesOpen = false;
+  const bindMapPlaces = (root) => {
+    root.querySelectorAll("[data-map-places]").forEach((workspace) => {
+      const toggle = workspace.querySelector("[data-map-places-toggle]");
+      const closes = Array.from(workspace.querySelectorAll("[data-map-places-close]"));
+      const closeButton = workspace.querySelector(".map-places-close");
+      const setOpen = (open, focus = false) => {
+        mapPlacesOpen = open;
+        workspace.classList.toggle("is-open", open);
+        toggle?.setAttribute("aria-expanded", String(open));
+        if (!focus) return;
+        if (open) closeButton?.focus();
+        else toggle?.focus();
+      };
+      on(toggle, "map-places-toggle", "click", () => setOpen(true, true));
+      closes.forEach((button) =>
+        on(button, "map-places-close", "click", () => setOpen(false, true)),
+      );
+      on(workspace, "map-places-key", "keydown", (event) => {
+        if (event.key !== "Escape" || !mapPlacesOpen) return;
+        setOpen(false, true);
+      });
+      setOpen(mapPlacesOpen);
+    });
+  };
+
   const initWorkspace = (root = document) => {
     initTabs(root);
     bindViewLinks(root);
     bindFilters(root);
     bindChronicle(root);
+    bindMapPlaces(root);
     bindCompendiumSearch(root);
     bindDialogButtons(root);
     bindMessageEditButtons(root);
