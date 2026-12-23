@@ -23,9 +23,9 @@ from sqlmodel import Session
 from cygnusloom.content.character import CharacterSpec, Feature, ItemTemplate
 from cygnusloom.content.definitions import ContentError
 from cygnusloom.content.library import LevelGrants
+from cygnusloom.rules import dnd_spell_targets as spell_targets
 from cygnusloom.rules.context import ToolContext
 from cygnusloom.rules.dice import ROLL_MODES, is_formula, roll_mode_values, roll_total
-from cygnusloom.services import spell_targets
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.conditions import (
     condition_dice,
@@ -802,6 +802,285 @@ def configure_progression(
                             f"{label}: subclass {subclass_id!r} names no spell {spell_id!r}"
                         )
     return progression
+
+
+def _document_saving_stats(value: object, description: str = "") -> list[str]:
+    """The two saving-throw ability ids from structured data or printed traits."""
+    saves = _ability_ids(value)
+    if len(saves) >= 2:
+        return saves[:2]
+    for text in (description,):
+        match = re.search(
+            r"Saving\s+Throws?\s*[:\-]\s*([^\n.;]+)", text or "", re.IGNORECASE
+        )
+        if match is not None:
+            saves = _ability_ids(match.group(1))
+            if len(saves) >= 2:
+                return saves[:2]
+    return saves
+
+
+def _document_hit_die(progression: dict[str, Any], description: str) -> None:
+    hit_die = progression.get("hit_die")
+    if (
+        isinstance(hit_die, bool)
+        or not isinstance(hit_die, int)
+        or not 1 <= hit_die <= 20
+    ):
+        match = re.search(
+            r"Hit\s+(?:Point\s+)?Die\s*[:.]?\s*(?:D|d)?\s*(\d{1,2})",
+            description or "",
+            re.IGNORECASE,
+        )
+        if match is not None and 1 <= int(match.group(1)) <= 20:
+            progression["hit_die"] = int(match.group(1))
+        else:
+            progression.pop("hit_die", None)
+
+
+def _decimal_text(value: object, allowed: tuple[str, ...]) -> str:
+    text = str(value or "").strip().casefold()
+    return text if text in allowed else ""
+
+
+def _merge_document_progression(
+    existing: Mapping[str, Any], incoming: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Combine two partial class progression objects found in different excerpts."""
+    result = dict(existing)
+    list_prefer_existing = {
+        "cantrips",
+        "spells",
+        "invocations",
+        "asi_levels",
+        "fighting_style_levels",
+        "expertise_levels",
+        "primary",
+        "multiclass_armor",
+        "multiclass_tools",
+    }
+    for key, value in incoming.items():
+        current = result.get(key)
+        if current in (None, "", [], {}):
+            result[key] = value
+            continue
+        if key == "spell_list" and isinstance(current, Mapping) and isinstance(value, Mapping):
+            merged: dict[str, Any] = {
+                str(rank): list(spells) if isinstance(spells, list) else spells
+                for rank, spells in current.items()
+            }
+            for rank, spells in value.items():
+                target = merged.setdefault(str(rank), [])
+                if isinstance(target, list) and isinstance(spells, list):
+                    for spell in spells:
+                        if spell not in target:
+                            target.append(spell)
+            result[key] = merged
+        elif isinstance(current, Mapping) and isinstance(value, Mapping):
+            result[key] = _merge_document_progression(current, value)
+        elif isinstance(current, list) and isinstance(value, list):
+            if key == "subclasses":
+                combined = list(current)
+                for item in value:
+                    if item not in combined:
+                        combined.append(item)
+                result[key] = combined
+            elif key in list_prefer_existing:
+                if len(value) > len(current):
+                    result[key] = value
+            else:
+                combined = list(current)
+                for item in value:
+                    if item not in combined:
+                        combined.append(item)
+                result[key] = combined
+        elif key == "description" and isinstance(value, str):
+            if len(value) > len(str(current)):
+                result[key] = value
+    return result
+
+
+@dataclass(frozen=True)
+class DndSpellTargetRules:
+    """D&D spell-prose range and area checks, exposed through rule data."""
+
+    def find_spell(self, character: CharacterSpec, spell: str) -> Feature | None:
+        return spell_targets.find_spell(character, spell)
+
+    def check_targets(
+        self,
+        state: Any,
+        cell_feet: int | None,
+        caster: Any,
+        spell: Feature,
+        targets: Sequence[str],
+        center: str = "",
+    ) -> None:
+        spell_targets.check_targets(state, cell_feet, caster, spell, targets, center)
+
+
+def configure_spell_targets(
+    data: Mapping[str, Any], character: CharacterSpec, label: str
+) -> DndSpellTargetRules:
+    """Rule-data configurator for D&D spell target range checks."""
+    del character
+    expected = {"type", "id", "python_module", "configure"}
+    unknown = sorted(set(data) - expected)
+    missing = sorted(expected - set(data))
+    if unknown:
+        raise ContentError(f"{label}: unexpected fields {', '.join(unknown)}")
+    if missing:
+        raise ContentError(f"{label}: missing fields {', '.join(missing)}")
+    if data["type"] != "rule_data" or data["id"] != "spell_targets":
+        raise ContentError(f"{label}: must be rule_data 'spell_targets'")
+    if data["python_module"] != "dnd_srd_2024" or data["configure"] != "configure_spell_targets":
+        raise ContentError(f"{label}: must use dnd_srd_2024.configure_spell_targets")
+    return DndSpellTargetRules()
+
+
+@dataclass(frozen=True)
+class DndDocumentProfile:
+    """D&D-specific guidance and normalization for uploaded source documents.
+
+    The document engine is generic; the D&D rule set owns its class-progression schema here
+    so the engine only calls the optional profile methods a rule set supplies.
+    """
+
+    def glance_guidance(self) -> str:
+        return (
+            "For a class chapter, choose the excerpts containing the class's trait table, "
+            "level features, subclass options, and spell list; classes, species, backgrounds, "
+            "subclasses, feats, and traits count as playable character options."
+        )
+
+    def extraction_guidance(self) -> str:
+        return (
+            "SRD 5.2.1 (5E compatible) CLASS PROGRESSION:\n"
+            "When an excerpt defines a playable class, create its `template` with kind \"class\" "
+            "and include a `progression` object:\n"
+            "{\n"
+            "  \"hit_die\": 8,\n"
+            "  \"saves\": [\"con\", \"int\"],\n"
+            "  \"casting\": \"half\",\n"
+            "  \"ability\": \"int\",\n"
+            "  \"slot_table\": \"half\",\n"
+            "  \"prepares_from_list\": true,\n"
+            "  \"subclass_level\": 3,\n"
+            "  \"asi_levels\": [4, 8, 12, 16, 19],\n"
+            "  \"fighting_style_levels\": [],\n"
+            "  \"expertise_levels\": [],\n"
+            "  \"cantrips\": [20 whole numbers by class level],\n"
+            "  \"spells\": [20 whole numbers by class level],\n"
+            "  \"primary\": [\"int\"],\n"
+            "  \"primary_any\": false,\n"
+            "  \"multiclass_armor\": [\"light\", \"medium\", \"shield\"],\n"
+            "  \"multiclass_skills\": 0,\n"
+            "  \"multiclass_tools\": [\"Thieves' Tools\", \"Tinker's Tools\"],\n"
+            "  \"spell_list\": {\"0\": [\"Acid Splash\", ...], \"1\": [\"Cure Wounds\", ...]},\n"
+            "  \"subclasses\": [\"doc-feature-alchemist\", ...]\n"
+            "}\n"
+            "- `casting` and `slot_table` are \"none\", \"full\", \"half\", or \"pact\". "
+            "`ability` is the spellcasting ability id (int, wis, cha, ...) or \"\".\n"
+            "- `cantrips` and `spells` are 20 entries from the class Features table: cantrips "
+            "known and spells known (or prepared spells when `prepares_from_list` is true) at "
+            "each class level; use 0 where none. `saves` names the two saving-throw abilities "
+            "using stat ids.\n"
+            "- `spell_list` maps spell level (\"0\" for cantrips) to the spell names printed in "
+            "the source; include every spell level heading the excerpt shows (0 through 5), "
+            "reading the whole excerpt because the source may print spell levels in two "
+            "columns. A later level heading can appear beside an earlier level's spell rows or "
+            "beside unrelated column text, so scan every level heading instead of stopping at "
+            "the first column break. `subclasses` lists the doc-... ids of the class's "
+            "subclass marker features that you output.\n"
+            "- If the excerpt contains a new spell stat block that belongs to the class list "
+            "(for example a new level 2 spell), create a feature with feature_type \"spell\", "
+            "id \"doc-spell-<name>\", tag equal to its school, rank equal to its spell level, "
+            "and its full rules in `description`, so the class spell list can reference it.\n"
+            "- Set the class template's `stats` from the hit die (`hp` = hit_die - 1, "
+            "`attack_bonus` = 1) and its `counters` from the class's level-1 table: `hit_dice`: 1, "
+            "any `slot_N` counts, `cantrip_picks`, `spell_picks`, and resource counters from valid "
+            "counter ids.\n"
+            "- Create the class's level-1 feature definitions (for example Spellcasting, Tinker's "
+            "Magic, Armor Training) with feature_type \"trait\", tag \"class:<class-name-slug>\", "
+            "rank 1, and list their ids in the template's `features`. Put `armor_training`, "
+            "`weapon_training`, and `tool_training` arrays on the training feature (for example "
+            "armor_training [\"light\", \"medium\", \"shield\"], weapon_training [\"simple\"]).\n"
+            "- Give every higher-level class feature the same class tag and its class level from "
+            "the Features table as `rank`. Give a subclass marker feature tag \"subclass\" and rank "
+            "equal to the subclass level; give its subclass features tag "
+            "\"subclass:<subclass-name-slug>\" (for example \"subclass:battle-smith\") and rank "
+            "equal to the level that grants each one.\n"
+            "- For class skill choices, create a `table` whose options are valid skill ids and a "
+            "template `skill_picks` entry using that table id (for example id \"class_skills\", "
+            "count 2, table \"<table-id>\", max_level 2). Do not also add that pick table or "
+            "any description/reference table (such as Magic Item Plans) to the template's "
+            "`tables`; `tables` is only for tables the player chooses a value from at "
+            "creation.\n"
+            "- Put starting equipment in the template's `grant.options` as choices with id, "
+            "label, items, equip, and silver, using catalogue item names. Money is in silver "
+            "with 1 GP = 10 silver (so 16 GP = 160).\n"
+            "- Output the class template and its features first, before any equipment or "
+            "magic-item tables. Write `saves` and `ability` as lowercase stat ids (such as "
+            "[\"con\", \"int\"]), never as a sentence.\n"
+            "- If this excerpt shows only part of a class (for example its spell list or subclass "
+            "table), still output a template with the class's kind and name and the progression "
+            "fields you can read; templates with the same name and kind are merged."
+        )
+
+    def normalize_progression(self, value: object, description: str = "") -> dict[str, Any]:
+        """Normalize the easy-to-mangle core fields on an extracted D&D class progression."""
+        progression = dict(value) if isinstance(value, Mapping) else {}
+        saves = _document_saving_stats(progression.get("saves"), description)
+        if len(saves) >= 2:
+            progression["saves"] = saves[:2]
+        else:
+            progression.pop("saves", None)
+        _document_hit_die(progression, description)
+        casting = _decimal_text(progression.get("casting"), CASTING_KINDS)
+        if casting:
+            progression["casting"] = casting
+        else:
+            progression.pop("casting", None)
+        slot_table = _decimal_text(progression.get("slot_table"), CASTING_KINDS)
+        if slot_table:
+            progression["slot_table"] = slot_table
+        else:
+            progression.pop("slot_table", None)
+        if progression.get("slot_table") is None and progression.get("casting"):
+            progression["slot_table"] = progression["casting"]
+        return progression
+
+    def merge_progression(
+        self, existing: Mapping[str, Any], incoming: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return _merge_document_progression(existing, incoming)
+
+    def keep_template_table(self, kind: str, table_id: str = "") -> bool:
+        """D&D class tables are reference material, not required character-creation fields."""
+        del table_id
+        return kind.casefold() != "class"
+
+    def default_skill_pick_id(self) -> str:
+        return "class_skills"
+
+
+def configure_document_profile(
+    data: Mapping[str, Any], character: CharacterSpec, label: str
+) -> DndDocumentProfile:
+    """Rule-data configurator for the D&D document extraction profile."""
+    del character
+    expected = {"type", "id", "python_module", "configure"}
+    unknown = sorted(set(data) - expected)
+    missing = sorted(expected - set(data))
+    if unknown:
+        raise ContentError(f"{label}: unexpected fields {', '.join(unknown)}")
+    if missing:
+        raise ContentError(f"{label}: missing fields {', '.join(missing)}")
+    if data["type"] != "rule_data" or data["id"] != "document_profile":
+        raise ContentError(f"{label}: must be rule_data 'document_profile'")
+    if data["python_module"] != "dnd_srd_2024" or data["configure"] != "configure_document_profile":
+        raise ContentError(f"{label}: must use dnd_srd_2024.configure_document_profile")
+    return DndDocumentProfile()
 
 
 def parse_progression(data: Mapping[str, Any], label: str = "progression") -> DndProgression:

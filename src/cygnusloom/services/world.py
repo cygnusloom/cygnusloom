@@ -79,7 +79,6 @@ from cygnusloom.services import (
     morale,
     reactions,
     refs,
-    spell_targets,
 )
 from cygnusloom.services import attacks as attack_modifiers
 from cygnusloom.services import checks as checks_service
@@ -3508,9 +3507,23 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 raise InvalidInput("start an encounter before making a spell attack at a creature")
             if target and name_key(target) not in state.characters:
                 raise InvalidInput(f"there is no character named {target!r}")
-            feature = spell_targets.find_spell(self.character, spell)
-            if target and feature is not None:
-                spell_targets.check_targets(state, self.cell_feet(), caster, feature, [target])
+            target_rules = (
+                self.rule_set.rule_data_value("spell_targets")
+                if self.rule_set is not None
+                else None
+            )
+            find_spell = getattr(target_rules, "find_spell", None)
+            check_targets = getattr(target_rules, "check_targets", None)
+            if target and callable(find_spell) and callable(check_targets):
+                feature = find_spell(self.character, spell)
+                if feature is not None:
+                    check_targets(
+                        state,
+                        self.cell_feet(),
+                        caster,
+                        feature,
+                        [target],
+                    )
             gm_played = encounters.gm_plays(
                 state,
                 caster.name,

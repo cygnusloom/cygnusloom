@@ -2929,6 +2929,20 @@ class RuleSet:
         """This rule set's id followed by the ids it derives from, nearest first."""
         return self.lineage or (self.id,)
 
+    def rule_data_value(self, key: str) -> object | None:
+        """A configured rule-data value by id, or None when this rule set lacks it."""
+        return self.rule_data.get(key)
+
+    @property
+    def document_profile(self) -> object | None:
+        """Optional rule-set hook object that guides source-document extraction.
+
+        A rule set opts in with a ``rule_data`` definition whose id is ``document_profile``;
+        its configurator returns an object the document service calls for rule-set-specific
+        guidance, normalization, or merging. Rule sets without one use the generic behavior.
+        """
+        return self.rule_data_value("document_profile")
+
     @property
     def rules(self) -> Mapping[str, str]:
         return self.content.rules

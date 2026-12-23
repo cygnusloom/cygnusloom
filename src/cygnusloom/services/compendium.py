@@ -960,10 +960,6 @@ def _feature_group(feature: Feature, feature_types: Mapping[str, FeatureTypeRule
     if feature.feature_type == "spell":
         group = kind.group if kind is not None and kind.group else "Spells"
         return f"{group} - {feature.tag.title()}" if feature.tag else group
-    if tag in ("art", "arts"):
-        return "Arts"
-    if tag in ("focus", "foci"):
-        return "Foci"
     if kind is not None and kind.group:
         return kind.group
     if kind is not None and kind.plural:

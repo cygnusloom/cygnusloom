@@ -767,9 +767,8 @@ class Template:
     # Where this template sits among templates of its kind, lowest first. Ties break by id, so
     # the order is part of the entry itself and never of the file layout.
     order: int = 0
-    # Rule-set-specific data read by the rule set's Python hooks, such as the class-level
-    # spellcasting and feature progression of a D&D 2024 class. Rule sets that do not read it
-    # leave it untouched.
+    # Optional rule-set-specific data (for example a class's level progression). Rule sets
+    # that do not read it leave it untouched.
     progression: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -2121,9 +2120,12 @@ def load_feature(
         raise ContentError(f"{label}: 'damage_type' must be a damage name")
     casting_ability = data.get("casting_ability", "")
     if not isinstance(casting_ability, str):
-        raise ContentError(f"{label}: 'casting_ability' must be an ability id")
-    if casting_ability and casting_ability not in ("str", "dex", "con", "int", "wis", "cha"):
-        raise ContentError(f"{label}: 'casting_ability' names no ability ({casting_ability!r})")
+        raise ContentError(f"{label}: 'casting_ability' must be a stat id")
+    if casting_ability and stats and casting_ability not in stats:
+        raise ContentError(
+            f"{label}: 'casting_ability' names no stat in this rule set "
+            f"({casting_ability!r})"
+        )
     flat_hp_bonus = data.get("flat_hp_bonus", 0)
     if isinstance(flat_hp_bonus, bool) or not isinstance(flat_hp_bonus, int) or flat_hp_bonus < 0:
         raise ContentError(f"{label}: 'flat_hp_bonus' must be a whole number, 0 or more")
@@ -2206,11 +2208,6 @@ def load_feature(
     weapon_training = _text_list(data.get("weapon_training", []), "weapon_training", label)
     tool_training = _text_list(data.get("tool_training", []), "tool_training", label)
     mastery_options = _text_list(data.get("mastery_options", []), "mastery_options", label)
-    for property_name in mastery_options:
-        if property_name not in MASTERY_PROPERTIES:
-            raise ContentError(
-                f"{label}: 'mastery_options' names no mastery property ({property_name!r})"
-            )
     tag = data.get("tag", "")
     if not isinstance(tag, str):
         raise ContentError(f"{label}: 'tag' must be text")
@@ -2376,14 +2373,14 @@ def load_item(
     if versatile_damage and not damage:
         raise ContentError(f"{label}: 'versatile_damage' needs a 'damage' value")
     mastery = data.get("mastery", "")
-    if mastery and mastery not in MASTERY_PROPERTIES:
-        raise ContentError(f"{label}: 'mastery' is not a weapon mastery property")
+    if not isinstance(mastery, str):
+        raise ContentError(f"{label}: 'mastery' must be text")
     armor_category = data.get("armor_category", "")
     if not isinstance(armor_category, str):
         raise ContentError(f"{label}: 'armor_category' must be text")
     weapon_category = data.get("weapon_category", "")
-    if weapon_category not in ("", "simple", "martial"):
-        raise ContentError(f"{label}: 'weapon_category' must be simple, martial, or empty")
+    if not isinstance(weapon_category, str):
+        raise ContentError(f"{label}: 'weapon_category' must be text")
     weapon_properties = _text_list(data.get("weapon_properties", []), "weapon_properties", label)
     groups = _text_list(data.get("groups", []), "groups", label)
     tag = data.get("tag", "")

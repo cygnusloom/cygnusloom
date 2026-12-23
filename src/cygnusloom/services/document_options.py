@@ -12,11 +12,14 @@ monsters, spells, items, places, rules, and story material without reading the w
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import pairwise
 from typing import Any
 
@@ -25,7 +28,7 @@ from sqlalchemy import Engine
 from cygnusloom.content import custom_guides
 from cygnusloom.content.library import ContentLibrary, RuleSet
 from cygnusloom.db.models import Campaign, CampaignDocument
-from cygnusloom.llm.base import ChatReply, Provider
+from cygnusloom.llm.base import ChatReply, Provider, with_options
 from cygnusloom.services.common import InvalidInput, session_scope
 from cygnusloom.services.custom_content import (
     definitions_from_state,
@@ -48,6 +51,8 @@ MAX_SCAN_CHUNKS = 12
 SCAN_CHUNK_CHARS = 12_000
 MAX_CANDIDATES_PER_CHUNK = 32
 MAX_SCAN_CANDIDATES = 160
+MAX_CONCURRENT_EXTRACTIONS = 4
+MAX_SPLIT_RETRY_DEPTH = 3
 MAX_INDEX_ENTRIES = 50
 PREVIEW_CHARS = 420
 MAX_PREVIEW_CHUNKS = 160
@@ -434,7 +439,9 @@ def _preview_indices(count: int, limit: int) -> list[int]:
 
 
 def _preview_text(text: str, passage: ScanPassage) -> str:
-    snippet = " ".join(text[passage.start : passage.end].split())
+    # Avoid splitting a whole excerpt when the first few hundred characters suffice.
+    window = text[passage.start : min(passage.end, passage.start + PREVIEW_CHARS * 8)]
+    snippet = " ".join(window.split())
     if len(snippet) > PREVIEW_CHARS:
         snippet = snippet[:PREVIEW_CHARS].rstrip() + "..."
     return snippet
@@ -464,6 +471,7 @@ def _preview_passages(
     return lines
 
 
+@lru_cache(maxsize=8)
 def _compact_guide(kind: str) -> str:
     """A compact field list and example for the extraction prompt, without effect-op reference."""
     guide = custom_guides.guide(kind)
@@ -830,9 +838,28 @@ def _glance_user_prompt(
     )
 
 
-def _glance_system_prompt(rule_set: RuleSet) -> str:
+def _document_profile(rule_set: RuleSet) -> object | None:
+    """The optional rule-set-owned document extraction profile, when present."""
+    return getattr(rule_set, "document_profile", None)
+
+
+def _profile_guidance(rule_set: RuleSet, method_name: str) -> str:
+    """Call an optional rule-set profile method that returns prompt guidance text."""
+    profile = _document_profile(rule_set)
+    method = getattr(profile, method_name, None) if profile is not None else None
+    if not callable(method):
+        return ""
+    text = method()
+    return text if isinstance(text, str) else ""
+
+
+def _glance_system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
     kind_list = ", ".join(DOCUMENT_INDEX_KINDS)
+    profile_hint = _profile_guidance(rule_set, "glance_guidance")
+    summary = _existing_summary(rule_set) if context is None else context
     return (
+        "RULE SET CONTEXT:\n"
+        f"{summary}\n\n"
         "You glance over a user's uploaded tabletop source document to index it for a GM and "
         "to choose which excerpts to read for playable character options.\n\n"
         "The document can use any structure, headings, prose style, tables, terminology, or "
@@ -844,119 +871,35 @@ def _glance_system_prompt(rule_set: RuleSet) -> str:
         "player can use it for.\n"
         f"- `contents`: the kinds of material actually present, chosen from: {kind_list}.\n"
         f"- `entries`: up to {MAX_INDEX_ENTRIES} notable topics a reader would look up later, "
-        "in document order. Cover every playable character option (each class, ancestry or "
-        "species, background, subclass, feat, talent, playbook, or trait), plus notable "
-        "creatures, spells, items, places, NPCs and factions, adventure chapters and events, "
-        "rules, tables, and lore topics. Each entry needs `title`, `kind` from the list above, "
-        "and `excerpt` (the 1-based excerpt number where the topic starts); add a short "
-        "`summary` and a few `keywords` when useful. Use `character_option` for playable "
-        "options and `other` only when nothing else fits. Do not list every minor detail or "
-        "duplicate a topic.\n"
+        "in document order. Cover every playable character option the rule set can represent, "
+        "plus notable creatures, items, places, NPCs and factions, adventure chapters and "
+        "events, rules, tables, and lore topics. Each entry needs `title`, `kind` from the "
+        "list above, and `excerpt` (the 1-based excerpt number where the topic starts); add a "
+        "short `summary` and a few `keywords` when useful. Use `character_option` for "
+        "playable options and `other` only when nothing else fits. Do not list every minor "
+        "detail or duplicate a topic.\n"
         "- `character_excerpts`: at most "
         f"{MAX_SCAN_CHUNKS} excerpt numbers most likely to define playable character options "
-        "this rule set can represent, best first; an empty list when none do. Classes, "
-        "ancestries or species, backgrounds, subclasses, feats, talents, playbooks, and "
-        "traits count. For a class chapter, choose the excerpts containing the class's trait "
-        "table, level features, subclass options, and spell list. When the document has "
-        "several playable categories (classes, species, backgrounds, feats), include at least "
-        "one excerpt for each within the limit. Do not select excerpts that only "
-        "describe monsters, items, setting lore, fiction, or rules unless the rule set's "
-        "feature types make them playable character options.\n\n"
-        "RULE SET CONTEXT:\n"
-        f"{_existing_summary(rule_set)}"
+        "this rule set can represent, best first; an empty list when none do. Judge what "
+        "counts as a playable option by this rule set's template kinds, feature types, and "
+        "terminology in RULE SET CONTEXT, not by the vocabulary of another game. When the "
+        "document has several supported kinds of playable options, include at least one "
+        "excerpt for each within the limit. Do not select excerpts that only describe "
+        "opponents, items, setting lore, fiction, or rules unless this rule set's feature "
+        "types make them playable character options.\n"
+        + (f"\n{profile_hint}\n" if profile_hint else "")
     )
 
 
-def _class_progression_help(rule_set: RuleSet) -> str:
-    """Class-progression instructions when this rule set reads D&D-style progression data."""
-    rule_data = getattr(rule_set, "rule_data", None)
-    progression = rule_data.get("progression") if isinstance(rule_data, Mapping) else None
-    if (
-        progression is None
-        or not hasattr(progression, "classes")
-        or not hasattr(progression, "spell_lists")
-    ):
-        return ""
-    return (
-        "D&D 2024 CLASS PROGRESSION:\n"
-        "When an excerpt defines a playable class, create its `template` with kind \"class\" "
-        "and include a `progression` object:\n"
-        "{\n"
-        "  \"hit_die\": 8,\n"
-        "  \"saves\": [\"con\", \"int\"],\n"
-        "  \"casting\": \"half\",\n"
-        "  \"ability\": \"int\",\n"
-        "  \"slot_table\": \"half\",\n"
-        "  \"prepares_from_list\": true,\n"
-        "  \"subclass_level\": 3,\n"
-        "  \"asi_levels\": [4, 8, 12, 16, 19],\n"
-        "  \"fighting_style_levels\": [],\n"
-        "  \"expertise_levels\": [],\n"
-        "  \"cantrips\": [20 whole numbers by class level],\n"
-        "  \"spells\": [20 whole numbers by class level],\n"
-        "  \"primary\": [\"int\"],\n"
-        "  \"primary_any\": false,\n"
-        "  \"multiclass_armor\": [\"light\", \"medium\", \"shield\"],\n"
-        "  \"multiclass_skills\": 0,\n"
-        "  \"multiclass_tools\": [\"Thieves' Tools\", \"Tinker's Tools\"],\n"
-        "  \"spell_list\": {\"0\": [\"Acid Splash\", ...], \"1\": [\"Cure Wounds\", ...]},\n"
-        "  \"subclasses\": [\"doc-feature-alchemist\", ...]\n"
-        "}\n"
-        "- `casting` and `slot_table` are \"none\", \"full\", \"half\", or \"pact\". "
-        "`ability` is the spellcasting ability id (int, wis, cha, ...) or \"\".\n"
-        "- `cantrips` and `spells` are 20 entries from the class Features table: cantrips "
-        "known and spells known (or prepared spells when `prepares_from_list` is true) at "
-        "each class level; use 0 where none. `saves` names the two saving-throw abilities "
-        "using stat ids.\n"
-        "- `spell_list` maps spell level (\"0\" for cantrips) to the spell names printed in "
-        "the source; include every spell level heading the excerpt shows (0 through 5), "
-        "reading the whole excerpt because the source may print spell levels in two "
-        "columns. A later level heading can appear beside an earlier level's spell rows or "
-        "beside unrelated column text, so scan every level heading instead of stopping at "
-        "the first column break. `subclasses` lists the doc-... ids of the class's "
-        "subclass marker features that you output.\n"
-        "- If the excerpt contains a new spell stat block that belongs to the class list "
-        "(for example a new level 2 spell), create a feature with feature_type \"spell\", "
-        "id \"doc-spell-<name>\", tag equal to its school, rank equal to its spell level, "
-        "and its full rules in `description`, so the class spell list can reference it.\n"
-        "- Set the class template's `stats` from the hit die (`hp` = hit_die - 1, "
-        "`attack_bonus` = 1) and its `counters` from the class's level-1 table: `hit_dice`: 1, "
-        "any `slot_N` counts, `cantrip_picks`, `spell_picks`, and resource counters from valid "
-        "counter ids.\n"
-        "- Create the class's level-1 feature definitions (for example Spellcasting, Tinker's "
-        "Magic, Armor Training) with feature_type \"trait\", tag \"class:<class-name-slug>\", "
-        "rank 1, and list their ids in the template's `features`. Put `armor_training`, "
-        "`weapon_training`, and `tool_training` arrays on the training feature (for example "
-        "armor_training [\"light\", \"medium\", \"shield\"], weapon_training [\"simple\"]).\n"
-        "- Give every higher-level class feature the same class tag and its class level from "
-        "the Features table as `rank`. Give a subclass marker feature tag \"subclass\" and rank "
-        "equal to the subclass level; give its subclass features tag "
-        "\"subclass:<subclass-name-slug>\" (for example \"subclass:battle-smith\") and rank "
-        "equal to the level that grants each one.\n"
-        "- For class skill choices, create a `table` whose options are valid skill ids and a "
-        "template `skill_picks` entry using that table id (for example id \"class_skills\", "
-        "count 2, table \"<table-id>\", max_level 2). Do not also add that pick table or "
-        "any description/reference table (such as Magic Item Plans) to the template's "
-        "`tables`; `tables` is only for tables the player chooses a value from at "
-        "creation.\n"
-        "- Put starting equipment in the template's `grant.options` as choices with id, "
-        "label, items, equip, and silver, using catalogue item names. Money is in silver "
-        "with 1 GP = 10 silver (so 16 GP = 160).\n"
-        "- Output the class template and its features first, before any equipment or "
-        "magic-item tables. Write `saves` and `ability` as lowercase stat ids (such as "
-        "[\"con\", \"int\"]), never as a sentence.\n"
-        "- If this excerpt shows only part of a class (for example its spell list or subclass "
-        "table), still output a template with the class's kind and name and the progression "
-        "fields you can read; templates with the same name and kind are merged."
-    )
-
-
-def _system_prompt(rule_set: RuleSet) -> str:
+def _system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
     template_guide = _compact_guide("template")
     feature_guide = _compact_guide("feature")
     table_guide = _compact_guide("table")
-    class_progression = _class_progression_help(rule_set)
+    profile_guidance = _profile_guidance(rule_set, "extraction_guidance")
+    summary = _existing_summary(rule_set) if context is None else context
     return (
+        "RULE SET CONTEXT:\n"
+        f"{summary}\n\n"
         "You extract playable character options from a user's uploaded tabletop source book "
         "into custom JSON definitions for this rule set.\n\n"
         "The source may use any layout, headings, prose, tables, terminology, or no structure "
@@ -965,10 +908,8 @@ def _system_prompt(rule_set: RuleSet) -> str:
         "feature types listed under RULE SET CONTEXT.\n\n"
         f"Call the {TOOL_NAME} tool exactly once with an `options` array. Every entry is "
         "{\"definition\": {...}} where the definition includes its `type` (\"template\", "
-        "\"Extract every playable character option in the excerpt before any supporting "
-        "tables: a class template and its features come first, then equipment or item tables.\n"
-        "- feature\", or \"table\"), `id`, and `name`. Do not answer with prose, markdown, or "
-        "options that are not supported by the excerpt.\n\n"
+        "\"feature\", or \"table\"), `id`, and `name`. Do not answer with prose, markdown, "
+        "or options that are not supported by the excerpt.\n\n"
         "Extraction rules:\n"
         "- Create `template`, `feature`, and `table` definitions. A template fills one of this "
         "rule set's template kinds listed below; choose the existing kind whose meaning best "
@@ -976,46 +917,47 @@ def _system_prompt(rule_set: RuleSet) -> str:
         "fits). A feature uses one of the rule set's feature types listed below; choose the "
         "type whose meaning best matches the source. Do not hard-code the categories or "
         "terminology of another rule set.\n"
-        "- When the source defines a playable class, ancestry/species, background, or similar "
-        "choice, create its `template` as well as its individual features. A class template "
-        "grants its level-1 features in `features`; create separate feature definitions for "
-        "the class and subclass features you extract so advancement and subclass choices can "
-        "find them. Do not return only the features of a class and omit the class template.\n"
-        "- Use ids that start with \"doc-\", such as \"doc-playbook-ash-runner\" or "
+        "- Extract every playable character option in the excerpt before any supporting "
+        "tables; create its `template` as well as its individual features. When a template "
+        "grants starting features, list their ids in `features` and create separate feature "
+        "definitions for them so advancement and choices can find them. Do not return only "
+        "the features of an option and omit the template.\n"
+        "- Use ids that start with \"doc-\", such as \"doc-option-ash-runner\" or "
         "\"doc-feature-steady-hands\". Never reuse an existing standard or custom id.\n"
         "- Skip an option already in the existing lists only when both its name and its "
-        "category or tag match; a new class's Spellcasting or Ability Score Improvement is a "
-        "new class feature when its tag names the new class. Do not invent mechanics or "
-        "options absent from the excerpt.\n"
+        "category or tag match; the same feature name under a new option's tag is a new "
+        "feature for that option. Do not invent mechanics or options absent from the "
+        "excerpt.\n"
         "- Put the complete player-facing rules and mechanics in `description`. Fill structured "
         "fields only when the excerpt clearly states them: template `skills`, `stats`, "
         "`counters`, `skill_picks`, `feat_picks`, `grant` (items, silver, and options with "
         "id/label/items/silver), and `features`; feature `picks`, effects, bonuses, tags, and "
-        "rank. Use only the valid skill, stat, counter, feature, and table ids listed below in "
+        "rank. Use only the valid skill, stat, counter, feature, and table ids listed above in "
         "structured fields; omit a field when the excerpt is uncertain or the field does not "
         "fit this rule set. Follow the starting-field patterns from existing templates when "
-        "the rule set uses them (for example, class `stats` and `counters`).\n"
-        "- A template may reference an existing feature id from the lists below when the "
+        "the rule set uses them.\n"
+        "- A template may reference an existing feature id from the lists above when the "
         "source says it grants that feature, or a `doc-...` feature id created in the same "
-        "answer. Keep supporting trait descriptions complete because they show on the "
+        "answer. Keep supporting feature descriptions complete because they show on the "
         "character sheet. If a rule in the excerpt asks for a structured choice, use the "
         "`picks` shape in the feature guide when it fits, and keep detailed rule-set-specific "
         "mechanics in `description`.\n"
-        "- When a class or other option lets the character choose from a fixed list (such as "
-        "class skills), create a `table` definition whose `options` are the valid choice "
-        "values (for skills use the rule set's valid skill ids) and reference that table id "
-        "in the template's `skill_picks` with `id`, `count`, `table`, and optional "
-        "`max_level`. Use a `doc-...` table id in both places.\n"
-        "- Set `tag` and `rank` from the meaning and the patterns existing features use in "
-        "the RULE SET CONTEXT. Copy the existing punctuation exactly: if existing features "
-        "use `class:fighter` and `subclass:champion`, use `class:<id>` and "
-        "`subclass:<id>` — do not replace `:` with `-`. They tell this rule set's choices "
-        "and advancement which options exist; copy another rule set's tags or level numbers "
-        "only if this rule set itself uses them. If the source gives no category or rank, "
-        "leave `tag` empty and `rank` 0 unless an existing pattern clearly applies.\n"
-        "- For a class, use the class tag and the feature's level as its rank when that "
-        "matches the rule set's existing pattern. For a subclass feature, include both the "
-        "subclass tag and the class tag when existing subclass features do.\n"
+        "- When an option lets the character choose from a fixed list, create a `table` "
+        "definition whose `options` are the valid choice values and reference that table id "
+        "in the template's matching pick field (such as `skill_picks` or `feat_picks`) with "
+        "`id`, `count`, `table`, and optional `max_level` or `max_rank`. Use a `doc-...` "
+        "table id in both places. Put only choice tables the player picks from at creation in "
+        "the template's `tables`; keep reference tables out of it.\n"
+        "- Set `tag` and `rank` from the meaning and the patterns existing features use above. "
+        "Copy existing punctuation and separators exactly (for example `category:name` stays "
+        "colon-separated if that is what existing tags use); do not replace a separator with "
+        "another. Tags and ranks tell this rule set's choices and advancement which options "
+        "exist; copy another rule set's tags or level numbers only if this rule set itself "
+        "uses them. If the source gives no category or rank, leave `tag` empty and `rank` 0 "
+        "unless an existing pattern clearly applies.\n"
+        "- Follow the rule set's existing pattern for tags and ranks across related features "
+        "(for example a parent category tag and a subcategory tag when existing features do, "
+        "and the source's level or rank when that matches existing ranks).\n"
         "- Keep optional mechanics conservative: omit `picks`, `effects`, `triggers`, and "
         "other complex fields when the excerpt does not support them or you are not sure of "
         "their exact schema. The description still makes the option selectable and readable.\n"
@@ -1029,9 +971,7 @@ def _system_prompt(rule_set: RuleSet) -> str:
         f"{feature_guide}\n\n"
         "TABLE GUIDE:\n"
         f"{table_guide}\n\n"
-        + (f"{class_progression}\n\n" if class_progression else "")
-        + "RULE SET CONTEXT:\n"
-        f"{_existing_summary(rule_set)}"
+        + (f"{profile_guidance}\n\n" if profile_guidance else "")
     )
 
 
@@ -1190,100 +1130,16 @@ def _clean_strings(value: object) -> list[str] | None:
     return [item.strip() for item in value]
 
 
-def _stat_lookup(rule_set: RuleSet) -> dict[str, str]:
-    lookup: dict[str, str] = {}
-    for stat_id, stat in rule_set.character.stats.items():
-        lookup[str(stat_id).casefold()] = str(stat_id)
-        name = str(getattr(stat, "name", "") or "").strip()
-        if name:
-            lookup[" ".join(name.casefold().split())] = str(stat_id)
-    return lookup
-
-
-def _saving_stat_ids(value: object, rule_set: RuleSet) -> list[str]:
-    """Two saving-throw stat ids from a list or prose such as 'Constitution and Intelligence'."""
-    lookup = _stat_lookup(rule_set)
-
-    def pieces(text: str) -> list[str]:
-        found: list[str] = []
-        cleaned = " ".join(text.casefold().split())
-        if cleaned in lookup:
-            return [lookup[cleaned]]
-        for part in re.split(r"[^a-z0-9']+", cleaned):
-            if part and part in lookup and lookup[part] not in found:
-                found.append(lookup[part])
-        return found
-
-    values: list[object]
-    if isinstance(value, str):
-        values = re.split(r"\band\b|[,/;&+]", value, flags=re.IGNORECASE)
-    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-        values = list(value)
-    else:
-        values = []
-    result: list[str] = []
-    for item in values:
-        for stat_id in pieces(str(item or "")):
-            if stat_id not in result:
-                result.append(stat_id)
-    return result
-
-
-def _saving_stats_from_text(text: str, rule_set: RuleSet) -> list[str]:
-    match = re.search(r"Saving\s+Throws?\s*[:\-]\s*([^\n.;]+)", text or "", re.IGNORECASE)
-    if match is None:
-        return []
-    return _saving_stat_ids(match.group(1), rule_set)
-
-
-def _hit_die_from_text(text: str) -> int:
-    match = re.search(
-        r"Hit\s+(?:Point\s+)?Die\s*[:.]?\s*(?:D|d)?\s*(\d{1,2})",
-        text or "",
-        re.IGNORECASE,
-    )
-    if match is None:
-        return 0
-    value = int(match.group(1))
-    return value if 1 <= value <= 20 else 0
-
-
-def _clean_progression(
+def _normalize_progression(
     value: object, rule_set: RuleSet, description: str = ""
 ) -> dict[str, Any]:
-    """Accept a model's class progression while normalizing the easy-to-mangle core fields."""
-    progression = dict(value) if isinstance(value, Mapping) else {}
-    saves = _saving_stat_ids(progression.get("saves"), rule_set)
-    if len(saves) < 2:
-        saves = _saving_stats_from_text(description, rule_set) or saves
-    if len(saves) >= 2:
-        progression["saves"] = saves[:2]
-    else:
-        progression.pop("saves", None)
-    hit_die = progression.get("hit_die")
-    if (
-        isinstance(hit_die, bool)
-        or not isinstance(hit_die, int)
-        or not 1 <= hit_die <= 20
-    ):
-        inferred = _hit_die_from_text(description)
-        if inferred:
-            progression["hit_die"] = inferred
-        else:
-            progression.pop("hit_die", None)
-    casting = str(progression.get("casting") or "").strip().casefold()
-    if casting not in {"none", "full", "half", "pact"}:
-        progression.pop("casting", None)
-    else:
-        progression["casting"] = casting
-    slot_table = str(progression.get("slot_table") or "").strip().casefold()
-    if slot_table not in {"none", "full", "half", "pact"}:
-        progression.pop("slot_table", None)
-    else:
-        progression["slot_table"] = slot_table
-    if progression.get("slot_table") is None and progression.get("casting"):
-        progression["slot_table"] = progression["casting"]
-    return progression
+    """Normalize optional template progression data, delegating rule-specific rules."""
+    profile = _document_profile(rule_set)
+    normalizer = getattr(profile, "normalize_progression", None) if profile else None
+    if callable(normalizer):
+        normalized = normalizer(value, description)
+        return dict(normalized) if isinstance(normalized, Mapping) else {}
+    return dict(value) if isinstance(value, Mapping) else {}
 
 
 def _catalogue_items(rule_set: RuleSet) -> list[Any]:
@@ -1461,6 +1317,7 @@ def _prepare_candidates(
     )
     default_feature_type = _default_feature_type(feature_types)
     catalogue = _catalogue_items(rule_set)
+    profile = _document_profile(rule_set)
     used = set(existing_keys)
     id_map: dict[str, str] = {}
     staged: list[tuple[str, str, dict[str, Any], str]] = []
@@ -1659,7 +1516,7 @@ def _prepare_candidates(
                 ):
                     data.pop("items", None)
             if "progression" in data:
-                progression = _clean_progression(
+                progression = _normalize_progression(
                     data.get("progression"), rule_set, str(data.get("description", ""))
                 )
                 if not progression:
@@ -1752,7 +1609,17 @@ def _prepare_candidates(
                             pick["table"] = id_map.get(table_ref, table_ref)
                         if pick.get("table") not in known_table_ids:
                             continue
-                        pick["id"] = str(pick.get("id") or "class_skills")[:64]
+                        default_pick_id = "skills"
+                        pick_id = (
+                            getattr(profile, "default_skill_pick_id", None)
+                            if profile
+                            else None
+                        )
+                        if callable(pick_id):
+                            profile_pick_id = pick_id()
+                            if isinstance(profile_pick_id, str) and profile_pick_id.strip():
+                                default_pick_id = profile_pick_id.strip()
+                        pick["id"] = str(pick.get("id") or default_pick_id)[:64]
                         count = pick.get("count", 1)
                         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
                             count = 1
@@ -1881,11 +1748,23 @@ def _prepare_candidates(
                     for table_ref in data.get("tables", [])
                     if table_ref not in pick_tables
                 ]
-                # D&D-style classes use structured class picks rather than free-form table
-                # fields; a reference table (such as an Artificer magic item plan list)
-                # must not become a required creation field.
-                if _class_progression_help(rule_set) and data.get("kind") == "class":
-                    kept_tables = []
+                keep_table = (
+                    getattr(profile, "keep_template_table", None) if profile else None
+                )
+                if callable(keep_table):
+                    table_kind = str(data.get("kind", ""))
+                    kept_tables = [
+                        table_ref
+                        for table_ref in kept_tables
+                        if keep_table(
+                            table_kind,
+                            str(
+                                table_ref.get("id", "")
+                                if isinstance(table_ref, Mapping)
+                                else table_ref
+                            ),
+                        )
+                    ]
                 if kept_tables:
                     data["tables"] = kept_tables
                 else:
@@ -1898,8 +1777,8 @@ def _prepare_candidates(
                 skipped.append({"type": kind, "id": ident, "reason": "already available"})
                 continue
         prepared.append(data)
-    # Merge templates repeated across excerpts (a class's traits may sit in one passage and
-    # its spell list or subclass table in another); non-template duplicates keep the first.
+    # Merge templates repeated across excerpts (an option's traits may sit in one passage
+    # and its choices or supporting lists in another); non-template duplicates keep the first.
     unique: list[dict[str, Any]] = []
     seen: dict[tuple[str, str, str], int] = {}
     for data in prepared:
@@ -1919,7 +1798,9 @@ def _prepare_candidates(
         if dedupe in seen:
             if kind == "template":
                 position = seen[dedupe]
-                unique[position] = _merge_templates(unique[position], data)
+                unique[position] = _merge_templates(
+                    unique[position], data, profile=profile
+                )
                 continue
             skipped.append({"type": kind, "id": str(data["id"]), "reason": "duplicate in this extraction"})
             continue
@@ -1929,45 +1810,29 @@ def _prepare_candidates(
 
 
 def _merge_progression(
-    existing: Mapping[str, Any], incoming: Mapping[str, Any]
+    existing: Mapping[str, Any],
+    incoming: Mapping[str, Any],
+    profile: object | None = None,
 ) -> dict[str, Any]:
-    """Combine two partial class progression objects found in different excerpts."""
+    """Combine two partial progression objects, delegating rule-specific merge rules."""
+    merger = getattr(profile, "merge_progression", None) if profile else None
+    if callable(merger):
+        merged = merger(existing, incoming)
+        return dict(merged) if isinstance(merged, Mapping) else dict(existing)
     result = dict(existing)
-    list_prefer_existing = {
-        "cantrips",
-        "spells",
-        "invocations",
-        "asi_levels",
-        "fighting_style_levels",
-        "expertise_levels",
-        "primary",
-        "multiclass_armor",
-        "multiclass_tools",
-    }
     for key, value in incoming.items():
         current = result.get(key)
         if current in (None, "", [], {}):
             result[key] = value
             continue
-        if key == "spell_list" and isinstance(current, Mapping) and isinstance(value, Mapping):
-            merged: dict[str, Any] = {str(rank): list(spells) if isinstance(spells, list) else spells for rank, spells in current.items()}
-            for rank, spells in value.items():
-                target = merged.setdefault(str(rank), [])
-                if isinstance(target, list) and isinstance(spells, list):
-                    for spell in spells:
-                        if spell not in target:
-                            target.append(spell)
-            result[key] = merged
-        elif isinstance(current, Mapping) and isinstance(value, Mapping):
+        if isinstance(current, Mapping) and isinstance(value, Mapping):
             result[key] = _merge_progression(current, value)
         elif isinstance(current, list) and isinstance(value, list):
-            if key == "subclasses":
-                combined = list(current)
-                for item in value:
-                    if item not in combined:
-                        combined.append(item)
-                result[key] = combined
-            elif key in list_prefer_existing:
+            numeric = all(
+                isinstance(item, (int, float)) and not isinstance(item, bool)
+                for item in [*current, *value]
+            )
+            if numeric:
                 if len(value) > len(current):
                     result[key] = value
             else:
@@ -1976,14 +1841,20 @@ def _merge_progression(
                     if item not in combined:
                         combined.append(item)
                 result[key] = combined
-        elif key == "description" and isinstance(value, str):
-            if len(value) > len(str(current)):
-                result[key] = value
+        elif (
+            key == "description"
+            and isinstance(value, str)
+            and len(value) > len(str(current))
+        ):
+            result[key] = value
     return result
 
 
 def _merge_templates(
-    existing: dict[str, Any], incoming: dict[str, Any]
+    existing: dict[str, Any],
+    incoming: dict[str, Any],
+    *,
+    profile: object | None = None,
 ) -> dict[str, Any]:
     """Merge a repeated template from another excerpt into the definition already staged."""
     merged = dict(existing)
@@ -1996,7 +1867,7 @@ def _merge_templates(
                     combined.append(item)
             merged[key] = combined
         elif key == "progression" and isinstance(current, Mapping) and isinstance(value, Mapping):
-            merged[key] = _merge_progression(current, value)
+            merged[key] = _merge_progression(current, value, profile)
         elif key in {"stats", "counters"} and isinstance(current, Mapping) and isinstance(value, Mapping):
             combined = dict(value)
             combined.update(current)
@@ -2063,11 +1934,18 @@ def _fallback_definition(
                         refs.append(mapped)
         if refs:
             fallback["features"] = refs
-        mapping_keys = ("skills", "stats", "counters")
-        list_keys = ("skill_picks",)
-        if not minimal:
-            mapping_keys = (*mapping_keys, "grant", "progression")
-            list_keys = (*list_keys, "feat_picks", "tables", "items", "names")
+        if minimal:
+            mapping_keys: tuple[str, ...] = ()
+            list_keys: tuple[str, ...] = ()
+        else:
+            mapping_keys = ("skills", "stats", "counters", "grant", "progression")
+            list_keys = (
+                "skill_picks",
+                "feat_picks",
+                "tables",
+                "items",
+                "names",
+            )
         for key in mapping_keys:
             value = data.get(key)
             if isinstance(value, Mapping) and value:
@@ -2116,6 +1994,169 @@ def _report(
         logger.debug("document index progress callback failed", exc_info=True)
 
 
+async def _with_db_retry(operation: Callable[[], Any], attempts: int = 6) -> Any:
+    """Run a short SQLite operation with retries instead of rerunning model calls."""
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except Exception as exc:
+            if attempt + 1 >= attempts or "database is locked" not in str(exc).casefold():
+                raise
+            await asyncio.sleep(0.15 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def _passage_index_at(starts: Sequence[int], passages: Sequence[ScanPassage], offset: int) -> int | None:
+    """The passage containing a character offset, found without scanning every passage."""
+    if not passages:
+        return None
+    index = bisect_right(starts, offset) - 1
+    if 0 <= index < len(passages):
+        passage = passages[index]
+        if passage.start <= offset < passage.end:
+            return index
+    return None
+
+
+def _local_option_anchors(rule_set: RuleSet, passages: Sequence[ScanPassage]) -> list[int]:
+    """Passages whose real headings use this rule set's own option vocabulary."""
+    character = rule_set.character
+    words = [
+        str(value).strip().casefold()
+        for value in [*character.kinds(), *character.feature_types]
+        if len(str(value).strip()) >= 3
+    ]
+    if not words:
+        return []
+    pattern = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(word) for word in dict.fromkeys(words)) + r")s?(?!\w)",
+        re.IGNORECASE,
+    )
+    anchors: list[int] = []
+    for passage in passages:
+        headings = " | ".join(passage.section_titles) if passage.section_titles else passage.title
+        if pattern.search(headings or ""):
+            anchors.append(passage.index)
+    return anchors
+
+
+def _select_excerpts(
+    rule_set: RuleSet,
+    passages: Sequence[ScanPassage],
+    glance: DocumentGlance,
+) -> list[int]:
+    """Choose bounded excerpts to extract, using the glance plus deterministic anchors."""
+    starts = [passage.start for passage in passages]
+    recommended = [
+        index for index in glance.excerpts if 0 <= index < len(passages)
+    ]
+    entry_anchors: list[int] = []
+    for entry in glance.entries:
+        if entry.kind != "character_option":
+            continue
+        passage_index = _passage_index_at(starts, passages, entry.offset)
+        if passage_index is not None and passage_index not in entry_anchors:
+            entry_anchors.append(passage_index)
+    option_signal = bool(
+        recommended or entry_anchors or "character_option" in glance.contents
+    )
+    # A small document is cheaper to read in full than to risk missing a split option,
+    # but only when the glance actually found a playable-option signal.
+    if len(passages) <= MAX_SCAN_CHUNKS:
+        return list(range(len(passages))) if option_signal else []
+    if not option_signal:
+        return []
+    local_anchors = _local_option_anchors(rule_set, passages)
+    anchor_set = set(entry_anchors) | set(local_anchors)
+    ordered_anchors = (
+        [index for index in recommended if index in anchor_set]
+        + [index for index in entry_anchors if index not in recommended]
+        + [index for index in local_anchors if index not in recommended and index not in entry_anchors]
+    )
+    selected: list[int] = []
+    for index in ordered_anchors:
+        if index not in selected and len(selected) < MAX_SCAN_CHUNKS:
+            selected.append(index)
+    # A heading boundary can separate an option's intro from its table; fill intervening
+    # passages before adding unrelated recommendations.
+    for left, right in pairwise(sorted(selected)):
+        for middle in range(left + 1, right):
+            if middle not in selected and len(selected) < MAX_SCAN_CHUNKS:
+                selected.append(middle)
+    for index in recommended:
+        if index not in selected and len(selected) < MAX_SCAN_CHUNKS:
+            selected.append(index)
+    selected.sort()
+    return selected
+
+
+async def _extract_chunk(
+    provider: Provider,
+    model_name: str,
+    system: str,
+    document_name: str,
+    position: int,
+    total: int,
+    chunk: ScanChunk,
+    semaphore: asyncio.Semaphore,
+    *,
+    depth: int = 0,
+    on_retry: Callable[[str], None] | None = None,
+) -> list[Any]:
+    """Read one excerpt, and if its submission is truncated split it and retry in parts."""
+    user = (
+        f"Source document: {document_name}\n"
+        f"Excerpt {position} of {total}. Title hint: {chunk.title}\n\n"
+        "Extract the playable character options from this excerpt. The source may use "
+        "any layout or terminology; interpret its meaning.\n\n"
+        "--- EXCERPT START ---\n"
+        f"{chunk.text}\n"
+        "--- EXCERPT END ---"
+    )
+    async with semaphore:
+        reply = await provider.chat(
+            model_name,
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            tools=[EXTRACT_TOOL],
+        )
+    found, malformed = _options_reply_checked(reply)
+    if not malformed:
+        return found
+    logger.warning(
+        "document excerpt %s of %s returned a truncated option submission; retrying in parts",
+        position,
+        total,
+    )
+    parts = _split_chunk(chunk) if depth < MAX_SPLIT_RETRY_DEPTH else []
+    if not parts:
+        return []
+    if on_retry is not None:
+        on_retry(
+            f"Retrying excerpt {position} of {total} in smaller parts ({chunk.title})"
+        )
+    part_results = await asyncio.gather(
+        *(
+            _extract_chunk(
+                provider,
+                model_name,
+                system,
+                document_name,
+                position,
+                total,
+                part,
+                semaphore,
+                depth=depth + 1,
+                on_retry=on_retry,
+            )
+            for part in parts
+        )
+    )
+    return [item for part in part_results for item in part]
+
+
 async def index_document(
     engine: Engine,
     library: ContentLibrary,
@@ -2128,26 +2169,43 @@ async def index_document(
     """Glance over one campaign source document, store its index, and import options."""
     campaign_id = campaign.id or 0
     _report(progress, "Reading the document", 0.02)
-    with session_scope(engine) as db:
-        row = db.get(CampaignDocument, document_id)
-        if row is None or row.campaign_id != campaign_id:
-            raise InvalidInput("there is no such source document")
-        document_name = row.name
-        text = row.text
-        sections = _parse_sections(row.sections)
-        state = load_state(db, campaign_id)
-        effective = library.rule_set_with_definitions(
-            campaign.rule_set, definitions_from_state(state)
-        )
-        existing_custom_keys = {
-            (str(item.get("type", "")), str(item.get("id", "")))
-            for item in getattr(state, "custom_content", {}).values()
-            if isinstance(item, Mapping)
-        }
+
+    def _load_document() -> tuple[
+        str, str, list[DocumentSection], RuleSet, set[tuple[str, str]]
+    ]:
+        with session_scope(engine) as db:
+            row = db.get(CampaignDocument, document_id)
+            if row is None or row.campaign_id != campaign_id:
+                raise InvalidInput("there is no such source document")
+            loaded_sections = _parse_sections(row.sections)
+            loaded_state = load_state(db, campaign_id)
+            loaded_rule_set = library.rule_set_with_definitions(
+                campaign.rule_set, definitions_from_state(loaded_state)
+            )
+            loaded_custom_keys = {
+                (str(item.get("type", "")), str(item.get("id", "")))
+                for item in getattr(loaded_state, "custom_content", {}).values()
+                if isinstance(item, Mapping)
+            }
+            return (
+                row.name,
+                row.text,
+                loaded_sections,
+                loaded_rule_set,
+                loaded_custom_keys,
+            )
+
+    (
+        document_name,
+        text,
+        sections,
+        effective,
+        existing_custom_keys,
+    ) = await _with_db_retry(_load_document)
     passages = split_passages(text, sections)
     if not passages:
         index = DocumentIndex(summary="This document has no readable text to index.")
-        store_document_index(engine, document_id, index)
+        await _with_db_retry(lambda: store_document_index(engine, document_id, index))
         _report(progress, "Done", 1.0)
         return IndexResult(
             document_name=document_name,
@@ -2164,6 +2222,8 @@ async def index_document(
             ),
         )
     provider, model_name = providers(campaign.model)
+    provider = with_options(provider, reasoning_effort="low")
+    rule_set_context = _existing_summary(effective)
     _report(
         progress,
         "Glancing over the document",
@@ -2173,7 +2233,7 @@ async def index_document(
     glance_reply = await provider.chat(
         model_name,
         [
-            {"role": "system", "content": _glance_system_prompt(effective)},
+            {"role": "system", "content": _glance_system_prompt(effective, rule_set_context)},
             {
                 "role": "user",
                 "content": _glance_user_prompt(document_name, text, passages),
@@ -2188,48 +2248,7 @@ async def index_document(
         0.32,
         f"Indexed {len(glance.entries)} topics",
     )
-    if len(passages) <= MAX_SCAN_CHUNKS:
-        selected = list(range(len(passages)))
-    else:
-        # The glance model can overlook a class's trait table while choosing other chapters.
-        # Every excerpt the index marks as holding playable options is guaranteed a read, then
-        # the model's own choices fill any remaining budget.
-        entry_excerpts: list[int] = []
-        for entry in glance.entries:
-            if entry.kind != "character_option":
-                continue
-            passage_index = next(
-                (
-                    passage.index
-                    for passage in passages
-                    if passage.start <= entry.offset < passage.end
-                ),
-                None,
-            )
-            if passage_index is not None and passage_index not in entry_excerpts:
-                entry_excerpts.append(passage_index)
-        anchor_set = set(entry_excerpts)
-        # Prefer the excerpts the glance model itself recommended, then the remaining
-        # character-option anchors in document order.
-        ordered_anchors = [
-            index for index in glance.excerpts if index in anchor_set
-        ] + [index for index in entry_excerpts if index not in set(glance.excerpts)]
-        selected: list[int] = []
-        for index in ordered_anchors:
-            if index not in selected and len(selected) < MAX_SCAN_CHUNKS:
-                selected.append(index)
-        # Fill gaps between selected anchors before adding unrelated excerpts: a section
-        # boundary in the index can otherwise skip a passage (for example a subclass page)
-        # that sits between two topics the model did list.
-        anchors = sorted(selected)
-        for left, right in pairwise(anchors):
-            for middle in range(left + 1, right):
-                if middle not in selected and len(selected) < MAX_SCAN_CHUNKS:
-                    selected.append(middle)
-        for index in glance.excerpts:
-            if index not in selected and len(selected) < MAX_SCAN_CHUNKS:
-                selected.append(index)
-        selected.sort()
+    selected = _select_excerpts(effective, passages, glance)
     chunks = [
         ScanChunk(
             title=passages[index].title,
@@ -2239,83 +2258,85 @@ async def index_document(
         )
         for index in selected
     ]
-    system = _system_prompt(effective)
+    system = _system_prompt(effective, rule_set_context)
     raw_candidates: list[tuple[str, Mapping[str, Any]]] = []
     chunk_titles: list[str] = []
     if chunks:
         total = len(chunks)
-        for position, chunk in enumerate(chunks, start=1):
-            chunk_titles.append(chunk.title)
-            _report(
-                progress,
-                "Extracting character options",
-                0.34 + 0.56 * ((position - 1) / total),
-                f"Excerpt {position} of {total}: {chunk.title}",
-            )
-            user = (
-                f"Source document: {document_name}\n"
-                f"Excerpt {position} of {total}. Title hint: {chunk.title}\n\n"
-                "Extract the playable character options from this excerpt. The source may use "
-                "any layout or terminology; interpret its meaning.\n\n"
-                "--- EXCERPT START ---\n"
-                f"{chunk.text}\n"
-                "--- EXCERPT END ---"
-            )
-            reply = await provider.chat(
-                model_name,
-                [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                tools=[EXTRACT_TOOL],
-            )
-            found, malformed = _options_reply_checked(reply)
-            if malformed:
-                logger.warning(
-                    "document %s excerpt %s returned a truncated option submission; retrying in parts",
-                    document_id,
-                    position,
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_EXTRACTIONS)
+        results: list[list[Any] | None] = [None] * total
+        next_index = 0
+        completed = 0
+        stopped = False
+
+        def _prefix_candidates() -> int:
+            count = 0
+            for values in results:
+                if values is None:
+                    break
+                count += len(values)
+            return count
+
+        async def _worker() -> None:
+            nonlocal next_index, completed, stopped
+            while True:
+                if stopped or next_index >= total:
+                    return
+                position = next_index
+                next_index += 1
+                chunk = chunks[position]
+                fraction = 0.34 + 0.56 * (position / total)
+
+                def _retry_note(detail: str, at: float = fraction) -> None:
+                    _report(progress, "Extracting character options", at, detail)
+
+                found = await _extract_chunk(
+                    provider,
+                    model_name,
+                    system,
+                    document_name,
+                    position + 1,
+                    total,
+                    chunk,
+                    semaphore,
+                    on_retry=_retry_note,
                 )
+                results[position] = found
+                completed += 1
+                if _prefix_candidates() >= MAX_SCAN_CANDIDATES:
+                    stopped = True
+                count_note = f"{len(found)} option{'s' if len(found) != 1 else ''}"
                 _report(
                     progress,
                     "Extracting character options",
-                    0.34 + 0.56 * ((position - 1) / total),
-                    f"Retrying excerpt {position} of {total} in smaller parts",
+                    0.34 + 0.56 * (completed / total),
+                    f"Read excerpt {position + 1} of {total}: {chunk.title} ({count_note})",
                 )
-                extra: list[Any] = []
-                for part in _split_chunk(chunk):
-                    part_user = (
-                        f"Source document: {document_name}\n"
-                        f"Excerpt {position} of {total} ({part.title}). "
-                        "Extract the playable character options from this excerpt. The "
-                        "source may use any layout or terminology; interpret its meaning.\n\n"
-                        "--- EXCERPT START ---\n"
-                        f"{part.text}\n"
-                        "--- EXCERPT END ---"
-                    )
-                    part_reply = await provider.chat(
-                        model_name,
-                        [
-                            {"role": "system", "content": system},
-                            {"role": "user", "content": part_user},
-                        ],
-                        tools=[EXTRACT_TOOL],
-                    )
-                    part_found, part_malformed = _options_reply_checked(part_reply)
-                    if not part_malformed:
-                        extra.extend(part_found)
-                found = extra
-            raw_candidates.extend((chunk.title, item) for item in found)
-            if len(raw_candidates) >= MAX_SCAN_CANDIDATES:
-                raw_candidates = raw_candidates[:MAX_SCAN_CANDIDATES]
-                break
-            count_note = f"{len(found)} option{'s' if len(found) != 1 else ''}"
-            _report(
-                progress,
-                "Extracting character options",
-                0.34 + 0.56 * (position / total),
-                f"Read excerpt {position} of {total}: {chunk.title} ({count_note})",
-            )
+
+        _report(
+            progress,
+            "Extracting character options",
+            0.34,
+            f"Reading {total} excerpts",
+        )
+        workers = [
+            asyncio.create_task(_worker())
+            for _ in range(min(MAX_CONCURRENT_EXTRACTIONS, total))
+        ]
+        try:
+            await asyncio.gather(*workers)
+        except BaseException:
+            for task in workers:
+                task.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
+            raise
+        for position, values in enumerate(results):
+            if values is None:
+                continue
+            chunk = chunks[position]
+            chunk_titles.append(chunk.title)
+            raw_candidates.extend((chunk.title, item) for item in values)
+        raw_candidates = raw_candidates[:MAX_SCAN_CANDIDATES]
     _report(
         progress,
         "Saving character options",
@@ -2330,14 +2351,17 @@ async def index_document(
         | existing_custom_keys
     )
     prepared, skipped, failed = _prepare_candidates(raw_candidates, effective, existing_keys)
-    with session_scope(engine) as db:
-        imported = import_custom_definitions(
-            db,
-            campaign_id,
-            library,
-            campaign.rule_set,
-            prepared,
-        )
+    def _import_prepared() -> Mapping[str, Any]:
+        with session_scope(engine) as db:
+            return import_custom_definitions(
+                db,
+                campaign_id,
+                library,
+                campaign.rule_set,
+                prepared,
+            )
+
+    imported = await _with_db_retry(_import_prepared)
     added = list(imported["added"])
     skipped.extend(imported["skipped"])
     failed.extend(imported["failed"])
@@ -2386,14 +2410,19 @@ async def index_document(
             ]
             if not fallbacks:
                 break
-            with session_scope(engine) as db:
-                retried = import_custom_definitions(
-                    db,
-                    campaign_id,
-                    library,
-                    campaign.rule_set,
-                    fallbacks,
-                )
+            def _import_fallbacks(
+                batch: list[dict[str, Any]] = fallbacks,
+            ) -> Mapping[str, Any]:
+                with session_scope(engine) as db:
+                    return import_custom_definitions(
+                        db,
+                        campaign_id,
+                        library,
+                        campaign.rule_set,
+                        batch,
+                    )
+
+            retried = await _with_db_retry(_import_fallbacks)
             added.extend(retried["added"])
             skipped.extend(retried["skipped"])
             failed.extend(retried["failed"])
@@ -2416,7 +2445,7 @@ async def index_document(
         skipped=len(skipped),
         failed=len(failed),
     )
-    store_document_index(engine, document_id, index)
+    await _with_db_retry(lambda: store_document_index(engine, document_id, index))
     _report(progress, "Done", 1.0)
     return IndexResult(
         document_name=document_name,
@@ -2439,6 +2468,7 @@ async def index_document(
 __all__ = [
     "EXTRACT_TOOL",
     "GLANCE_TOOL_NAME",
+    "MAX_CONCURRENT_EXTRACTIONS",
     "MAX_INDEX_ENTRIES",
     "MAX_PREVIEW_CHUNKS",
     "MAX_SCAN_CHUNKS",

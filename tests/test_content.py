@@ -15,6 +15,7 @@ from cygnusloom.content.character import (
     TableOption,
     _modifier_bands,
     campaign_schema,
+    load_feature,
 )
 from cygnusloom.content.definitions import ContentError, Definition, read_definitions
 from cygnusloom.content.library import (
@@ -2389,3 +2390,31 @@ def test_a_template_grant_must_name_a_known_stat_or_counter(tmp_path: Path, edit
     _edit_wwn_class2_template(root, edit)
     with pytest.raises(ContentError, match=re.escape(message)):
         ContentLibrary.load(root)
+
+
+def test_feature_casting_ability_is_checked_against_the_rule_sets_stats():
+    data = {
+        "type": "feature",
+        "id": "spark",
+        "name": "Spark",
+        "feature_type": "trait",
+        "description": "Channel a spark.",
+        "casting_ability": "vigor",
+    }
+    feature = load_feature(
+        Definition("feature", "spark", data),
+        "test",
+        stats=("vigor",),
+        skills=(),
+        counters=(),
+    )
+    assert feature.casting_ability == "vigor"
+    wrong = {**data, "casting_ability": "str"}
+    with pytest.raises(ContentError, match="names no stat in this rule set"):
+        load_feature(
+            Definition("feature", "spark", wrong),
+            "test",
+            stats=("vigor",),
+            skills=(),
+            counters=(),
+        )

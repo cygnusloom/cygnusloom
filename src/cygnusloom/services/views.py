@@ -3187,6 +3187,13 @@ def _sheet_of(character: Character) -> Sheet:
     )
 
 
+def _is_stat_allocation_feature(feature: Feature) -> bool:
+    """A feature that only records a stat-score allocation already shown in the stats."""
+    return bool(feature.picks) and all(
+        pick.kind == "stat" and pick.grant == "score" for pick in feature.picks
+    )
+
+
 def _feature_links(
     spec: CharacterSpec, character: Character, ability_entries: Mapping[str, str]
 ) -> tuple[FeatureLink, ...]:
@@ -3197,8 +3204,8 @@ def _feature_links(
     for feature_id, feature in effective.items():
         if feature_id not in character.features:
             continue
-        # A background's ability-score allocation is bookkeeping, already shown as the scores.
-        if feature.name.endswith(": Ability Scores"):
+        # A stat allocation is bookkeeping, already shown as the scores.
+        if _is_stat_allocation_feature(feature):
             continue
         key = feature.name.casefold()
         if key in seen:
@@ -3292,7 +3299,7 @@ def _sheet_ability_sections(
                 )
             )
             continue
-        if feature.name.endswith(": Ability Scores"):
+        if _is_stat_allocation_feature(feature):
             continue
         key = feature.name.casefold()
         if key in seen:
@@ -3834,7 +3841,7 @@ def _quick_actions(
                 resource_id=slot_id,
             )
             continue
-        if feature.name.endswith(": Ability Scores"):
+        if _is_stat_allocation_feature(feature):
             continue
         key = feature.name.casefold()
         if key in seen_names:

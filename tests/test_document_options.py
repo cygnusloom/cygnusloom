@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -21,8 +24,13 @@ from cygnusloom.services import credits, custom_content, level_up
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services.document_options import (
     GLANCE_TOOL_NAME,
+    MAX_CONCURRENT_EXTRACTIONS,
     MAX_SCAN_CHUNKS,
     TOOL_NAME,
+    ScanChunk,
+    _extract_chunk,
+    _glance_system_prompt,
+    _system_prompt,
     split_passages,
 )
 from cygnusloom.services.documents import DocumentSection
@@ -1305,3 +1313,190 @@ def test_a_legacy_document_without_an_index_is_indexed_when_the_page_opens(
     assert entry["indexed"] is True
     assert entry["summary"] == "A source document."
     assert _state_index(app, campaign_id, document_id).ready
+
+
+def test_a_small_no_option_document_skips_an_extraction_call(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    calls = _script_index_provider(
+        fake,
+        _options(),
+        selected=[],
+        summary="A reference page.",
+        contents=["lore"],
+        entries=[{"title": "Lore", "kind": "lore", "excerpt": 1}],
+    )
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
+    assert payload["documents"][0]["options"] == 0
+    assert len(calls) == 1
+    assert calls[0][1] == [GLANCE_TOOL_NAME]
+
+
+def test_extraction_runs_with_bounded_concurrency_and_preserves_order(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    paragraphs = [
+        f"CHUNK MARKER {index} " + ("quiet road and empty hills " * 400)
+        for index in range(MAX_SCAN_CHUNKS + 1)
+    ]
+    text = "\n\n".join(paragraphs)
+    selected = list(range(1, 9))
+    active = 0
+    peak = 0
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        nonlocal active, peak
+        names = [spec["function"]["name"] for spec in tools or []]
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "An options manual.",
+                "contents": ["character_option"],
+                "entries": [
+                    {
+                        "title": f"Option {index}",
+                        "kind": "character_option",
+                        "excerpt": index,
+                    }
+                    for index in selected
+                ],
+                "character_excerpts": selected,
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        active += 1
+        peak = max(peak, active)
+        try:
+            await asyncio.sleep(0.05)
+            user = messages[1]["content"]
+            match = re.search(r"CHUNK MARKER (\d+)", user)
+            assert match is not None
+            index = int(match.group(1))
+            option = {
+                "type": "feature",
+                "id": f"doc-feature-option-{index}",
+                "name": f"Option {index}",
+                "feature_type": "trait",
+                "tag": "general",
+                "description": "A playable choice.",
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="extract",
+                        name=TOOL_NAME,
+                        arguments=json.dumps(
+                            {"options": [{"definition": option}]}
+                        ),
+                    ),
+                ),
+            )
+        finally:
+            active -= 1
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, text)
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
+    assert payload["documents"][0]["options"] == len(selected)
+    assert 1 < peak <= MAX_CONCURRENT_EXTRACTIONS
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert list(state.custom_content) == [
+        f"feature:doc-feature-option-{index}" for index in range(len(selected))
+    ]
+
+
+def test_truncated_excerpt_retries_in_parallel_parts():
+    chunk = ScanChunk(
+        title="Option chapter",
+        text=("FIRST PART " * 220) + "\n\n" + ("SECOND PART " * 220),
+        start=0,
+        end=0,
+    )
+    calls: list[str] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        user = messages[1]["content"]
+        calls.append(user)
+        if "FIRST PART" in user and "SECOND PART" in user:
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="truncated",
+                        name=TOOL_NAME,
+                        arguments='{"options": [{"definition": {"id":',
+                    ),
+                ),
+            )
+        marker = "first" if "FIRST PART" in user else "second"
+        option = {
+            "type": "feature",
+            "id": f"doc-feature-{marker}",
+            "name": marker.title(),
+            "feature_type": "trait",
+            "tag": "general",
+            "description": "A playable choice.",
+        }
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="part",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": [{"definition": option}]}),
+                ),
+            ),
+        )
+
+    provider = SimpleNamespace(chat=chat)
+
+    async def run() -> list[dict]:
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_EXTRACTIONS)
+        return await _extract_chunk(
+            provider,
+            "model",
+            "system prompt",
+            "options.md",
+            1,
+            1,
+            chunk,
+            semaphore,
+        )
+
+    found = asyncio.run(run())
+    assert [item["id"] for item in found] == [
+        "doc-feature-first",
+        "doc-feature-second",
+    ]
+    assert len(calls) == 3
+
+
+def test_the_document_profile_hook_is_owned_by_its_rule_set(app: FastAPI):
+    rules = app.state.content.rule_sets
+    dnd = rules["dnd-srd-2024"]
+    cairn = rules["cairn2e"]
+    assert dnd.document_profile is not None
+    assert cairn.document_profile is None
+    assert "CLASS PROGRESSION" in _system_prompt(dnd)
+    assert "CLASS PROGRESSION" not in _system_prompt(cairn)
+    assert "Class Progression" not in _glance_system_prompt(cairn)

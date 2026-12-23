@@ -1,0 +1,8 @@
+[
+  {
+    "type": "rule_data",
+    "id": "spell_targets",
+    "python_module": "dnd_srd_2024",
+    "configure": "configure_spell_targets"
+  }
+]

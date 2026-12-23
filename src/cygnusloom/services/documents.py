@@ -20,6 +20,7 @@ import threading
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -186,6 +187,19 @@ class DocumentText:
     sections: tuple[DocumentSection, ...]
     title: str = ""
     pages: int = 0
+
+
+@dataclass(frozen=True)
+class DocumentHeader:
+    """One stored document's metadata without its full text."""
+
+    id: int
+    name: str
+    kind: str
+    characters: int
+    credits: int
+    sections: str
+    index_data: str
 
 
 def document_name(filename: str) -> str:
@@ -462,8 +476,10 @@ def _sections_from_text(text: str) -> list[DocumentSection]:
         if line.endswith((".", ",", ";", ":")):
             continue
         # Only a standalone line is a heading, not a shouted word inside a paragraph.
-        before = text[: match.start()].rstrip(" \t")
-        if before and not before.endswith("\n\n"):
+        before_end = match.start()
+        while before_end > 0 and text[before_end - 1] in " \t":
+            before_end -= 1
+        if before_end > 0 and text[before_end - 2 : before_end] != "\n\n":
             continue
         sections.append(DocumentSection(line[:120], match.start()))
     if len(sections) < 2 and len(text) > _PASSAGE_CHARS:
@@ -885,6 +901,7 @@ def change_text(changes: Sequence[str]) -> str:
     )
 
 
+@lru_cache(maxsize=128)
 def parse_document_index(raw: str) -> DocumentIndex:
     """Read a stored index, tolerating an empty, old, or malformed value."""
     if not isinstance(raw, str) or not raw.strip():
@@ -964,7 +981,7 @@ def parse_document_index(raw: str) -> DocumentIndex:
     )
 
 
-def document_index(row: CampaignDocument) -> DocumentIndex:
+def document_index(row: CampaignDocument | DocumentHeader) -> DocumentIndex:
     return parse_document_index(getattr(row, "index_data", ""))
 
 
@@ -1050,6 +1067,48 @@ def campaign_documents(engine: Engine, campaign_id: int) -> tuple[CampaignDocume
         return tuple(rows)
 
 
+def campaign_document_headers(
+    engine: Engine, campaign_id: int
+) -> tuple[DocumentHeader, ...]:
+    """The campaign's document metadata, oldest first, without loading any document text."""
+    with session_scope(engine) as db:
+        rows = db.execute(
+            select(
+                CampaignDocument.id,
+                CampaignDocument.name,
+                CampaignDocument.kind,
+                CampaignDocument.characters,
+                CampaignDocument.credits,
+                CampaignDocument.sections,
+                CampaignDocument.index_data,
+            )
+            .where(CampaignDocument.campaign_id == campaign_id)
+            .order_by(CampaignDocument.id)
+        ).all()
+    return tuple(
+        DocumentHeader(
+            id=row_id or 0,
+            name=name,
+            kind=kind,
+            characters=characters,
+            credits=credits,
+            sections=sections,
+            index_data=index_data,
+        )
+        for row_id, name, kind, characters, credits, sections, index_data in rows
+    )
+
+
+def _document_row(
+    engine: Engine, campaign_id: int, document_id: int
+) -> CampaignDocument | None:
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None or row.campaign_id != campaign_id:
+            return None
+        return row
+
+
 def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummary, ...]:
     """Name, kind, size, and automatic index summary of the campaign's source documents,
     without their text. The turn orientation only needs this, and a turn must not read a
@@ -1088,9 +1147,12 @@ def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummar
     return tuple(summaries)
 
 
-def document_sections(row: CampaignDocument) -> tuple[DocumentSection, ...]:
+@lru_cache(maxsize=128)
+def _parse_sections_json(raw: object) -> tuple[DocumentSection, ...]:
+    if not isinstance(raw, str):
+        return ()
     try:
-        entries = json.loads(row.sections)
+        entries = json.loads(raw)
     except (TypeError, ValueError):
         return ()
     if not isinstance(entries, list):
@@ -1112,6 +1174,10 @@ def document_sections(row: CampaignDocument) -> tuple[DocumentSection, ...]:
             )
         )
     return tuple(sections)
+
+
+def document_sections(row: CampaignDocument | DocumentHeader) -> tuple[DocumentSection, ...]:
+    return _parse_sections_json(getattr(row, "sections", ""))
 
 
 def _index_line(summary: DocumentSummary) -> str:
@@ -1189,7 +1255,7 @@ class DocumentToolsMixin:
 
     def list_documents(self) -> dict[str, Any]:
         """List every current source document, what it contains, and its topic index."""
-        rows = campaign_documents(self.engine, self.campaign_id)
+        rows = campaign_document_headers(self.engine, self.campaign_id)
         if not rows:
             return {"documents": [], "note": "This campaign has no source documents."}
         documents: list[dict[str, Any]] = []
@@ -1230,13 +1296,16 @@ class DocumentToolsMixin:
         length: int = READ_LENGTH,
     ) -> dict[str, Any]:
         """Read a passage of a source document from a character offset."""
-        rows = campaign_documents(self.engine, self.campaign_id)
-        row = _find_document(rows, document)
+        headers = campaign_document_headers(self.engine, self.campaign_id)
+        header = _find_document(headers, document)
+        row = _document_row(self.engine, self.campaign_id, header.id)
+        if row is None:
+            raise InvalidInput("there is no such source document")
         text = row.text
         size = max(200, min(int(length or READ_LENGTH), MAX_READ_LENGTH))
         start = max(0, min(int(offset or 0), len(text)))
         end = min(len(text), start + size)
-        sections = document_sections(row)
+        sections = document_sections(header)
         return {
             "document": row.name,
             "id": row.id,
@@ -1256,8 +1325,8 @@ class DocumentToolsMixin:
         terms = _search_terms(wanted)
         if not terms:
             raise InvalidInput("search for a word of at least two characters")
-        all_rows = campaign_documents(self.engine, self.campaign_id)
-        if not all_rows:
+        headers = campaign_document_headers(self.engine, self.campaign_id)
+        if not headers:
             return {
                 "matches": [],
                 "index_matches": [],
@@ -1265,14 +1334,25 @@ class DocumentToolsMixin:
                 "more": False,
                 "note": "This campaign has no source documents.",
             }
-        rows = (_find_document(all_rows, document),) if document.strip() else all_rows
+        if document.strip():
+            header = _find_document(headers, document)
+            row = _document_row(self.engine, self.campaign_id, header.id)
+            if row is None:
+                raise InvalidInput("there is no such source document")
+            rows: tuple[CampaignDocument, ...] = (row,)
+        else:
+            rows = campaign_documents(self.engine, self.campaign_id)
         phrase = wanted.casefold()
+        row_meta = {
+            (row.id or 0): (document_sections(row), document_index(row))
+            for row in rows
+        }
         found: list[tuple[int, int, CampaignDocument]] = []
         index_matches: list[dict[str, Any]] = []
         for row in rows:
             for score, offset in _rank_search_hits(row.text, terms, phrase):
                 found.append((score, offset, row))
-            index = document_index(row)
+            _sections, index = row_meta[row.id or 0]
             for entry in index.entries:
                 haystack = " ".join(
                     (entry.title, entry.summary, " ".join(entry.keywords))
@@ -1305,8 +1385,7 @@ class DocumentToolsMixin:
         matches = []
         longest = max(len(term) for term in terms)
         for score, offset, row in found[:SEARCH_RESULTS]:
-            sections = document_sections(row)
-            index = document_index(row)
+            sections, index = row_meta[row.id or 0]
             entry = _entry_at(index.entries, offset)
             match: dict[str, Any] = {
                 "document": row.name,
@@ -1380,7 +1459,9 @@ def _rank_search_hits(text: str, terms: Sequence[str], phrase: str) -> list[tupl
     return ranked
 
 
-def _find_document(rows: Sequence[CampaignDocument], value: str) -> CampaignDocument:
+def _find_document(
+    rows: Sequence[CampaignDocument | DocumentHeader], value: str
+) -> CampaignDocument | DocumentHeader:
     wanted = value.strip()
     if not wanted:
         raise InvalidInput("name a source document; list_documents shows them")

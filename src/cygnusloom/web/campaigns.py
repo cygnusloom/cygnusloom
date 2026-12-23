@@ -2226,7 +2226,9 @@ async def index_campaign_document(
     registry = request.app.state.document_jobs
     try:
         campaign = get_owned_campaign(engine, user.id, campaign_id)
-        rows = documents_service.campaign_documents(engine, campaign.id or campaign_id)
+        rows = documents_service.campaign_document_headers(
+            engine, campaign.id or campaign_id
+        )
         row = next((item for item in rows if item.id == document_id), None)
         if row is None:
             raise InvalidInput("there is no such source document")

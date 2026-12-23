@@ -495,12 +495,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "effects": [{"op": "armor", "delta": 1}],
         },
         [
-            "A choice that increases ability scores among named stats is a supporting trait "
-            "feature with `picks`: `[{\"id\": \"scores\", \"kind\": \"stat\", "
-            "\"label\": \"Abilities\", \"grant\": \"score\", \"amount\": 1, \"count\": 3, "
-            "\"max_value\": 20, \"choices\": [stat ids], \"patterns\": [[1, 1, 1], [2, 1]]}]`; "
-            "reference that feature from the template. Use the stat ids and value range this "
-            "rule set defines.",
+            "A choice that increases named stats is a supporting feature with `picks`: "
+            "`[{\"id\": \"scores\", \"kind\": \"stat\", \"label\": \"Stats\", "
+            "\"grant\": \"score\", \"amount\": 1, \"count\": 3, \"max_value\": 20, "
+            "\"choices\": [stat ids], \"patterns\": [[1, 1, 1], [2, 1]]}]`; reference that "
+            "feature from the template. Use the stat ids, value range, and allocation "
+            "patterns this rule set defines.",
             "`effects` are creation-time ops, not the generic effect ops: `stat` (`id`, "
             "`delta`, optional integer `cap`), `skill` (`id`, `delta`), `counter` (`id`, "
             "`delta`), `armor` (`delta`), and `note` (`text`). They run once when the "
@@ -527,15 +527,15 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
     ),
     "template": _guide(
         "template",
-        "A character creation option: a background, species, class, kit, tradition, or "
-        "other choice with starting grants and picks.",
+        "A character creation option with starting grants and picks. Each rule set chooses "
+        "its own kinds of playable options.",
         [
             _req(
                 "kind",
                 "string",
-                "The choice slot the template fills, such as background, species, class, "
-                "tradition, or kit. Use an existing kind of the rule set when possible; a "
-                "new kind appears under More options on the creation form.",
+                "The choice slot the template fills. Use one of this rule set's template "
+                "kinds from RULE SET CONTEXT when possible; a new kind appears under More "
+                "options on the creation form.",
             ),
             _req("name", "string", "Display name shown when choosing the option."),
             _req(
@@ -581,9 +581,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "feat_picks",
                 "object[]",
-                "Feature choices by tag when this option is chosen, such as "
-                "`{\"id\": \"origin\", \"count\": 1, \"feature_type\": \"feat\", "
-                "\"tags\": [\"origin\"]}`.",
+                "Feature choices by type and tag when this option is chosen. Each has "
+                "`id`, `count`, `feature_type`, and `tags` using this rule set's feature "
+                "types and tags.",
             ),
             _opt(
                 "choose",
@@ -609,8 +609,8 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "compatible_with",
                 "object",
-                "Other kinds and the template ids this option may combine with, such as "
-                '`{"class": ["fighter"]}`.',
+                "Other template kinds and the template ids this option may combine with, "
+                "for example a kind key mapped to compatible template ids from this rule set.",
             ),
             _opt(
                 "template_requirements",
@@ -642,9 +642,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "progression",
                 "object",
-                "Rule-set-specific progression data for a class template, such as a "
-                "class's hit die, saves, spellcasting, level tables, spell list, and "
-                "subclass list. Rule sets that do not read it ignore it.",
+                "Optional rule-set-specific data for this template. Some rule sets read it "
+                "for class-like level progression; leave it out unless the rule set context "
+                "describes its fields.",
             ),
         ],
         {
@@ -665,11 +665,10 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
         },
         [
             "A template is what the creation screen lists under its `kind`; standard and "
-            "custom templates of the same kind appear together. A `background` or `species` "
-            "template is immediately playable. A `class` template also needs the rule set's "
-            "level progression to grant its levels; when the rule set reads `progression`, "
-            "fill that object as the rule set's context describes. A rule set without such "
-            "progression data cannot advance a new class.",
+            "custom templates of the same kind appear together. A template whose kind has "
+            "no required level or progression fields is immediately playable. When the rule "
+            "set context describes extra `progression` data for a template, fill that object "
+            "as described; omit it for rule sets that do not read it.",
             "Every feature in `features` must already exist or be imported in the same "
             "batch. Because feature grants are validated together, an option's custom trait "
             "features can be defined in the same JSON patch or document scan as the template "
@@ -718,9 +717,15 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "mastery",
                 "string",
-                "Weapon mastery property: cleave, graze, nick, push, sap, slow, topple, vex.",
+                "Optional weapon mastery property name when this rule set uses weapon "
+                "masteries.",
             ),
-            _opt("weapon_category", "string", "`simple`, `martial`, or empty."),
+            _opt(
+                "weapon_category",
+                "string",
+                "Weapon category name in this rule set, or empty when categories are not "
+                "used.",
+            ),
             _opt(
                 "weapon_properties",
                 "string[]",
