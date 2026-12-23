@@ -1976,6 +1976,31 @@ def test_map_and_page_show_only_discovered_places_with_positions(
     assert "Spore Bridge" not in map_view
 
 
+def test_the_map_page_is_an_atlas_with_a_places_panel_and_phone_button(
+    client_factory: Callable[[], TestClient], app
+):
+    client, campaign_id = _campaign_id(client_factory)
+    _give_the_map_ground(app, campaign_id)
+    page = client.get(f"/campaigns/{campaign_id}").text
+    map_view = page[page.index('data-view="map"') : page.index('data-view="journal"')]
+
+    assert '<header class="map-head">' in map_view
+    assert '<h2 id="map-title">Map</h2>' in map_view
+    assert 'class="map-stage"' in map_view
+    assert 'class="map-frame"' in map_view
+    assert "data-map-places" in map_view
+    assert 'id="map-places-panel"' in map_view
+    assert '<h3 id="map-places-title">Places</h3>' in map_view
+    assert '<span class="map-places-count">1 discovered</span>' in map_view
+    assert "Mossbell Hollow" in map_view
+    assert 'data-map-places-toggle' in map_view
+    assert 'aria-controls="map-places-panel"' in map_view
+    assert 'aria-expanded="false"' in map_view
+    assert 'data-map-places-close' in map_view
+    assert map_view.index('class="map-stage"') < map_view.index('<aside class="map-places"')
+    assert map_view.index('<aside class="map-places"') < map_view.index('class="map-places-toggle"')
+
+
 def test_map_on_a_fresh_campaign_has_a_default_scale(client_factory: Callable[[], TestClient], app):
     _, campaign_id = _campaign_id(client_factory)
     view = world.map_view(_state(app, campaign_id))

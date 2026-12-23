@@ -1,10 +1,35 @@
 {% from "macros.html" import character_actions, map_board, map_places, time_strip, vehicle_views %}
     <section class="view map-page" id="view-map" data-view="map" aria-labelledby="map-title" hidden>
-      <h2 id="map-title">Map</h2>
-      {{ map_board(world_map, framed=true, prefix="side") }}
-      {{ time_strip(time) }}
-      <h3>Places</h3>
-      {{ map_places(world_map) }}
+      <header class="map-head">
+        <div class="map-title">
+          <p class="map-context">{{ campaign.name }}{% if scene.location %} · {{ scene.location.name }}{% endif %}</p>
+          <h2 id="map-title">Map</h2>
+        </div>
+        {{ time_strip(time) }}
+      </header>
+      <div class="map-workspace" data-map-places>
+        <div class="map-stage">
+          {{ map_board(world_map, framed=true, prefix="side") }}
+        </div>
+        <aside class="map-places" id="map-places-panel" aria-labelledby="map-places-title">
+          <header class="map-places-head">
+            <div>
+              <h3 id="map-places-title">Places</h3>
+              <span class="map-places-count">{{ world_map.places | length }} discovered</span>
+            </div>
+            <button type="button" class="map-places-close" data-map-places-close aria-label="Close places">×</button>
+          </header>
+          <div class="map-places-list">
+            {{ map_places(world_map) }}
+          </div>
+        </aside>
+        <div class="map-places-scrim" data-map-places-close aria-hidden="true"></div>
+        <button type="button" class="map-places-toggle" data-map-places-toggle aria-controls="map-places-panel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span>Places</span>
+          <span class="map-places-toggle-count">{{ world_map.places | length }}</span>
+        </button>
+      </div>
     </section>
     <section class="view chronicle-page" id="view-journal" data-view="journal" aria-labelledby="journal-title" hidden>
       {% set entries = scene.journal_entries %}

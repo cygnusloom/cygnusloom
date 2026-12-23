@@ -790,11 +790,90 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
   background: color-mix(in srgb, var(--world-bg) 82%, transparent);
   border-color: color-mix(in srgb, var(--world-line) 65%, transparent);
 }
-.map-page { display: flex; flex-direction: column; }
-/* The map page gives the map its own square instead of a band the width of the page: the square
-   is what a north-up chart with one scale can be, and it uses the space the empty sides wasted. */
-.map-page .map-frame {
-  flex: 0 0 auto; min-height: 0; width: min(100%, 40rem, 70vh); aspect-ratio: 1; margin: 0 auto;
+/* The Map destination is a full-height atlas: a slim header, the chart filling the stage, and
+   the Places list docked beside it on desktop. On phones Places becomes a bottom sheet opened
+   from a floating button at the lower right of the chart. */
+.view.map-page {
+  position: relative; display: flex; flex-direction: column;
+  min-height: 0; padding: 0; overflow: hidden;
+}
+.map-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.map-title { min-width: 0; }
+.map-context {
+  margin: 0 0 0.1rem; color: var(--accent); font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.map-title h2 { margin: 0; font-size: 1.25rem; line-height: 1.15; }
+.map-head .time-strip { flex: none; margin: 0; padding: 0; font-size: 0.82rem; }
+.map-workspace {
+  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(15rem, 28%, 20rem);
+}
+.map-stage { min-width: 0; min-height: 0; display: flex; }
+.map-stage > .map-frame { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.map-places {
+  min-height: 0; display: flex; flex-direction: column;
+  border-left: 1px solid var(--border); background: var(--panel);
+}
+.map-places-head {
+  flex: none; display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 0.5rem; padding: 0.6rem 0.75rem 0.45rem; border-bottom: 1px solid var(--border);
+}
+.map-places-head h3 { margin: 0; font-size: 0.84rem; line-height: 1.2; }
+.map-places-count { color: var(--muted); font-size: 0.68rem; }
+.map-places-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.map-places .map-place { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); }
+.map-places .map-place strong { display: block; font-size: 0.84rem; line-height: 1.3; }
+.map-places .map-place .muted {
+  display: inline-block; margin-top: 0.1rem; color: var(--accent); font-size: 0.68rem;
+}
+.map-places .map-place p { margin: 0.22rem 0 0; color: var(--muted); font-size: 0.76rem; line-height: 1.45; }
+.map-places-close,
+.map-places-toggle,
+.map-places-scrim { display: none; }
+
+@media (max-width: 900px) {
+  .map-head { padding: 0.45rem 0.7rem; }
+  .map-title h2 { font-size: 1.1rem; }
+  .map-context { font-size: 0.62rem; }
+  .map-head .time-strip { font-size: 0.72rem; }
+  .map-workspace { display: flex; flex-direction: column; }
+  .map-stage { flex: 1 1 auto; min-height: 0; }
+  .map-places {
+    display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+    max-height: 72%; border-left: 0; border-top: 1px solid var(--border);
+    border-radius: 12px 12px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.38);
+  }
+  .map-workspace.is-open .map-places { display: flex; }
+  .map-places-close {
+    display: grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem;
+    padding: 0; border: 0; border-radius: 4px; background: transparent;
+    color: var(--muted); font-size: 1.1rem; line-height: 1;
+  }
+  .map-places-close:hover, .map-places-close:focus-visible { color: var(--accent); }
+  .map-places-scrim {
+    display: none; position: absolute; inset: 0; z-index: 2;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .map-workspace.is-open .map-places-scrim { display: block; }
+  .map-places-toggle {
+    position: absolute; right: 0.85rem; bottom: 0.85rem; z-index: 2;
+    display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem;
+    padding: 0.5rem 0.95rem; border: 1px solid var(--accent); border-radius: 999px;
+    background: var(--accent); color: var(--bg); font-size: 0.84rem; font-weight: 700;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+  .map-places-toggle svg { width: 1rem; height: 1rem; }
+  .map-places-toggle-count { font-variant-numeric: tabular-nums; opacity: 0.7; }
+  .map-workspace.is-open .map-places-toggle { display: none; }
 }
 .time-strip {
   display: flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none;
@@ -947,9 +1026,7 @@ body.workspace-page main { flex: 1; min-height: 0; width: 100%; max-width: none;
 }
 .map-tip.here { color: var(--accent); border-color: var(--accent); }
 .map-tip[hidden] { display: none; }
-.map-page h2, .map-page h3 { margin-top: 1rem; }
-.map-place { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
-.map-place p { margin: 0.25rem 0 0; }
+
 
 /* The Characters page reads as a roster: the player character anchors the top, hirelings and
    known faces sit in two-column cards, and the fallen drop to a quiet final group. */
