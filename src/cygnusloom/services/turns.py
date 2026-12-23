@@ -39,6 +39,7 @@ from cygnusloom.llm.base import (
 from cygnusloom.llm.registry import ProviderFactory
 from cygnusloom.rules.context import ToolContext, brief
 from cygnusloom.rules.dice import roll_values
+from cygnusloom.services import custom_content as campaign_content
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services import encounters
 from cygnusloom.services import modules as modules_service
@@ -665,9 +666,13 @@ class _Run:
     # The setting and story the player asked for at creation, or blank. It is prompt guidance,
     # not world state.
     setting: str = ""
-    # The campaign's uploaded source documents, such as its adventure. A campaign with a source
-    # counts as having a setting, so the setting-forge instructions are left out of its prompts.
+    # The campaign's current source documents, such as its adventure or reference material. A
+    # campaign with a source counts as having a setting, so the setting-forge instructions are
+    # left out of its prompts.
     documents: tuple[documents_service.DocumentSummary, ...] = ()
+    # Source documents added or removed since the previous completed GM reply, so the GM can
+    # adapt its canon on the next turn.
+    document_changes: tuple[str, ...] = ()
     # Whether the campaign enforces inventory space. Off means anything reasonable is carried.
     tracks_inventory: bool = True
     # Whether the campaign tracks food, water, and rest privation. Off means rests spend
@@ -714,6 +719,7 @@ def _tool_context(
     modules: Mapping[str, ModuleTemplate] | None = None,
     speak_handler: Callable[[str, str, str, bool], Awaitable[None]] | None = None,
     species: Sequence[Species] = (),
+    library: ContentLibrary | None = None,
 ) -> ToolContext:
     async def speak(speaker: str, profile: str, intent: str, replace: bool) -> None:
         if speak_handler is not None:
@@ -799,6 +805,9 @@ def _tool_context(
         map_style=rule_set.map_style,
         housekeeping=rule_set.housekeeping,
         starting_party=rule_set.campaign.starting_party() is not None,
+        rule_set=rule_set,
+        library=library,
+        world_content=world,
     )
 
     async def check_new_location(name: str) -> None:
@@ -840,7 +849,8 @@ def _start_run(
     meter = UsageMeter(engine, campaign.id or 0, campaign.owner_id, campaign.model)
     metered = MeteredProvider(provider, meter)
     schema = library.setting_template(campaign.world_template)
-    world = library.world_content_for(schema, campaign.rule_set)
+    state = _state(engine, campaign.id or 0)
+    world = campaign_content.effective_world_content(library, campaign, state, rule_set)
     speech: _SpeechJobs | None = None
 
     async def queue_speech(speaker: str, profile: str, intent: str, replace: bool) -> None:
@@ -870,6 +880,7 @@ def _start_run(
             modules=library.modules,
             speak_handler=queue_speech,
             species=schema.species or rule_set.species,
+            library=library,
         ),
         cursor=_newest(engine, campaign.id),
         opening=opening_prompt(schema),
@@ -877,6 +888,7 @@ def _start_run(
         world=schema,
         setting=campaign.setting,
         documents=documents_service.document_summaries(engine, campaign.id or 0),
+        document_changes=documents_service.recent_changes(engine, campaign.id or 0),
         tracks_inventory=campaign.use_inventory_space,
         tracks_survival_needs=campaign.use_survival_needs,
         gm_plays_hirelings=campaign.gm_plays_hirelings,
@@ -1712,7 +1724,14 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
         rule_sets=run.rule_set.family(),
     )
     documents_text = documents_service.state_text(run.documents) if run.documents else ""
+    if run.document_changes:
+        changes_text = documents_service.change_text(run.document_changes)
+        documents_text = (
+            f"{documents_text}\n\n{changes_text}" if documents_text else changes_text
+        )
     groups = state_tool_groups(state, message) | run.extra_groups
+    if run.documents or run.document_changes:
+        groups.add("documents")
     checklist, _ = _checklist_for(run, turn)
     tool_parts = _campaigns().tool_definition_parts(
         rule_set,
@@ -1814,7 +1833,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
     if modules_text:
         system.append(ContextPart("system", "Modules", modules_text))
     if documents_text:
-        system.append(ContextPart("system", "Adventure source", documents_text))
+        system.append(ContextPart("system", "Adventure sources", documents_text))
     conversation = [
         *(ContextPart(m.role, _campaigns()._message_source(m), m.content) for m in history),
         player,
@@ -3346,10 +3365,10 @@ async def stream_message(
             raise InvalidInput(
                 "the GM's reply is unfinished; continue it or roll back before sending another message"
             )
-        rule_set = library.rule_sets.get(campaign.rule_set)
-        if rule_set is None:
-            raise InvalidInput("that campaign's rule set is no longer available")
         current = _state(engine, campaign.id)
+        if campaign.rule_set not in library.rule_sets:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        rule_set = campaign_content.effective_rule_set(library, campaign, current)
         _character_to_play(current, owner_id)
         if rule_set.combat is None or rule_set.combat.mode != "moves":
             _check_encounter_turn(current, owner_id)
@@ -3416,9 +3435,9 @@ async def resume_turn(
         if prompt_owner is not None and prompt_owner != owner_id:
             who = prompt_name or "another player"
             raise InvalidInput(f"{who} must answer this reply")
-        rule_set = library.rule_sets.get(campaign.rule_set)
-        if rule_set is None:
+        if campaign.rule_set not in library.rule_sets:
             raise InvalidInput("that campaign's rule set is no longer available")
+        rule_set = campaign_content.effective_rule_set(library, campaign, state)
         answer: RollAnswer | TextAnswer | ChoiceAnswer | DeclineAnswer | None = None
         if action == "continue":
             if turn.prompt is not None:
@@ -3500,10 +3519,10 @@ async def start_encounter_turn(
     if campaign.model not in allowed_models:
         raise InvalidInput("that model is not available")
     with _campaigns()._exclusive(campaign.id):
-        rule_set = library.rule_sets.get(campaign.rule_set)
-        if rule_set is None:
-            raise InvalidInput("that campaign's rule set is no longer available")
         current = _state(engine, campaign.id)
+        if campaign.rule_set not in library.rule_sets:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        rule_set = campaign_content.effective_rule_set(library, campaign, current)
         if advancement_due_for_player(current, rule_set, owner_id):
             raise InvalidInput("level up or choose your Advancement before starting a turn")
 

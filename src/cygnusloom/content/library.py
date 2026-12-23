@@ -2413,6 +2413,52 @@ class CampaignClockDefinition:
     thresholds: Mapping[int, tuple[Mapping[str, Any], ...]] = field(default_factory=dict)
 
 
+# The engine events a JSON trigger may listen to, and the context fields each passes.
+TRIGGER_EVENTS: Mapping[str, frozenset[str]] = {
+    "rest": frozenset({"length", "full", "interrupted", "scope"}),
+    "day_start": frozenset({"day"}),
+    "timer_expired": frozenset({"timer", "item", "label"}),
+    "item_used": frozenset({"item", "target"}),
+    "condition_gained": frozenset({"condition"}),
+    "condition_ended": frozenset({"condition", "how"}),
+    "move_made": frozenset({"move", "total", "band"}),
+    "check_made": frozenset({"check", "total", "success"}),
+    "project_completed": frozenset({"project"}),
+    "clock_threshold": frozenset({"clock", "clock_id", "threshold", "filled"}),
+}
+TRIGGER_TARGETS = ("character", "party", "campaign")
+# Effect ops that need no character and are allowed on a campaign-targeted trigger.
+CAMPAIGN_EFFECT_OPS = frozenset({"note", "clock", "noise", "vehicle"})
+
+
+@dataclass(frozen=True)
+class TriggerDefinition:
+    """A JSON event listener: when `on` fires and `when` matches the context, run `effects`.
+
+    `target` decides who the effects run on: the subject character (default), every living
+    player character for `party`, or the campaign itself for `campaign` (only campaign-safe ops).
+    Inline triggers on a feature use the holder as their subject.
+    """
+
+    id: str
+    on: str
+    when: Mapping[str, Any] = field(default_factory=dict)
+    effects: tuple[Mapping[str, Any], ...] = ()
+    target: str = "character"
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class TimerDefinition:
+    """A named clock-bound effect: when its time runs out, its `effects` run on the holder."""
+
+    id: str
+    label: str
+    description: str = ""
+    hours: int = 1
+    effects: tuple[Mapping[str, Any], ...] = ()
+
+
 @dataclass(frozen=True)
 class ThreatDefinition:
     """A non-character danger, such as a zombie, a horde, or a horror. `harm` is how much harm
@@ -2814,6 +2860,9 @@ class RuleSet:
     items: ItemRules = field(default_factory=ItemRules)
     # The rule set's code hooks, or None when the rule set has none.
     hooks: Hooks | None = None
+    # JSON event triggers, by id, and named timers, by id.
+    triggers: Mapping[str, TriggerDefinition] = field(default_factory=dict)
+    timers: Mapping[str, TimerDefinition] = field(default_factory=dict)
     # Triggers that may end a condition, from the rule set head.
     condition_ends: tuple[str, ...] = ()
     # A short line shown when choosing the rule set on the create campaign page.
@@ -3018,6 +3067,20 @@ class ContentLibrary:
     _world_content: dict[tuple[str, str], WorldContent] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+    # Campaign definitions layered over a rule set. Keyed by the rule set id and a canonical
+    # fingerprint of the custom definitions, so equal custom content reuses the built rule set
+    # and world content.
+    _campaign_rule_sets: dict[tuple[str, str], RuleSet] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _campaign_world_content: dict[tuple[str, str, str], WorldContent] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    # World content checked against a derived (campaign) rule set object. The derived rule set
+    # is kept in _campaign_rule_sets, so its identity stays unique while this cache lives.
+    _derived_world_content: dict[tuple[str, int], WorldContent] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def world_content(self, world: str, rule_set: str) -> WorldContent:
         """A world's own content checked against one rule set. Raises ContentError when a
@@ -3032,6 +3095,68 @@ class ContentLibrary:
     def world_content_for(self, template: WorldTemplate, rule_set: str) -> WorldContent:
         """A world's content checked against one rule set."""
         return _build_world_content(template, self.rule_sets[rule_set])
+
+    def rule_set_with_definitions(
+        self, rule_set: str, definitions: Sequence[Definition]
+    ) -> RuleSet:
+        """A rule set with campaign definitions layered over its own resolved definitions.
+
+        Campaign definitions add new entries; a colliding `(type, id)` is a content error so a
+        campaign cannot silently replace the rule set's schema. Equal definitions reuse the built
+        rule set.
+        """
+        base = self.rule_sets[rule_set]
+        custom = tuple(sorted(definitions, key=lambda d: (d.type, d.id)))
+        if not custom:
+            return base
+        key = (rule_set, _definitions_fingerprint(custom))
+        found = self._campaign_rule_sets.get(key)
+        if found is not None:
+            return found
+        built = _build_effective_rule_set(base, custom)
+        if len(self._campaign_rule_sets) >= 32:
+            oldest = next(iter(self._campaign_rule_sets))
+            self._campaign_rule_sets.pop(oldest, None)
+        self._campaign_rule_sets[key] = built
+        return built
+
+    def world_content_with_definitions(
+        self,
+        template: WorldTemplate,
+        rule_set: str,
+        definitions: Sequence[Definition],
+    ) -> WorldContent:
+        """A world's own content checked against a rule set plus campaign definitions."""
+        custom = tuple(sorted(definitions, key=lambda d: (d.type, d.id)))
+        if not custom:
+            return self.world_content_for(template, rule_set)
+        key = (template.id, rule_set, _definitions_fingerprint(custom))
+        found = self._campaign_world_content.get(key)
+        if found is not None:
+            return found
+        effective = self.rule_set_with_definitions(rule_set, custom)
+        built = _build_world_content(template, effective)
+        if len(self._campaign_world_content) >= 64:
+            oldest = next(iter(self._campaign_world_content))
+            self._campaign_world_content.pop(oldest, None)
+        self._campaign_world_content[key] = built
+        return built
+
+    def world_content_for_rule_set(
+        self, template: WorldTemplate, rule_set: RuleSet
+    ) -> WorldContent:
+        """World content checked against a specific loaded or derived rule set object."""
+        if rule_set is self.rule_sets.get(rule_set.id):
+            return self.world_content_for(template, rule_set.id)
+        key = (template.id, id(rule_set))
+        found = self._derived_world_content.get(key)
+        if found is None:
+            found = _build_world_content(template, rule_set)
+            if len(self._derived_world_content) >= 64:
+                oldest = next(iter(self._derived_world_content))
+                self._derived_world_content.pop(oldest, None)
+            self._derived_world_content[key] = found
+        return found
 
     def setting_template(self, ident: str) -> WorldTemplate:
         """The setting behind a campaign's content id: a module's own world, or a world."""
@@ -3475,6 +3600,8 @@ RULE_SET_DEFINITION_TYPES = frozenset(
         "dice_table",
         "creative_table",
         "species",
+        "trigger",
+        "timer",
     }
 )
 STATBLOCK_KEYS = ("stats", "armor", "attacks")
@@ -4140,6 +4267,17 @@ def _build_world_content(template: WorldTemplate, rule_set: RuleSet) -> WorldCon
     for item in items.values():
         if item.size not in rule_set.item_sizes:
             raise ContentError(f"{name}: item {item.id!r} names no item size ({item.size!r})")
+    world_conditions = frozenset(
+        cid for cid, rules in rule_set.conditions.items() if rules.derived is None
+    )
+    world_counters = frozenset(rule_set.counters)
+    check_spec = replace(rule_set.character, items={**rule_set.character.items, **items})
+    features = _validate_feature_triggers(
+        features, check_spec, world_conditions, world_counters, name
+    )
+    items = _validate_item_hooks(
+        items, check_spec, world_conditions, world_counters, rule_set.timers, name
+    )
     raw_rules = {
         d.id: required_text(d.data, "text", f"{name}: rule {d.id}") for d in own if d.type == "rule"
     }
@@ -4717,6 +4855,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "level_hp_bonus",
             "stabilizes",
             "weapon_bonus",
+            "triggers",
             "icon",
             "looks_like",
         }
@@ -5475,6 +5614,47 @@ def _load_rule_set(
     )
 
 
+def _definitions_fingerprint(definitions: Sequence[Definition]) -> str:
+    """A canonical key for a list of definitions, used to cache derived rule sets."""
+    return json.dumps(
+        [{"type": d.type, "id": d.id, "data": d.data} for d in definitions],
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    )
+
+
+def _build_effective_rule_set(base: RuleSet, custom: Sequence[Definition]) -> RuleSet:
+    """The base rule set plus campaign definitions, validated by the regular content loader.
+
+    Custom definitions may only add new `(type, id)` entries; replacing standard content is a
+    content error. The returned rule set keeps the base identity and lineage so family checks and
+    tool gating still work.
+    """
+    base_keys = {(d.type, d.id) for d in base.definitions}
+    for definition in custom:
+        if (definition.type, definition.id) in base_keys:
+            raise ContentError(
+                f"{base.id}: custom {definition.type} {definition.id!r} collides with "
+                "standard content"
+            )
+    combined = [*base.definitions, *custom]
+    declared = _declared_capabilities(base.definitions, base.id)
+    built = _build_rule_set(
+        list(combined),
+        f"{base.id} + campaign",
+        table_genres=base.table_genres,
+        capabilities=base.capabilities if declared is not None else None,
+    )
+    return replace(
+        built,
+        variant_of=base.variant_of,
+        lineage=base.lineage or (base.id,),
+        definitions=tuple(combined),
+    )
+
+
 def _build_rule_set(
     definitions: list[Definition],
     template: str,
@@ -5619,6 +5799,14 @@ def _build_rule_set(
             )
             for c in counters.values()
         },
+    )
+    counter_ids = frozenset(counters)
+    timers = _load_timers(definitions, character, stored_conditions, counter_ids, template)
+    triggers = _load_triggers(
+        definitions, character, stored_conditions, counter_ids, template
+    )
+    character = _validate_character_hooks(
+        character, stored_conditions, counter_ids, timers, template
     )
     _check_template_grants(character, template)
     moves = _load_moves(definitions, character, frozenset(counters), template)
@@ -5809,6 +5997,8 @@ def _build_rule_set(
             housekeeping=housekeeping,
         ),
         tool_calls=tool_calls,
+        triggers=triggers,
+        timers=timers,
         character=character,
         plus=_plus_mode(head.data, label),
         campaign=campaign,
@@ -8625,6 +8815,219 @@ def _load_marketplace(
     )
 
 
+def _trigger_scalar(value: object) -> bool:
+    return isinstance(value, (str, int, float, bool))
+
+
+def _check_trigger_when(value: object, on: str, label: str) -> Mapping[str, Any]:
+    """A trigger's `when` filters: context fields may equal a scalar or any of a list."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: 'when' must be an object")
+    allowed = TRIGGER_EVENTS[on]
+    result: dict[str, Any] = {}
+    for key, expected in value.items():
+        if not isinstance(key, str) or key not in allowed:
+            listing = ", ".join(sorted(allowed))
+            raise ContentError(f"{label}: 'when' may only filter on {listing}")
+        values = expected if isinstance(expected, list) else [expected]
+        if not values or not all(_trigger_scalar(item) for item in values):
+            raise ContentError(
+                f"{label}: trigger filter {key!r} must be a scalar or a non-empty list "
+                "of scalars"
+            )
+        result[key] = copy.deepcopy(expected)
+    return result
+
+
+def _trigger_from_data(
+    data: Mapping[str, Any],
+    character: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    label: str,
+    *,
+    ident: str | None = None,
+    allow_target: bool = True,
+) -> TriggerDefinition:
+    """Check one trigger-shaped object (a global definition or an inline feature trigger)."""
+    keys = {"description", "on", "when", "effects", "target"}
+    if ident is not None:
+        keys |= {"type", "id"}
+    check_keys(data, keys, label)
+    on = required_text(data, "on", label)
+    if on not in TRIGGER_EVENTS:
+        listing = ", ".join(sorted(TRIGGER_EVENTS))
+        raise ContentError(f"{label}: 'on' must be one of {listing}")
+    when = _check_trigger_when(data.get("when"), on, label)
+    effects_data = data.get("effects")
+    if not isinstance(effects_data, list) or not effects_data:
+        raise ContentError(f"{label}: 'effects' must be a non-empty list")
+    effects, _ = _check_effects(
+        effects_data, label, character, conditions, False, counters=counters
+    )
+    if "target" in data and not allow_target:
+        raise ContentError(f"{label}: an inline trigger always targets its holder")
+    target = data.get("target", "character")
+    if target not in TRIGGER_TARGETS:
+        raise ContentError(f"{label}: 'target' must be one of {', '.join(TRIGGER_TARGETS)}")
+    if target == "campaign":
+        unsupported = sorted({op["op"] for op in effects} - CAMPAIGN_EFFECT_OPS)
+        if unsupported:
+            raise ContentError(
+                f"{label}: campaign-targeted triggers may only use "
+                f"{', '.join(sorted(CAMPAIGN_EFFECT_OPS))}; found {', '.join(unsupported)}"
+            )
+    description = data.get("description", "")
+    if not isinstance(description, str):
+        raise ContentError(f"{label}: 'description' must be text")
+    return TriggerDefinition(
+        id=ident or "",
+        on=on,
+        when=when,
+        effects=effects,
+        target=target,
+        description=description,
+    )
+
+
+def _load_triggers(
+    definitions: Sequence[Definition],
+    character: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    template: str,
+) -> dict[str, TriggerDefinition]:
+    """JSON event triggers by id."""
+    triggers: dict[str, TriggerDefinition] = {}
+    for d in definitions:
+        if d.type != "trigger":
+            continue
+        label = f"{template}: trigger {d.id}"
+        if d.id in triggers:
+            raise ContentError(f"{template}: duplicate trigger {d.id!r}")
+        triggers[d.id] = _trigger_from_data(
+            d.data, character, conditions, counters, label, ident=d.id
+        )
+    return triggers
+
+
+def _load_timers(
+    definitions: Sequence[Definition],
+    character: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    template: str,
+) -> dict[str, TimerDefinition]:
+    """Named timers by id. A timer's effects run on its holder when time expires."""
+    timers: dict[str, TimerDefinition] = {}
+    for d in definitions:
+        if d.type != "timer":
+            continue
+        label = f"{template}: timer {d.id}"
+        if d.id in timers:
+            raise ContentError(f"{template}: duplicate timer {d.id!r}")
+        check_keys(d.data, {"type", "id", "label", "description", "hours", "effects"}, label)
+        effects_data = d.data.get("effects", [])
+        effects, _ = _check_effects(
+            effects_data, label, character, conditions, False, counters=counters
+        )
+        timers[d.id] = TimerDefinition(
+            id=d.id,
+            label=required_text(d.data, "label", label),
+            description=_optional_text(d.data, "description", label) or "",
+            hours=_whole(d.data, "hours", label, 1) if "hours" in d.data else 1,
+            effects=effects,
+        )
+    return timers
+
+
+def _validate_feature_triggers(
+    features: Mapping[str, Any],
+    character: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    template: str,
+) -> dict[str, Any]:
+    """Validate inline feature triggers and return the features with TriggerDefinitions."""
+    checked: dict[str, Any] = {}
+    for feature in features.values():
+        if not feature.triggers:
+            checked[feature.id] = feature
+            continue
+        parsed = tuple(
+            _trigger_from_data(
+                raw,
+                character,
+                conditions,
+                counters,
+                f"{template}: feature {feature.id} trigger {index}",
+                allow_target=False,
+            )
+            for index, raw in enumerate(feature.triggers, start=1)
+        )
+        checked[feature.id] = replace(feature, triggers=parsed)
+    return checked
+
+
+def _validate_item_hooks(
+    items: Mapping[str, Any],
+    spec: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    timers: Mapping[str, TimerDefinition],
+    template: str,
+) -> dict[str, Any]:
+    """Validate item use effects and timer ids, returning items with checked effects."""
+    checked: dict[str, Any] = {}
+    for item in items.values():
+        effects: tuple[Mapping[str, Any], ...] = ()
+        if item.use_effects:
+            effects, _ = _check_effects(
+                list(item.use_effects),
+                f"{template}: item {item.id}",
+                spec,
+                conditions,
+                False,
+                counters=counters,
+            )
+        if item.timer and item.timer not in timers:
+            raise ContentError(
+                f"{template}: item {item.id!r} starts unknown timer {item.timer!r}"
+            )
+        triggers = tuple(
+            _trigger_from_data(
+                raw,
+                spec,
+                conditions,
+                counters,
+                f"{template}: item {item.id} trigger {index}",
+                allow_target=False,
+            )
+            for index, raw in enumerate(item.triggers, start=1)
+        )
+        checked[item.id] = replace(item, use_effects=effects, triggers=triggers)
+    return checked
+
+
+def _validate_character_hooks(
+    character: CharacterSpec,
+    conditions: frozenset[str],
+    counters: frozenset[str],
+    timers: Mapping[str, TimerDefinition],
+    template: str,
+) -> CharacterSpec:
+    """Validate the triggers and item hooks in a character spec's features and items."""
+    features = _validate_feature_triggers(
+        character.features, character, conditions, counters, template
+    )
+    items = _validate_item_hooks(
+        character.items, character, conditions, counters, timers, template
+    )
+    return replace(character, features=features, items=items)
+
+
 def _load_projects(
     definitions: list[Definition], checks: Mapping[str, CheckRules], label: str
 ) -> dict[str, ProjectDefinition]:
@@ -10875,11 +11278,48 @@ def _check_vehicle(op: Mapping[str, Any], check: _EffectCheck) -> None:
         raise ContentError(f"{check.label}: 'vehicle' needs 'condition' or 'fuel'")
 
 
+def _check_mark(op: Mapping[str, Any], check: _EffectCheck) -> None:
+    required_text(op, "key", check.label)
+    if "text" in op and not isinstance(op["text"], str):
+        raise ContentError(f"{check.label}: 'mark.text' must be text")
+
+
+def _check_heal(op: Mapping[str, Any], check: _EffectCheck) -> None:
+    if "stat" in op:
+        stat = required_text(op, "stat", check.label)
+        if stat not in check.character.stats:
+            raise ContentError(f"{check.label}: heal names no stat ({stat!r})")
+    if ("amount" in op) == ("dice" in op):
+        raise ContentError(f"{check.label}: heal needs exactly one of 'amount' or 'dice'")
+    if "amount" in op:
+        amount = op["amount"]
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+            raise ContentError(f"{check.label}: heal 'amount' must be a whole number of 1 or more")
+    if "dice" in op:
+        dice = required_text(op, "dice", check.label)
+        if not is_formula(dice):
+            raise ContentError(f"{check.label}: heal 'dice' is not a formula ({dice!r})")
+
+
+def _check_timer(op: Mapping[str, Any], check: _EffectCheck) -> None:
+    required_text(op, "id", check.label)
+    mode = op.get("mode", "start")
+    if mode not in ("start", "end"):
+        raise ContentError(f"{check.label}: timer 'mode' must be start or end")
+    if "hours" in op:
+        hours = op["hours"]
+        if isinstance(hours, bool) or not isinstance(hours, int) or hours < 1:
+            raise ContentError(f"{check.label}: timer 'hours' must be at least 1")
+
+
 EFFECT_RULES: Mapping[str, EffectOpRules] = {
     "note": EffectOpRules(frozenset({"op", "text"}), _check_note),
     "set_max": EffectOpRules(frozenset({"op", "stat", "dice", "mode"}), _check_set_max),
     "condition": EffectOpRules(frozenset({"op", "id"}), _check_condition),
     "save": EffectOpRules(frozenset({"op", "stat", "pass", "fail"}), _check_save),
+    "mark": EffectOpRules(frozenset({"op", "key", "value", "text"}), _check_mark),
+    "heal": EffectOpRules(frozenset({"op", "stat", "amount", "dice"}), _check_heal),
+    "timer": EffectOpRules(frozenset({"op", "id", "mode", "hours"}), _check_timer),
     "pick_stat": EffectOpRules(frozenset({"op", "options", "dice"}), _check_pick_stat),
     "counter": EffectOpRules(
         frozenset({"op", "id", "delta", "set", "reset"}), _check_counter, move_only=True

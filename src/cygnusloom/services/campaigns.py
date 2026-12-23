@@ -48,7 +48,7 @@ from cygnusloom.llm.base import (
     complete,
 )
 from cygnusloom.services import character_fields as character_field_service
-from cygnusloom.services import combat, encounters
+from cygnusloom.services import combat, custom_content, encounters
 from cygnusloom.services import credits as credit_service
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.accounts import public_name
@@ -389,33 +389,31 @@ def save_creation(
     start play with the party in place. `creation_picks` are the level-up picks the form
     offered; they are validated before the character is recorded and spent after it exists."""
     campaign = get_campaign(engine, owner_id, campaign_id)
-    spec = campaign_spec(library, campaign)
     brief = None
     if setting is not None:
         brief = (setting or "").strip()
         if len(brief) > MAX_SETTING:
             raise InvalidInput(f"setting and story must be at most {MAX_SETTING} characters")
     genres = None
-    if table_genres is not None:
-        rule_set = library.rule_sets.get(campaign.rule_set)
-        if rule_set is None:
-            raise InvalidInput("that campaign's rule set is no longer available")
-        genres = _campaign_table_genres(table_genres, rule_set)
     tones = None
-    if table_tones is not None:
-        rule_set = library.rule_sets.get(campaign.rule_set)
-        if rule_set is None:
-            raise InvalidInput("that campaign's rule set is no longer available")
-        tones = _campaign_table_tones(table_tones, rule_set)
     with _exclusive(campaign_id), session_scope(engine) as db:
         state = load_state(db, campaign_id)
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+        if rule_set is None:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        if table_genres is not None:
+            genres = _campaign_table_genres(table_genres, rule_set)
+        if table_tones is not None:
+            tones = _campaign_table_tones(table_tones, rule_set)
+        spec = campaign_spec(library, campaign, rule_set)
         creation_world = None
         creation_rules = None
         if character is not None and creation_picks is not None:
-            rule_set = library.rule_sets[campaign.rule_set]
             creation_rules = level_up_service.start_level_rules(rule_set)
             if creation_rules is not None and creation_rules.creation_picks:
-                creation_world = library.world_content(campaign.world_template, campaign.rule_set)
+                creation_world = custom_content.world_content_for_campaign(
+                    library, campaign, state, rule_set=rule_set
+                )
                 ctx = level_up_service.tool_context(engine, campaign_id, rule_set, creation_world)
                 level_up_service.check_creation_picks(
                     rule_set,
@@ -448,7 +446,6 @@ def save_creation(
         if options is not None:
             set_campaign_options(db, campaign_id, spec, options)
         if character is not None:
-            rule_set = library.rule_sets[campaign.rule_set]
             # The starting level is a campaign option: every new character begins there, not
             # only the campaign's first one. While the campaign follows the owner's level, a
             # character joining later starts at the level the owner's own character has reached.
@@ -479,7 +476,7 @@ def save_creation(
                 db,
                 campaign_id,
                 spec,
-                character_spec(library, campaign),
+                rule_set.character,
                 character.name,
                 character.rolled,
                 character.submitted,
@@ -548,12 +545,12 @@ def save_party_hireling(
     built from the same options as the player character and receives its chosen starting kit.
     Returns the level the hireling begins at, which the advancement pages take up from there."""
     campaign = get_campaign(engine, player_id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
-    if rule_set is None:
-        raise InvalidInput("that campaign's rule set is no longer available")
-    spec = character_spec(library, campaign)
     with _exclusive(campaign_id), session_scope(engine) as db:
         state = load_state(db, campaign_id)
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+        if rule_set is None:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        spec = rule_set.character
         _require_party_setup(state)
         player_character = state.player_character(player_id)
         if player_character is None or player_character.out_of_play:
@@ -566,7 +563,9 @@ def save_party_hireling(
         if level_rules is not None:
             level_up_service.check_start_level(rule_set, starting_level)
         if creation_picks is not None and level_rules is not None and level_rules.creation_picks:
-            creation_world = library.world_content(campaign.world_template, campaign.rule_set)
+            creation_world = custom_content.world_content_for_campaign(
+                library, campaign, state, rule_set=rule_set
+            )
             ctx = level_up_service.tool_context(engine, campaign_id, rule_set, creation_world)
             level_up_service.check_creation_picks(
                 rule_set,
@@ -631,10 +630,14 @@ def _apply_creation_picks(
     The form was validated first, so a refusal here means the character and its choices
     disagreed. The picks stay banked for the normal advancement page instead of losing the
     character, and the warning names the campaign so the gap can be fixed."""
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    with session_scope(engine) as db:
+        state = load_state(db, campaign_id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return
-    world = library.world_content(campaign.world_template, campaign.rule_set)
+    world = custom_content.world_content_for_campaign(
+        library, campaign, state, rule_set=rule_set
+    )
     try:
         level_up_service.apply_creation_picks(
             engine,
@@ -711,12 +714,12 @@ def respec_character(
     campaign = get_campaign(engine, player_id, campaign_id)
     if not campaign.allow_respec:
         raise InvalidInput("this campaign does not allow respeccing")
-    rule_set = library.rule_sets.get(campaign.rule_set)
-    if rule_set is None:
-        raise InvalidInput("that campaign's rule set is no longer available")
-    spec = rule_set.character
     with _exclusive(campaign_id), session_scope(engine) as db:
         state = load_state(db, campaign_id)
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+        if rule_set is None:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        spec = rule_set.character
         target = state.characters.get(name_key(name))
         if target is None or not character_field_service.controls_character(
             state, player_id, target
@@ -780,7 +783,9 @@ def respec_character(
             if owner_level is not None:
                 starting_level = owner_level
         if creation_picks is not None and level_up_service.start_level_rules(rule_set) is not None:
-            creation_world = library.world_content(campaign.world_template, campaign.rule_set)
+            creation_world = custom_content.world_content_for_campaign(
+                library, campaign, state, rule_set=rule_set
+            )
             ctx = level_up_service.tool_context(engine, campaign_id, rule_set, creation_world)
             level_up_service.check_creation_picks(
                 rule_set,
@@ -866,15 +871,21 @@ def promote_hireling_to_character(
         )
 
 
-def character_spec(library: ContentLibrary, campaign: Campaign) -> CharacterSpec:
-    rule_set = library.rule_sets.get(campaign.rule_set)
+def character_spec(
+    library: ContentLibrary, campaign: Campaign, rule_set: RuleSet | None = None
+) -> CharacterSpec:
+    if rule_set is None:
+        rule_set = library.rule_sets.get(campaign.rule_set)
     if rule_set is None:
         raise InvalidInput("that campaign's rule set is no longer available")
     return rule_set.character
 
 
-def campaign_spec(library: ContentLibrary, campaign: Campaign) -> CampaignSpec:
-    rule_set = library.rule_sets.get(campaign.rule_set)
+def campaign_spec(
+    library: ContentLibrary, campaign: Campaign, rule_set: RuleSet | None = None
+) -> CampaignSpec:
+    if rule_set is None:
+        rule_set = library.rule_sets.get(campaign.rule_set)
     if rule_set is None:
         raise InvalidInput("that campaign's rule set is no longer available")
     return rule_set.campaign

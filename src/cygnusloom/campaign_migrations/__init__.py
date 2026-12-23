@@ -170,7 +170,9 @@ def _content_problems(
     soon as the sheet, compendium, or that subsystem reads it, so each one is an error, not a
     warning.
     """
-    rule_set = library.rule_sets[campaign.rule_set]
+    from cygnusloom.services import custom_content
+
+    rule_set = custom_content.rule_set_for(library, campaign.rule_set, state)
     spec = rule_set.character
     missing_features: set[str] = set()
     missing_templates: set[str] = set()

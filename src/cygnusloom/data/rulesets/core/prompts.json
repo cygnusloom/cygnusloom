@@ -148,5 +148,11 @@
     "id": "secret_rolls",
     "step": "state",
     "text": "Keep hidden information out of the player's Log. When a roll's reason, a check's cause, or a check's difficulty would reveal something the players have not found, such as a hidden creature's Stealth total, a secret door, or an unseen trap, pass secret true to roll_dice or roll_check: a GM-only roll is then hidden from the player's default transcript, and a check still shows the player's own dice and outcome without naming the cause or difficulty. Write the prompt and cause in plain terms that do not name what the player has not perceived. Do not use secret for ordinary rolls the players should see."
+  },
+  {
+    "type": "prompt",
+    "id": "custom_content",
+    "step": "state",
+    "text": "To invent campaign rules content, or look up how, call load_tool for content and start with list_content_types and describe_content_type. Custom JSON definitions apply at once to every lookup, sheet, and compendium entry; use new ids and make an expansion real in play rather than only prose."
   }
 ]

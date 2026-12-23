@@ -1,10 +1,11 @@
-"""Uploaded source documents: the adventure a campaign is based on.
+"""Uploaded source documents: the adventures and reference material a campaign uses.
 
-A published module is copyrighted, so it is never bundled with the app. The owner uploads it when
-the campaign is created, the text is extracted once, and the campaign stores that text with a
-section index. The AI GM reads it as plain text through the document tools: it can list the
-index, read any character range, and search for a word. Only text is stored, so a PDF is never
-served back and no player page shows the source.
+A published module is copyrighted, so it is never bundled with the app. The owner uploads one or
+more documents when the campaign is created, or adds and removes them later in Settings. The text
+is extracted once, and the campaign stores that text with a section index. The AI GM reads each
+document as plain text through the document tools: it can list the indexes, read any character
+range, and search for a word. Only text is stored, so a PDF is never served back and no player
+page shows the source.
 """
 
 from __future__ import annotations
@@ -78,11 +79,14 @@ class DocumentSection:
 
 @dataclass(frozen=True)
 class DocumentSummary:
-    """Just what the turn orientation needs, so a turn never reads a book's text to name it."""
+    """Just what the turn orientation and the settings page need, so neither reads a book's text
+    to name it."""
 
     name: str
     kind: str
     characters: int
+    id: int = 0
+    credits: int = 0
 
 
 @dataclass(frozen=True)
@@ -428,28 +432,162 @@ def add_document(
 ) -> tuple[int, int]:
     """Store an extracted document and charge its price. Returns its id and the credits charged.
     The price is checked before the row is written, so an unaffordable upload stores nothing."""
-    price = document_credits(engine, settings, campaign, len(prepared.text))
-    if price > 0:
+    added = add_documents(engine, settings, campaign, [(name, prepared)])
+    summary, price = added[0]
+    return summary.id, price
+
+
+def add_documents(
+    engine: Engine,
+    settings: Settings | None,
+    campaign: Campaign,
+    documents: Sequence[tuple[str, DocumentText]],
+) -> list[tuple[DocumentSummary, int]]:
+    """Store one or more extracted source documents and charge their total price. The whole
+    upload is refused before anything is written when the owner cannot afford it. Returns each
+    stored document summary and the credits charged for it."""
+    entries = list(documents)
+    if not entries:
+        return []
+    prices = [
+        document_credits(engine, settings, campaign, len(prepared.text))
+        for _name, prepared in entries
+    ]
+    total = sum(prices)
+    if total > 0:
         current = credit_service.balance(engine, campaign.owner_id)
-        if current < price:
-            noun = "credit" if price == 1 else "credits"
+        if current < total:
+            noun = "credit" if total == 1 else "credits"
+            subject = "that source document" if len(entries) == 1 else "those source documents"
             raise InvalidInput(
-                f"that source document would cost {price} {noun}, but the owner has {current}. "
+                f"{subject} would cost {total} {noun}, but the owner has {current}. "
                 "An administrator can add credits."
             )
+    stored: list[tuple[DocumentSummary, int]] = []
     with session_scope(engine) as db:
-        row = _store(db, campaign.id or 0, prepared, name, price)
-        document_id = row.id or 0
+        for (name, prepared), price in zip(entries, prices, strict=True):
+            row = _store(db, campaign.id or 0, prepared, name, price)
+            stored.append(
+                (
+                    DocumentSummary(
+                        name=row.name,
+                        kind=row.kind,
+                        characters=row.characters,
+                        id=row.id or 0,
+                        credits=price,
+                    ),
+                    price,
+                )
+            )
         db.commit()
-    if price > 0:
-        credit_service.charge_document(
-            engine,
-            campaign.owner_id,
-            price,
-            campaign_id=campaign.id or 0,
-            note=f"source document {name}",
+    for summary, price in stored:
+        if price > 0:
+            credit_service.charge_document(
+                engine,
+                campaign.owner_id,
+                price,
+                campaign_id=campaign.id or 0,
+                note=f"source document {summary.name}",
+            )
+    return stored
+
+
+def remove_document(engine: Engine, campaign_id: int, document_id: int) -> DocumentSummary:
+    """Delete one source document from a campaign. Returns the summary of the removed row."""
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None or row.campaign_id != campaign_id:
+            raise InvalidInput("there is no such source document")
+        summary = DocumentSummary(
+            name=row.name,
+            kind=row.kind,
+            characters=row.characters,
+            id=row.id or 0,
+            credits=row.credits,
         )
-    return document_id, price
+        db.delete(row)
+        db.commit()
+    return summary
+
+
+def record_added(engine: Engine, campaign_id: int, summary: DocumentSummary) -> None:
+    """Record a hidden event so the next GM turn is told a document was added."""
+    from cygnusloom.services.events import SourceDocumentAdded, record
+
+    with session_scope(engine) as db:
+        record(
+            db,
+            campaign_id,
+            SourceDocumentAdded(
+                name=summary.name,
+                document_kind=summary.kind,
+                characters=summary.characters,
+            ),
+        )
+        db.commit()
+
+
+def record_removed(engine: Engine, campaign_id: int, summary: DocumentSummary) -> None:
+    """Record a hidden event so the next GM turn is told a document was removed."""
+    from cygnusloom.services.events import SourceDocumentRemoved, record
+
+    with session_scope(engine) as db:
+        record(
+            db,
+            campaign_id,
+            SourceDocumentRemoved(name=summary.name, document_kind=summary.kind),
+        )
+        db.commit()
+
+
+def recent_changes(engine: Engine, campaign_id: int) -> tuple[str, ...]:
+    """Source-document changes made since the previous completed GM reply."""
+    from cygnusloom.db.models import Event
+    from cygnusloom.services.events import (
+        ChatGM,
+        SourceDocumentAdded,
+        SourceDocumentRemoved,
+        decode,
+    )
+
+    with session_scope(engine) as db:
+        previous = db.execute(
+            select(Event.id)
+            .where(Event.campaign_id == campaign_id, Event.kind == ChatGM.kind)
+            .order_by(Event.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if previous is None:
+            return ()
+        rows = db.execute(
+            select(Event)
+            .where(
+                Event.campaign_id == campaign_id,
+                Event.id > previous,
+                Event.kind.in_((SourceDocumentAdded.kind, SourceDocumentRemoved.kind)),
+            )
+            .order_by(Event.seq)
+        ).scalars()
+        lines: list[str] = []
+        for row in rows:
+            event = decode(row)
+            if isinstance(event, (SourceDocumentAdded, SourceDocumentRemoved)):
+                text = event.render()
+                if text:
+                    lines.append(text)
+        return tuple(lines)
+
+
+def change_text(changes: Sequence[str]) -> str:
+    """The orientation line telling the GM which source documents changed since its last reply."""
+    if not changes:
+        return ""
+    listed = "\n".join(f"- {line}" for line in changes)
+    return (
+        "Source documents changed since your previous reply:\n"
+        f"{listed}\n"
+        "Treat added documents as canon from now on and stop relying on removed documents."
+    )
 
 
 def store_document(
@@ -500,14 +638,25 @@ def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummar
     with session_scope(engine) as db:
         rows = db.execute(
             select(
+                CampaignDocument.id,
                 CampaignDocument.name,
                 CampaignDocument.kind,
                 CampaignDocument.characters,
+                CampaignDocument.credits,
             )
             .where(CampaignDocument.campaign_id == campaign_id)
             .order_by(CampaignDocument.id)
         ).all()
-    return tuple(DocumentSummary(name, kind, characters) for name, kind, characters in rows)
+    return tuple(
+        DocumentSummary(
+            name=name,
+            kind=kind,
+            characters=characters,
+            id=row_id or 0,
+            credits=credits,
+        )
+        for row_id, name, kind, characters, credits in rows
+    )
 
 
 def document_sections(row: CampaignDocument) -> tuple[DocumentSection, ...]:
@@ -541,17 +690,22 @@ def state_text(rows: Sequence[DocumentSummary | CampaignDocument]) -> str:
     if not rows:
         return ""
     listed = "\n".join(
-        f"- {row.name} ({row.kind}, {row.characters:,} characters)" for row in rows[:8]
+        f"- {row.name} ({row.kind}, {row.characters:,} characters)" for row in rows[:16]
     )
-    if len(rows) > 8:
-        listed += f"\n- and {len(rows) - 8} more"
+    if len(rows) > 16:
+        listed += f"\n- and {len(rows) - 16} more"
     return (
-        "Adventure source: this campaign is based on the uploaded source documents below. "
-        "Treat their places, people, events, and secrets as the campaign's canon, and follow "
-        "them when play reaches what they describe. The source supplies this campaign's "
-        "setting, so do not invent a different setting around it. Use list_documents to see "
-        "each source's section index, read_document to read a passage before playing a scene "
-        "it covers, and search_documents to find a name, place, or topic. Read the relevant "
+        "Adventure source documents: this campaign uses the uploaded source documents listed "
+        "below. They may be adventures, character options, setting details, bestiaries, or "
+        "other reference material; inspect each one and use its material where it applies. "
+        "Treat an adventure's places, people, events, and secrets as the campaign's canon, "
+        "and follow them when play reaches what they describe. A reference document supplies "
+        "the options, creatures, places, or lore its subject covers when they become relevant. "
+        "This list is current: treat an added document as canon from the reply it appears, and "
+        "stop relying on a removed one. Do not invent a different setting around the "
+        "documents. Use list_documents to see each source's kind and section index, "
+        "read_document to read a passage before playing a scene it covers, and "
+        "search_documents to find a name, place, or topic across them. Read the relevant "
         "passage before inventing anything it settles. The players may know the adventure, so "
         "never reveal what they have not learned in play. Where a source and the world or rule "
         "set disagree, the source settles the story and the rule set settles the rules.\n" + listed
@@ -565,7 +719,7 @@ class DocumentToolsMixin:
     campaign_id: int
 
     def list_documents(self) -> dict[str, Any]:
-        """List the campaign's uploaded source documents and their section index."""
+        """List every current source document and its section index."""
         rows = campaign_documents(self.engine, self.campaign_id)
         if not rows:
             return {"documents": [], "note": "This campaign has no source documents."}

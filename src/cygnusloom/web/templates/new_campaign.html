@@ -44,14 +44,15 @@
         Label
         <input type="text" name="label" value="{{ campaign_label }}" maxlength="120">
       </label>
-      {# The source is optional, so it stays folded away until someone wants it. #}
-      {% call optional_panel("source-panel", "Adventure source (optional)", open_source) %}
-        <input type="file" name="file" accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf" aria-labelledby="source-panel">
+      {# The sources are optional, so they stay folded away until someone wants them. #}
+      {% call optional_panel("source-panel", "Source documents (optional)", open_source) %}
+        <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf" aria-labelledby="source-panel">
         <p class="muted">
-          Upload a published adventure to play it: a PDF, Markdown, or plain-text file. Cygnus reads
-          it as this campaign's source and follows its places, people, and events.{% if not single_player %}
-          Adding one is charged once at the campaign model's source-document price, and is free
-          for credit-exempt accounts.{% endif %}
+          Upload one or more source documents: an adventure, character options, setting details,
+          a bestiary, or another reference. Each may be a PDF, Markdown, or plain-text file.
+          Cygnus makes every document available to the GM, and you can add or remove documents
+          later in Settings.{% if not single_player %} Each document is charged once at the
+          campaign model's source-document price, and is free for credit-exempt accounts.{% endif %}
         </p>
       {% endcall %}
       {# The model is optional, so it stays folded away until someone wants it. #}

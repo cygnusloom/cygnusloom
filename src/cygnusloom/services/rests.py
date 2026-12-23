@@ -17,6 +17,7 @@ from cygnusloom.content.library import (
     Hooks,
     InventoryRules,
     RestLength,
+    RuleSet,
 )
 from cygnusloom.services import reactions
 from cygnusloom.services.campaign_switches import survival_needs_enabled
@@ -64,6 +65,7 @@ def take_rest(
     character: str = "",
     advance_clock: bool | None = None,
     needs_met_by: str = "",
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """The party rests. An interrupted rest counts as the rule set's interrupted length. A rest
     with upkeep calls the before_rest hook first. `needs_met_by` names a village, host, or
@@ -132,6 +134,9 @@ def take_rest(
                 hooks,
                 inventory,
                 passed="the rest is over and time has passed",
+                rule_set=rule_set,
+                rng=rng,
+                plus=plus,
             )
         )
 
@@ -258,6 +263,26 @@ def take_rest(
                     )
     result["recovered"] = [c.name for c in recovering]
     db.commit()
+    if rule_set is not None:
+        from cygnusloom.services.triggers import fire_triggers
+
+        fire_triggers(
+            db,
+            campaign_id,
+            rule_set,
+            "rest",
+            characters=[c.name for c in recovering],
+            context={
+                "length": rest.id,
+                "full": rest.full,
+                "interrupted": interrupted,
+                "scope": scope,
+            },
+            rng=rng,
+            plus=plus,
+            cause=f"a {rest.id} rest",
+        )
+        db.commit()
     return result
 
 

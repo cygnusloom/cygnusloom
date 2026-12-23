@@ -9,8 +9,8 @@ from typing import Any
 
 from sqlmodel import Session
 
-from cygnusloom.content.library import CampaignClockDefinition
-from cygnusloom.services.effects import EffectContext, run_effects
+from cygnusloom.content.library import CampaignClockDefinition, RuleSet
+from cygnusloom.services.effects import EffectContext, run_campaign_effects
 from cygnusloom.services.events import (
     CampaignClockAdvanced,
     CampaignClockEnded,
@@ -90,6 +90,7 @@ def advance_clock(
     cx: EffectContext,
     plus: str,
     set_to: int | None = None,
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Advance or set a named clock, firing each threshold crossed upward."""
     state = load_state(db, campaign_id)
@@ -121,15 +122,32 @@ def advance_clock(
     if definition is not None:
         for threshold in sorted(definition.thresholds):
             if before < threshold <= after:
-                run_effects(
+                run_campaign_effects(
                     db,
                     campaign_id,
-                    name,
                     definition.thresholds[threshold],
                     cx,
                     f"{clock.name} reaches {threshold}",
                     plus=plus,
                 )
+                if rule_set is not None:
+                    from cygnusloom.services.triggers import fire_triggers
+
+                    fire_triggers(
+                        db,
+                        campaign_id,
+                        rule_set,
+                        "clock_threshold",
+                        context={
+                            "clock": clock.name,
+                            "clock_id": clock.definition or clock.id,
+                            "threshold": threshold,
+                            "filled": after,
+                        },
+                        rng=cx.rng,
+                        plus=plus,
+                        cause=f"{clock.name} reaches {threshold}",
+                    )
     return clock_view(clock, after, segments)
 
 

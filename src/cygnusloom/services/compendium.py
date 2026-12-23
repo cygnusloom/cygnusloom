@@ -65,7 +65,7 @@ from cygnusloom.content.library import (
     WorldTerrain,
     table_genre_offered,
 )
-from cygnusloom.services import custom_features
+from cygnusloom.services import custom_content, custom_features
 from cygnusloom.services.events import (
     PC_KIND,
     CampaignState,
@@ -275,12 +275,18 @@ def compendium_view(
     or a handbook page with no world still renders. A creative genre selection hides creative
     tables that selection would not offer; all other compendium content is unchanged.
     """
-    rule_set = library.rule_sets.get(rule_set_id)
+    if rule_set_id not in library.rule_sets:
+        return Compendium(world=None, rule_set=None, sections=())
+    rule_set = (
+        custom_content.rule_set_for(library, rule_set_id, state)
+        if state is not None and getattr(state, "custom_content", None)
+        else library.rule_sets[rule_set_id]
+    )
     try:
         world = library.setting_template(world_id)
     except KeyError:
         world = None
-    if rule_set is None or world is None:
+    if world is None:
         return Compendium(world=None, rule_set=None, sections=())
     return _build(library, rule_set, world, state, table_genres=table_genres)
 
@@ -812,7 +818,7 @@ def _build(
 def _world_content(library: ContentLibrary, world: WorldTemplate, rule_set: RuleSet):
     """A world's own content checked against the rule set, or None when it does not fit."""
     try:
-        return library.world_content(world.id, rule_set.id)
+        return library.world_content_for_rule_set(world, rule_set)
     except ContentError:
         return None
 

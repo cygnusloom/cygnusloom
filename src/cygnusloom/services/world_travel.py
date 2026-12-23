@@ -181,6 +181,9 @@ class TravelMixin:
                             inventory=self.inventory,
                             encounter_objects=self.encounter_objects,
                             housekeeping=self.housekeeping,
+                            rule_set=self.rule_set,
+                            rng=self.rng,
+                            plus=self.plus,
                         )
                     result["note"] = (
                         "The overland move overrode the journey procedure because force was set."
@@ -203,6 +206,9 @@ class TravelMixin:
                 inventory=self.inventory,
                 encounter_objects=self.encounter_objects,
                 housekeeping=self.housekeeping,
+                rule_set=self.rule_set,
+                rng=self.rng,
+                plus=self.plus,
             )
 
     def _overland_move(
@@ -311,7 +317,16 @@ class TravelMixin:
                 )
             with session_scope(self.engine) as db:
                 clock_now = clock_service.advance_time(
-                    db, self.campaign_id, clock_rules, self.hooks, self.inventory, days=0, parts=1
+                    db,
+                    self.campaign_id,
+                    clock_rules,
+                    self.hooks,
+                    self.inventory,
+                    days=0,
+                    parts=1,
+                    rule_set=self.rule_set,
+                    rng=self.rng,
+                    plus=self.plus,
                 )
             made_progress = not recovering
             if made_progress:
@@ -342,6 +357,9 @@ class TravelMixin:
                 inventory=self.inventory,
                 encounter_objects=self.encounter_objects,
                 housekeeping=self.housekeeping,
+                rule_set=self.rule_set,
+                rng=self.rng,
+                plus=self.plus,
             )
         result.update(
             {

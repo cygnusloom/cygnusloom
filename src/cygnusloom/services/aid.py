@@ -16,6 +16,7 @@ from cygnusloom.content.library import (
     ConditionRules,
     InventoryRules,
     Marketplace,
+    TimerDefinition,
 )
 from cygnusloom.rules.dice import roll_total
 from cygnusloom.services import inventory as inventory_service
@@ -112,6 +113,7 @@ def use_item(
     ignore_ready: bool = False,
     clock_rules: ClockRules | None = None,
     marketplace: Marketplace | None = None,
+    timer_definitions: Mapping[str, TimerDefinition] | None = None,
 ) -> dict[str, Any]:
     """Spend one use of a consumable the character carries. An aid item the rule set lists may be
     used on a dying character, and using it stabilizes them. Any other item is spent on the holder.
@@ -138,7 +140,13 @@ def use_item(
         )
     timer_hours = feature.timer_hours if feature is not None else 0
     timer_label = feature.timer_label if feature is not None else ""
+    timer_id = feature.timer if feature is not None else ""
     healing = feature.healing if feature is not None else ""
+    if timer_id and timer_definitions is not None:
+        timer_definition = timer_definitions.get(timer_id)
+        if timer_definition is not None:
+            timer_hours = timer_hours or timer_definition.hours
+            timer_label = timer_label or timer_definition.label
     if not timer_hours and marketplace is not None:
         listed = next(
             (entry for entry in marketplace.items if same_item_name(entry.name, item)), None
@@ -155,6 +163,7 @@ def use_item(
             str(result.get("item") or item),
             hours=timer_hours,
             label=timer_label,
+            timer_id=timer_id,
         )
     if healing and combat is not None and combat.healing_stat:
         patient = load_state(db, campaign_id).characters.get(name_key(target))

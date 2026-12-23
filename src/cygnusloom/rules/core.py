@@ -7,11 +7,6 @@ from typing import Any
 from cygnusloom.rules.context import ToolContext, brief
 
 
-async def rename(ref: str, name: str, ctx: ToolContext) -> dict[str, Any]:
-    """Change a character's or a place's display name, keeping its handle."""
-    return ctx.world.rename(ref, name)
-
-
 async def create_location(
     name: str,
     description: str,
@@ -41,10 +36,6 @@ async def create_location(
         majority_species=majority_species,
         site_type=site_type,
     )
-
-
-def list_projects(ctx: ToolContext) -> dict[str, Any]:
-    return {"projects": ctx.world.list_projects()}
 
 
 def lookup_rule(rule: str, ctx: ToolContext) -> dict[str, str]:

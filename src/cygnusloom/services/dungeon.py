@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from sqlmodel import Session
 
 from cygnusloom.content.definitions import ContentError, required_text
-from cygnusloom.content.library import ClockRules, DiceTable, Hooks, InventoryRules
+from cygnusloom.content.library import ClockRules, DiceTable, Hooks, InventoryRules, RuleSet
 from cygnusloom.rules.dice import roll_total
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import (
@@ -132,6 +132,7 @@ def dungeon_cycle(
     clock_rules: ClockRules | None = None,
     hooks: Hooks | None = None,
     inventory: InventoryRules | None = None,
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Roll once on the rule set's dungeon events table, advancing the rule set's turn
     minutes and reporting whether the party's light went out."""
@@ -158,6 +159,9 @@ def dungeon_cycle(
             hooks,
             inventory,
             "dungeon",
+            rule_set=rule_set,
+            rng=rng,
+            plus=plus,
         )
     lit_after = _has_light(load_state(db, campaign_id), rules.light_items)
     light_out = lit_before and not lit_after

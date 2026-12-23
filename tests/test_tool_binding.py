@@ -29,7 +29,6 @@ KEPT_PYTHON = {
     "create_location",
     "lookup_rule",
     "refuse_action",
-    "rename",
     "speak",
     "ooc",
 }
