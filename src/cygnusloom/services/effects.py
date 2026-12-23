@@ -8,7 +8,7 @@ import copy
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlmodel import Session
 
@@ -46,6 +46,9 @@ from cygnusloom.services.events import (
 )
 from cygnusloom.services.state import alias_key
 
+if TYPE_CHECKING:
+    from cygnusloom.content.library import RuleSet
+
 
 @dataclass
 class EffectContext:
@@ -75,6 +78,8 @@ class EffectContext:
     # The campaign's time rules and named timers, for `timer` effects.
     clock_rules: ClockRules | None = None
     timer_definitions: Mapping[str, TimerDefinition] = field(default_factory=dict)
+    # The rule set, when known, so nested effects such as healing can fire its JSON triggers.
+    rule_set: RuleSet | None = None
 
 
 def _refresh_defense(db: Session, campaign_id: int, name: str, cx: EffectContext) -> None:
@@ -146,6 +151,7 @@ def _run_heal(
         amount,
         cause or f"an effect of {stat}",
         cx.combat,
+        rule_set=cx.rule_set,
     )
 
 

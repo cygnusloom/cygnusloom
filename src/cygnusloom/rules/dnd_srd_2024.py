@@ -164,6 +164,13 @@ class DndClass:
     invocations: tuple[int, ...] = ()
     # Spells the class always has prepared, by the level that grants them.
     always_prepared: Mapping[int, tuple[str, ...]] = field(default_factory=dict)
+    # Optional per-level spell picks (new spells learned), overriding the difference between
+    # successive entries of `spells` when provided.
+    spell_picks: tuple[int, ...] = ()
+    # Whether the class prepares spells from its class list instead of its known spells.
+    prepares_from_list: bool = False
+    # Whether the class can cast an unprepared ritual spell straight from its spellbook.
+    ritual_adept: bool = False
 
 
 @dataclass(frozen=True)
@@ -274,34 +281,32 @@ def parse_progression(data: Mapping[str, Any], label: str = "progression") -> Dn
     for class_id, raw in classes_data.items():
         class_label = f"{label}.classes[{class_id!r}]"
         entry = _object(raw, class_label)
-        _keys(
-            entry,
-            {
-                "hit_die",
-                "saves",
-                "casting",
-                "ability",
-                "subclass_level",
-                "asi_levels",
-                "fighting_style_levels",
-                "expertise_levels",
-                "cantrips",
-                "spells",
-                "slot_table",
-                "features",
-                "resources",
-                "metamagic_levels",
-                "metamagic_counts",
-                "invocations",
-                "always_prepared",
-                "primary",
-                "primary_any",
-                "multiclass_armor",
-                "multiclass_skills",
-                "multiclass_tools",
-            },
-            class_label,
-        )
+        required_class_keys = {
+            "hit_die",
+            "saves",
+            "casting",
+            "ability",
+            "subclass_level",
+            "asi_levels",
+            "fighting_style_levels",
+            "expertise_levels",
+            "cantrips",
+            "spells",
+            "slot_table",
+            "features",
+            "resources",
+            "metamagic_levels",
+            "metamagic_counts",
+            "invocations",
+            "always_prepared",
+            "primary",
+            "primary_any",
+            "multiclass_armor",
+            "multiclass_skills",
+            "multiclass_tools",
+        }
+        optional_class_keys = {"spell_picks", "prepares_from_list", "ritual_adept"}
+        _keys(entry, required_class_keys, class_label, optional=optional_class_keys)
         casting = _text(entry["casting"], f"{class_label}.casting")
         if casting not in CASTING_KINDS:
             raise ContentError(f"{class_label}.casting: must be one of {CASTING_KINDS}")
@@ -366,6 +371,17 @@ def parse_progression(data: Mapping[str, Any], label: str = "progression") -> Dn
                     entry.get("always_prepared", {}), f"{class_label}.always_prepared"
                 ).items()
             },
+            spell_picks=(
+                _per_level(entry["spell_picks"], max_level, f"{class_label}.spell_picks")
+                if "spell_picks" in entry
+                else ()
+            ),
+            prepares_from_list=_boolean(
+                entry.get("prepares_from_list", False), f"{class_label}.prepares_from_list"
+            ),
+            ritual_adept=_boolean(
+                entry.get("ritual_adept", False), f"{class_label}.ritual_adept"
+            ),
             primary=_texts(entry.get("primary", []), f"{class_label}.primary"),
             primary_any=_boolean(entry.get("primary_any", False), f"{class_label}.primary_any"),
             multiclass_armor=_texts(
@@ -648,15 +664,15 @@ def _caster_level(found: Any, progression: DndProgression) -> int:
 
 
 def _caster_level_from(levels: Mapping[str, int], progression: DndProgression) -> int:
-    """The combined caster level for a class-level map."""
+    """The combined caster level for a class-level map, from each class's casting kind."""
     total = 0
     for class_key, level in levels.items():
         rules = progression.classes.get(class_key)
         if rules is None:
             continue
-        if rules.id in ("bard", "cleric", "druid", "sorcerer", "wizard"):
+        if rules.casting == "full":
             total += level
-        elif rules.id in ("paladin", "ranger"):
+        elif rules.casting == "half":
             total += (level + 1) // 2
     return total
 
@@ -848,8 +864,8 @@ def _project(character: str, ctx: ToolContext, chosen: str = "") -> LevelGrants:
     # A class taken after the first starts at its level 1 with the class's own starting spells
     # and cantrips; a class the character already has uses the table's growth over the level.
     fresh = class_level == 0
-    if rules.id == "wizard":
-        spell_picks = 6 if fresh else 2
+    if rules.spell_picks:
+        spell_picks = rules.spell_picks[new_class_level - 1]
     else:
         spell_picks = (
             rules.spells[0]
@@ -1984,45 +2000,6 @@ def roll_save(
     return result
 
 
-def _reset_death_saves_events(db: Session, campaign_id: int, name: str) -> None:
-    """Clear both death-save counters in a service hook, where no ToolContext is available."""
-    character = load_state(db, campaign_id).characters.get(name_key(name))
-    if character is None:
-        return
-    for counter, label in (
-        ("death_saves", "Death Save Failures"),
-        ("death_successes", "Death Save Successes"),
-    ):
-        before = int(character.counters.get(counter, 0))
-        if before:
-            record(
-                db,
-                campaign_id,
-                CounterChanged(
-                    name=character.name,
-                    counter=counter,
-                    label=label,
-                    before=before,
-                    after=0,
-                    cause="regaining hit points or becoming stable",
-                ),
-            )
-            character.counters[counter] = 0
-
-
-def healed(
-    db: Session, campaign_id: int, name: str, amount: int, *, spec: CharacterSpec | None = None
-) -> None:
-    """Any healing resets the death-save counters (SRD 5.2.1)."""
-    if amount > 0:
-        _reset_death_saves_events(db, campaign_id, name)
-
-
-def stabilized(db: Session, campaign_id: int, name: str) -> None:
-    """Becoming stable also resets the death-save counters."""
-    _reset_death_saves_events(db, campaign_id, name)
-
-
 def death_save(name: str, ctx: ToolContext, roll: int = 0) -> dict[str, Any]:
     """Roll a death save for a player character at 0 hit points."""
     found = _read_character(name, ctx)
@@ -2536,27 +2513,6 @@ def _initiative_roll_mode(character: Any, conditions: Mapping[str, Any] | None) 
     return "disadvantage" if "disadvantage" in modes else "normal"
 
 
-def attacks_per_turn(character: Any) -> int:
-    """The 2024 Extra Attack tiers. The feature ids carry the class and tier."""
-    features = character.features
-    if "class-fighter-three-extra-attacks" in features:
-        return 4
-    if "class-fighter-two-extra-attacks" in features:
-        return 3
-    if any(
-        feature in features
-        for feature in (
-            "class-barbarian-extra-attack",
-            "class-fighter-extra-attack",
-            "class-monk-extra-attack",
-            "class-paladin-extra-attack",
-            "class-ranger-extra-attack",
-        )
-    ):
-        return 2
-    return 1
-
-
 def end_concentration(name: str, ctx: ToolContext) -> dict[str, Any]:
     """End the concentration spell a character is maintaining, such as when they choose to stop or
     fail a Constitution save against damage."""
@@ -2913,8 +2869,8 @@ def cast_spell(
             raise InvalidInput(f"{feature.name} is a cantrip, not a ritual")
         _spend_cast_resource(found, feature, ctx, force=force)
         return _cast_result(found, feature, 0, ctx, spec, rules, targets=places)
-    # A wizard's Ritual Adept casts an unprepared ritual straight from the spellbook.
-    adept_ritual = ritual and rules.id == "wizard" and is_ritual
+    # A class with Ritual Adept casts an unprepared ritual straight from its spellbook.
+    adept_ritual = ritual and rules.ritual_adept and is_ritual
     if not adept_ritual and not _is_prepared(found, feature.id, progression, spec):
         raise InvalidInput(f"{found.name} has not prepared {feature.name}")
     if ritual:
@@ -3024,7 +2980,7 @@ def prepare_spells(
                 )
             if spell_id in found.features:
                 continue
-            if rules.id not in {"cleric", "druid", "paladin", "ranger"}:
+            if not rules.prepares_from_list:
                 raise InvalidInput(f"{found.name} does not know {feature.name}")
             class_spells = progression.spell_lists.get(rules.id, {}).get(feature.rank, ())
             if spell_id not in class_spells:
@@ -3962,9 +3918,15 @@ def _boolean(value: object, label: str) -> bool:
     return value
 
 
-def _keys(data: Mapping[str, Any], expected: set[str], label: str) -> None:
+def _keys(
+    data: Mapping[str, Any],
+    expected: set[str],
+    label: str,
+    *,
+    optional: set[str] | frozenset[str] = frozenset(),
+) -> None:
     missing = sorted(expected - set(data))
-    unknown = sorted(set(data) - expected)
+    unknown = sorted(set(data) - expected - set(optional))
     if missing:
         raise ContentError(f"{label}: missing {', '.join(missing)}")
     if unknown:

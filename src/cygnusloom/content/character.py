@@ -491,6 +491,9 @@ class Feature:
     temporary_hit_points: str = ""
     # Whether using the feature grants one extra action this turn, as Action Surge does.
     grants_action: bool = False
+    # Attack-action budget this feature grants while held, such as 2 for Extra Attack.
+    # Zero keeps the rule set's default from its combat rules.
+    attacks_per_turn: int = 0
     # A feature that may be taken again as a distinct choice.
     repeatable: bool = False
     # Extra maximum hit points this feature adds for every character level, such as Die Hard's 2.
@@ -2254,6 +2257,13 @@ def load_feature(
     grants_action = data.get("grants_action", False)
     if not isinstance(grants_action, bool):
         raise ContentError(f"{label}: 'grants_action' must be true or false")
+    attacks_per_turn = data.get("attacks_per_turn", 0)
+    if (
+        isinstance(attacks_per_turn, bool)
+        or not isinstance(attacks_per_turn, int)
+        or attacks_per_turn < 0
+    ):
+        raise ContentError(f"{label}: 'attacks_per_turn' must be a whole number, 0 or more")
     icon = data.get("icon")
     if icon is not None and (not isinstance(icon, str) or not icon.strip()):
         raise ContentError(f"{label}: 'icon' must be the name of an icon")
@@ -2311,6 +2321,7 @@ def load_feature(
         temporary_immunities=tuple(temporary_immunities),
         temporary_hit_points=temporary_hit_points,
         grants_action=grants_action,
+        attacks_per_turn=attacks_per_turn,
         repeatable=repeatable,
         level_hp_bonus=level_hp_bonus,
         stabilizes=stabilizes,

@@ -289,6 +289,17 @@ def delete_custom_content(
                 f"{', '.join(holders)} still knows {existing.get('name') or ident!r}; "
                 "update the feature instead of deleting it"
             )
+    if canonical == "template":
+        holders = sorted(
+            character.name
+            for character in state.characters.values()
+            if ident in character.templates.values()
+        )
+        if holders:
+            raise InvalidInput(
+                f"{', '.join(holders)} still uses {existing.get('name') or ident!r}; "
+                "update the template instead of deleting it"
+            )
     remaining = [
         Definition(type=item.type, id=item.id, data=item.data)
         for item in definitions_from_state(state)
@@ -308,6 +319,108 @@ def delete_custom_content(
         "name": name,
         "removed": True,
     }
+
+
+def import_custom_definitions(
+    db: Session,
+    campaign_id: int,
+    library: ContentLibrary,
+    rule_set_id: str,
+    definitions: Sequence[object],
+) -> dict[str, Any]:
+    """Add many custom definitions in one atomic batch, skipping duplicates and collecting
+    validation errors instead of failing the whole batch.
+
+    Each definition is validated against the campaign's effective rule set together with the
+    others, so a template can reference features imported in the same batch. Invalid
+    definitions are left out and reported; accepted definitions are recorded as one commit of
+    ``CustomContentSaved`` events. Existing standard and custom definitions are never replaced.
+    Returns ``added``, ``skipped``, and ``failed`` lists of compact result objects."""
+    state = load_state(db, campaign_id)
+    existing = definitions_from_state(state)
+    existing_custom = {(item.type, item.id) for item in existing}
+    standard = _standard_keys(library, rule_set_id)
+    added: list[tuple[str, str, dict[str, Any]]] = []
+    skipped: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    pending: list[tuple[str, str, dict[str, Any]]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in definitions:
+        guessed = raw if isinstance(raw, Mapping) else {}
+        raw_kind = str(guessed.get("type", ""))
+        raw_id = str(guessed.get("id", ""))
+        try:
+            kind, ident, data = normalize_definition(raw)
+        except InvalidInput as exc:
+            failed.append({"type": raw_kind, "id": raw_id, "error": str(exc)})
+            continue
+        key = (kind, ident)
+        if key in existing_custom:
+            skipped.append({"type": kind, "id": ident, "reason": "already in this campaign"})
+            continue
+        if key in standard:
+            skipped.append({"type": kind, "id": ident, "reason": "standard content"})
+            continue
+        if key in seen:
+            skipped.append({"type": kind, "id": ident, "reason": "duplicate in this batch"})
+            continue
+        seen.add(key)
+        pending.append((kind, ident, data))
+
+    accepted: list[tuple[str, str, dict[str, Any]]] = []
+    remaining = pending
+    if remaining:
+        combined = [
+            *existing,
+            *(Definition(type=kind, id=ident, data=data) for kind, ident, data in remaining),
+        ]
+        try:
+            _validate_effective(library, rule_set_id, combined, "batch custom content")
+            accepted = list(remaining)
+            remaining = []
+        except InvalidInput:
+            remaining = list(remaining)
+    last_errors: dict[tuple[str, str], str] = {}
+    accepted_defs = list(existing)
+    while remaining:
+        progressed = False
+        deferred: list[tuple[str, str, dict[str, Any]]] = []
+        for kind, ident, data in remaining:
+            trial = [*accepted_defs, Definition(type=kind, id=ident, data=data)]
+            try:
+                library.rule_set_with_definitions(rule_set_id, trial)
+            except ContentError as exc:
+                last_errors[(kind, ident)] = str(exc)
+                deferred.append((kind, ident, data))
+                continue
+            accepted.append((kind, ident, data))
+            accepted_defs.append(Definition(type=kind, id=ident, data=data))
+            progressed = True
+        if not progressed:
+            for kind, ident, _data in deferred:
+                failed.append(
+                    {
+                        "type": kind,
+                        "id": ident,
+                        "error": last_errors.get((kind, ident), "invalid definition"),
+                    }
+                )
+            break
+        remaining = deferred
+
+    for kind, ident, data in accepted:
+        record(db, campaign_id, CustomContentSaved(definition=data, created=True))
+    if accepted:
+        db.commit()
+    added = [
+        {
+            "type": kind,
+            "id": ident,
+            "name": str(data.get("name") or data.get("label") or ident),
+        }
+        for kind, ident, data in accepted
+    ]
+    return {"added": added, "skipped": skipped, "failed": failed}
 
 
 def list_custom_content(db: Session, campaign_id: int, kind: str = "") -> dict[str, Any]:
@@ -416,6 +529,7 @@ __all__ = [
     "effective_world_content",
     "get_custom_content",
     "grant_custom_feature",
+    "import_custom_definitions",
     "list_custom_content",
     "normalize_definition",
     "rule_set_for",

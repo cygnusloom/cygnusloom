@@ -51,11 +51,6 @@ from cygnusloom.services.hooks import HookContext
 EFFORT_MARK = "effort_committed"
 EFFORT_DURATIONS = ("scene", "day", "indefinite")
 
-# A Focus's free bonus skill, when the Focus is taken during advancement, counts as this many
-# skill points toward the skill rather than as a single skill pick.
-FOCUS_BONUS_SKILL_POINTS = 3
-
-
 def _resolve_skill(spec: CharacterSpec, skill: str) -> str:
     """The rule set's skill id for a loose id or display name, such as `Sneak`."""
     try:
@@ -678,11 +673,8 @@ def _spell_picks(casting_class: str, tradition: str, progression: WWNProgression
     if table_id is None:
         return 0
     table = progression.casting_tables[table_id]
-    if table_id == "full_mage":
-        tag = tradition_tag(tradition, progression)
-        if tag in ("necromancer", "elementalist"):
-            return 1
-    return table.spell_picks
+    tag = tradition_tag(tradition, progression)
+    return table.spell_picks_by_tradition.get(tag, table.spell_picks)
 
 
 def _art_picks(class_id: str, tradition: str, level: int, progression: WWNProgression) -> int:
@@ -1110,7 +1102,7 @@ def learn_focus(character: str, focus: str, ctx: ToolContext) -> dict[str, Any]:
                 spec,
                 skills,
                 skill,
-                FOCUS_BONUS_SKILL_POINTS * max(1, delta),
+                progression.focus_bonus_skill_points * max(1, delta),
                 progression.skill_costs,
                 skill_progression.maximum,
             )

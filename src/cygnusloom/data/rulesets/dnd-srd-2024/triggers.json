@@ -1,0 +1,23 @@
+[
+  {
+    "type": "trigger",
+    "id": "dnd-healed-clears-death-saves",
+    "description": "Regaining hit points clears both death-save counters.",
+    "on": "healed",
+    "when": {"stat": "hp"},
+    "effects": [
+      {"op": "counter", "id": "death_saves", "set": 0},
+      {"op": "counter", "id": "death_successes", "set": 0}
+    ]
+  },
+  {
+    "type": "trigger",
+    "id": "dnd-stabilized-clears-death-saves",
+    "description": "Becoming stable clears both death-save counters.",
+    "on": "stabilized",
+    "effects": [
+      {"op": "counter", "id": "death_saves", "set": 0},
+      {"op": "counter", "id": "death_successes", "set": 0}
+    ]
+  }
+]

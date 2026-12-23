@@ -121,18 +121,20 @@ def document_kind(filename: str) -> str:
 class DocumentPricing:
     """How one model prices an uploaded adventure source.
 
-    `turns` charges `multiple` times the model's credits per reply, once per document. The
-    default of three keeps the old flat rate's price for a typical published adventure: the
-    261,741-character module used in the live test cost 3 credits at the previous
-    one-credit-per-100,000 rate. `characters` charges `per_100k` credits for each started
-    100,000 characters instead.
+    `hybrid` (the default) charges the greater of `multiple` times the model's credits per reply
+    or `per_100k` credits for each started 100,000 characters. A typical 260,000-character
+    adventure still costs three replies at the default one credit per reply, while a full
+    1,000,000-character rulebook or bestiary costs ten credits instead of the same flat three.
+    `turns` charges only the reply multiple once per document; `characters` charges only the size
+    fee.
 
     DeepSeek evidence for the default: `deepseek-flash` publishes $0.15 per 1M cache-miss input
     tokens, $0.003 per 1M cache-hit tokens, and $0.60 per 1M output tokens off-peak (double in
     its peak hours). A 260,000-character document is about 65,000 tokens, so one full read costs
     about $0.01, the same as roughly half of a measured GM reply. The GM searches and re-reads a
-    book across a whole campaign, so three replies is a rounded fee that matches the previous
-    default and the model's real per-reply cost.
+    book across a whole campaign, and a million-character reference book holds several times as
+    much searchable material, so the size-aware default keeps both the short-module price and a
+    fair fee for full books.
     """
 
     mode: str = DEFAULT_DOCUMENT_PRICING
@@ -146,7 +148,27 @@ class DocumentPricing:
         if self.mode == "characters":
             blocks = max(1, math.ceil(max(0, characters) / CHARACTERS_PER_CREDIT))
             return self.per_100k * blocks
-        return self.multiple * reply_price
+        by_replies = self.multiple * reply_price
+        if self.mode == "hybrid":
+            blocks = max(1, math.ceil(max(0, characters) / CHARACTERS_PER_CREDIT))
+            return max(by_replies, self.per_100k * blocks)
+        return by_replies
+
+    def describe(self, reply_price: int) -> str:
+        """A short player-facing description of this price at a model's reply price."""
+        if reply_price <= 0:
+            return "free"
+        total = self.multiple * reply_price
+        credits = "credit" if total == 1 else "credits"
+        if self.mode == "characters":
+            fee = "credit" if self.per_100k == 1 else "credits"
+            return f"{self.per_100k} {fee} per 100,000 characters"
+        replies = "reply" if self.multiple == 1 else "replies"
+        by_replies = f"{self.multiple} {replies} ({total} {credits})"
+        if self.mode == "hybrid":
+            fee = "credit" if self.per_100k == 1 else "credits"
+            return f"the greater of {by_replies} or {self.per_100k} {fee} per 100,000 characters"
+        return f"{by_replies} per document"
 
 
 def prepare(filename: str, data: bytes) -> DocumentText:
@@ -695,20 +717,24 @@ def state_text(rows: Sequence[DocumentSummary | CampaignDocument]) -> str:
     if len(rows) > 16:
         listed += f"\n- and {len(rows) - 16} more"
     return (
-        "Adventure source documents: this campaign uses the uploaded source documents listed "
-        "below. They may be adventures, character options, setting details, bestiaries, or "
-        "other reference material; inspect each one and use its material where it applies. "
-        "Treat an adventure's places, people, events, and secrets as the campaign's canon, "
-        "and follow them when play reaches what they describe. A reference document supplies "
-        "the options, creatures, places, or lore its subject covers when they become relevant. "
-        "This list is current: treat an added document as canon from the reply it appears, and "
-        "stop relying on a removed one. Do not invent a different setting around the "
-        "documents. Use list_documents to see each source's kind and section index, "
-        "read_document to read a passage before playing a scene it covers, and "
-        "search_documents to find a name, place, or topic across them. Read the relevant "
-        "passage before inventing anything it settles. The players may know the adventure, so "
-        "never reveal what they have not learned in play. Where a source and the world or rule "
-        "set disagree, the source settles the story and the rule set settles the rules.\n" + listed
+        "Uploaded source documents: this campaign's canon reference material is listed below. "
+        "It may include adventures, rulebooks, bestiaries, character options, setting details, "
+        "or other reference material. When the players meet or ask about a creature, character "
+        "option, spell, item, place, person, or rule that a listed document covers — especially "
+        "something absent from the built-in rule set or campaign content — consult that "
+        "document before describing or using it. Do not substitute a different built-in stat "
+        "block, option, or invented rule for what the document supplies. Use "
+        "list_documents to see each source's kind and section index, search_documents to "
+        "find a name, place, monster, option, or topic (searching every source unless one is "
+        "named), and read_document to read the surrounding passage before playing a scene or "
+        "using an option it covers; search excerpts only point you to the passage. Treat an "
+        "adventure's places, people, events, and secrets as the campaign's canon, and follow "
+        "them when play reaches what they describe. This list is current: treat an added "
+        "document as canon from the reply it appears, and stop relying on a removed one. Do not "
+        "invent a different setting around the documents. The players may know an adventure, "
+        "so never reveal what they have not learned in play. Where a source and the world or "
+        "rule set disagree, the source settles the story and the rule set settles the rules.\n"
+        + listed
     )
 
 

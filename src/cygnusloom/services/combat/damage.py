@@ -11,6 +11,7 @@ from cygnusloom.content.character import CharacterSpec
 from cygnusloom.content.library import (
     CombatRules,
     DamageStep,
+    RuleSet,
 )
 from cygnusloom.services import death
 from cygnusloom.services import experience as experience_service
@@ -332,6 +333,8 @@ def heal_character(
     amount: int,
     cause: str,
     combat: CombatRules | None = None,
+    *,
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Restore harm in one stat, never below zero. Healing is separate from recovering a
     mortally wounded character: it reduces harm, while `recover_character` clears the dying
@@ -382,6 +385,18 @@ def heal_character(
         hook = getattr(combat.module, "healed", None) if combat.module is not None else None
         if callable(hook):
             hook(db, campaign_id, character.name, restored)
+        if rule_set is not None:
+            from cygnusloom.services.triggers import fire_triggers
+
+            fire_triggers(
+                db,
+                campaign_id,
+                rule_set,
+                "healed",
+                characters=[character.name],
+                context={"stat": stat, "amount": restored},
+                cause=cause,
+            )
     db.commit()
     return {
         "character": character.name,

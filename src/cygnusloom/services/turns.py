@@ -1732,6 +1732,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
     groups = state_tool_groups(state, message) | run.extra_groups
     if run.documents or run.document_changes:
         groups.add("documents")
+        run.extra_groups.add("documents")
     checklist, _ = _checklist_for(run, turn)
     tool_parts = _campaigns().tool_definition_parts(
         rule_set,
@@ -2692,6 +2693,8 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
         run.speech.ensure_started(state, turn)
         text = run.opening if turn.opening else turn.text
         groups = state_tool_groups(state, text) | run.extra_groups
+        if run.documents or run.document_changes:
+            groups.add("documents")
         tools = wire_tool_specs(
             run.tool_calls,
             mode=run.tool_schema_mode,

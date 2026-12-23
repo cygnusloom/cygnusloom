@@ -54,6 +54,7 @@ def _effect_context(rule_set: RuleSet, rng: random.Random | None) -> EffectConte
         item_sizes=rule_set.item_sizes,
         clock_rules=rule_set.clock,
         timer_definitions=rule_set.timers,
+        rule_set=rule_set,
     )
 
 

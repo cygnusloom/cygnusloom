@@ -425,6 +425,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "When true, using the feature grants one extra action this turn.",
             ),
             _opt(
+                "attacks_per_turn",
+                "integer",
+                "Attack-action budget this feature grants while its holder has it (for "
+                "example 2 for Extra Attack); 0 keeps the rule set default.",
+            ),
+            _opt(
                 "repeatable",
                 "boolean",
                 "When true, the feature may be taken more than once.",
@@ -499,10 +505,164 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "`learn_spells`, `always_prepared`, `free_cast`, `requires_feature`, `min_level`, "
             "`armor_training`, `weapon_training`, `tool_training`, `mastery_options`, "
             "`temporary_immunities`, `defense_floor`, and `weapon_bonus`.",
+            "A feat-level-up option is a feature with `feature_type` naming the rule set's "
+            "feat type and `tag` matching the level-up tag (D&D's are `origin`, `general`, "
+            "`fighting-style`, `epic-boon`, `invocation`, and `metamagic`); `rank` sets its "
+            "minimum character level.",
             "`feature_type`, `rules`, `imposes`, `resource_counter`, and pick references "
             "must match ids the rule set defines.",
         ],
         effects=True,
+    ),
+    "template": _guide(
+        "template",
+        "A character creation option: a background, species, class, kit, tradition, or "
+        "other choice with starting grants and picks.",
+        [
+            _req(
+                "kind",
+                "string",
+                "The choice slot the template fills, such as background, species, class, "
+                "tradition, or kit. Use an existing kind of the rule set when possible; a "
+                "new kind appears under More options on the creation form.",
+            ),
+            _req("name", "string", "Display name shown when choosing the option."),
+            _req(
+                "description",
+                "string",
+                "Player-facing description and mechanics of the option.",
+            ),
+            _opt(
+                "features",
+                "object[]",
+                "Features the option grants: feature ids, or objects `{\"feature\": id, "
+                "\"choices\": {...}}` fixing that feature's picks. Every feature id must "
+                "exist in the effective rule set.",
+            ),
+            _opt(
+                "items",
+                "object[]",
+                "Extra items granted at creation, each a catalogue item name or id or "
+                "`{\"item\": name, \"quantity\": 1}`.",
+            ),
+            _opt(
+                "stats",
+                "object",
+                "Starting stat bonuses by stat id, such as `{\"str\": 1}`.",
+            ),
+            _opt(
+                "counters",
+                "object",
+                "Starting counter adjustments by counter id, whole numbers 0 or more.",
+            ),
+            _opt(
+                "skills",
+                "object",
+                "Skill levels added by skill id, each 1 or more, such as "
+                "`{\"insight\": 1}`; every skill must exist in the rule set.",
+            ),
+            _opt(
+                "skill_picks",
+                "object[]",
+                "Skill choices from a table: each has `id`, `count`, `table`, and "
+                "optional `label`, `max_level`, `exclude`.",
+            ),
+            _opt(
+                "feat_picks",
+                "object[]",
+                "Feature choices by tag when this option is chosen, such as "
+                "`{\"id\": \"origin\", \"count\": 1, \"feature_type\": \"feat\", "
+                "\"tags\": [\"origin\"]}`.",
+            ),
+            _opt(
+                "choose",
+                "object",
+                "A feature choice bound to a field: `count`, `feature_type`, "
+                "`tag_field`, and optional `skip_tags`.",
+            ),
+            _opt(
+                "grant",
+                "object",
+                "Starting equipment: `items` (catalogue names), `silver` (whole number), "
+                "`equip` (item names), and `options` (named alternatives with `id`, "
+                "`label`, `items`, `silver`, `equip`).",
+            ),
+            _opt(
+                "tables",
+                "string[]",
+                "Table ids this template uses; every id must exist in the rule set.",
+            ),
+            _opt("names", "string[]", "Suggested character names for this template."),
+            _opt(
+                "compatible_with",
+                "object",
+                "Other kinds and the template ids this option may combine with, such as "
+                '`{"class": ["fighter"]}`.',
+            ),
+            _opt(
+                "template_requirements",
+                "object[]",
+                "Requirements over selected kinds: `kinds`, optional `distinct`, "
+                "`missing_message`, and `duplicate_message`.",
+            ),
+            _opt(
+                "order",
+                "integer",
+                "Sort order among templates of this kind, lowest first; defaults to 0.",
+            ),
+            _opt(
+                "choice_key",
+                "string",
+                "Key shared by templates that represent the same choice across kinds; "
+                "defaults to the template id.",
+            ),
+            _opt(
+                "icon",
+                "string",
+                "Registered icon id, or use `looks_like` to borrow another icon's looks.",
+            ),
+            _opt(
+                "looks_like",
+                "string",
+                "Another icon id or definition id whose looks this template borrows.",
+            ),
+        ],
+        {
+            "type": "template",
+            "id": "custom-shipwright",
+            "kind": "background",
+            "name": "Shipwright",
+            "description": "You built and repaired vessels. You gain proficiency with "
+            "Carpenter's Tools and the ways of a shipyard.",
+            "order": 90,
+            "grant": {
+                "items": ["Carpenter's Tools"],
+                "options": [
+                    {"id": "a", "label": "A: tools and 8 gp", "items": ["Carpenter's Tools"], "silver": 80},
+                    {"id": "b", "label": "B: 50 gp", "silver": 500},
+                ],
+            },
+        },
+        [
+            "A template is what the creation screen lists under its `kind`; standard and "
+            "custom templates of the same kind appear together. A `background` or `species` "
+            "template is immediately playable. A `class` template also needs the rule set's "
+            "level progression to grant its levels; do not invent a class for a rule set "
+            "whose progression is fixed.",
+            "Every feature in `features` must already exist or be imported in the same "
+            "batch. Because feature grants are validated together, an option's custom trait "
+            "features can be defined in the same JSON patch or document scan as the template "
+            "that grants them.",
+            "`grant.items` and `grant.options.items` are catalogue names; an unknown name still "
+            "loads, so use names from the rule set's item list when you want an item to bind "
+            "to its mechanics.",
+            "`feat_picks` offers features from the effective rule set by `feature_type`, `tag` "
+            "or `tags`, and `max_rank`. Custom feats with the rule set's level-up tags "
+            "therefore become selectable at level up in rule sets that use tag-based feat "
+            "picks, such as D&D 2024.",
+            "Do not use a `classes` field; list compatible template kinds and ids under "
+            "`compatible_with`.",
+        ],
     ),
     "item": _guide(
         "item",
@@ -1820,8 +1980,8 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "on",
                 "string",
                 "The engine event: rest, day_start, timer_expired, item_used, "
-                "condition_gained, condition_ended, move_made, check_made, "
-                "project_completed, or clock_threshold.",
+                "healed, stabilized, condition_gained, condition_ended, move_made, "
+                "check_made, project_completed, or clock_threshold.",
             ),
             _opt(
                 "when",
@@ -1829,10 +1989,11 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "Optional filters over the event's context fields; each value is a scalar "
                 "or a list meaning any listed value. Context keys by event: rest "
                 "(length, full, interrupted, scope); day_start (day); timer_expired "
-                "(timer, item, label); item_used (item, target); condition_gained "
-                "(condition); condition_ended (condition, how); move_made (move, total, "
-                "band); check_made (check, total, success); project_completed (project); "
-                "clock_threshold (clock, clock_id, threshold, filled).",
+                "(timer, item, label); item_used (item, target); healed (stat, amount); "
+                "stabilized (by); condition_gained (condition); condition_ended "
+                "(condition, how); move_made (move, total, band); check_made (check, total, "
+                "success); project_completed (project); clock_threshold (clock, clock_id, "
+                "threshold, filled).",
             ),
             _req(
                 "effects",
@@ -1862,10 +2023,10 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "generic effect op, including move-only ops such as counter, harm, clock, item, "
             "timer, and vehicle.",
             "`target` defaults to character: for subject events such as rest, timer_expired, "
-            "item_used, condition_gained, move_made, and check_made the effects run on the "
-            "event's subject; for day_start and project_completed they run on each living "
-            "player character. Use party for all living player characters, or campaign for "
-            "campaign-level ops.",
+            "item_used, healed, stabilized, condition_gained, move_made, and check_made the "
+            "effects run on the event's subject; for day_start and project_completed they run "
+            "on each living player character. Use party for all living player characters, or "
+            "campaign for campaign-level ops.",
             "A feature may also carry inline triggers (the feature type's `triggers` field); "
             "those run only for the character holding the feature and cannot name a target.",
             "JavaScript-style equality applies; booleans match only booleans, so true does "
@@ -2016,8 +2177,6 @@ EXCLUDED_TYPES: Mapping[str, str] = {
     "character_field": "Schema for character creation and edit fields.",
     "campaign_field": "Schema for campaign options shown at creation and in settings.",
     "feature_type": "Names and groups the rule set's feature kinds.",
-    "template": "A character creation template (class, background, kit) with grants and "
-    "picks.",
     "character_layout": "UI panel layout for the creation and advancement screens.",
     "character_template": "A ready-made standard character preset for the creation screen.",
     "injury_table": "A combat injury table tied to the combat rules.",

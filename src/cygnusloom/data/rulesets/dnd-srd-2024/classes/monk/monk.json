@@ -86,6 +86,7 @@
     "description": "You can attack twice instead of once whenever you take the Attack action on your turn.",
     "tag": "class:monk",
     "rank": 5,
+    "attacks_per_turn": 2,
     "picks": [],
     "turn_resource": ""
   },

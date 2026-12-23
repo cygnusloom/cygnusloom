@@ -76,8 +76,9 @@ class ModelSpec:
     `credits_per_turn` is shown in the campaign model picker. `stream_usage` asks the provider
     for exact token counts in streamed replies; usage measurements never affect the charge.
     `context_tokens` is the prompt budget for campaigns using this model. `document_pricing`,
-    `document_multiple`, and `document_per_100k` price an uploaded adventure source: a multiple
-    of the reply price charged once per document, or a flat fee per 100,000 characters.
+    `document_multiple`, and `document_per_100k` price an uploaded adventure source: the greater
+    of a multiple of the reply price or a flat fee per 100,000 characters (hybrid), a multiple
+    of the reply price once per document (turns), or a flat fee per 100,000 characters.
     `calculator` holds the administrator's saved cost-calculator prices and peak hours."""
 
     row_id: int | None
@@ -106,6 +107,13 @@ class ModelSpec:
         if self.document_pricing == "characters":
             noun = "credit" if self.document_per_100k == 1 else "credits"
             return f"{self.document_per_100k} {noun} per 100,000 characters"
+        if self.document_pricing == "hybrid":
+            replies = "reply" if self.document_multiple == 1 else "replies"
+            credits = "credit" if self.document_per_100k == 1 else "credits"
+            return (
+                f"the greater of {self.document_multiple} {replies} or "
+                f"{self.document_per_100k} {credits} per 100,000 characters"
+            )
         noun = "reply" if self.document_multiple == 1 else "replies"
         return f"{self.document_multiple} {noun} per document"
 
@@ -151,7 +159,7 @@ def _check_context_tokens(value: int) -> int:
 def _check_document_pricing(value: str) -> str:
     value = (value or "").strip()
     if value not in DOCUMENT_PRICING_MODES:
-        raise InvalidInput("document pricing must be 'turns' or 'characters'")
+        raise InvalidInput("document pricing must be 'hybrid', 'turns', or 'characters'")
     return value
 
 

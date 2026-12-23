@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from cygnusloom.rules.context import ToolContext, brief
+from cygnusloom.services.common import InvalidInput
 
 
 async def create_location(
@@ -36,6 +37,51 @@ async def create_location(
         majority_species=majority_species,
         site_type=site_type,
     )
+
+
+def navigate_route(
+    character: str,
+    destination: str,
+    route: str,
+    ctx: ToolContext,
+    reason: str = "",
+) -> dict[str, Any]:
+    """Move by a route defined in the rule set's travel JSON. The route may advance a clock,
+    add noise, and roll an event table after the move. Returns the move and the triggered
+    effects, using the route's configured result keys when it names them."""
+    travel = getattr(ctx.world, "travel_modes", None)
+    routes = getattr(travel, "routes", {}) if travel is not None else {}
+    chosen = route.strip().lower().replace("_", "-").replace(" ", "-")
+    if not chosen:
+        raise InvalidInput("name a route to travel by")
+    if chosen not in routes:
+        listing = ", ".join(sorted(routes)) or "none"
+        raise InvalidInput(f"there is no route named {route!r}; choose one of {listing}")
+    selected = routes[chosen]
+    moved = ctx.world.move_actor(character, location=destination)
+    if str(moved.get("note", "")).startswith(f"{character}"):
+        result: dict[str, Any] = {"moved": moved, "route": chosen}
+        if selected.clock:
+            result[selected.clock_key or "clock"] = None
+        if selected.event_table:
+            result[selected.event_key or "event"] = None
+        return result
+    when = reason.strip() or f"crossing by the {chosen.replace('-', ' ')}"
+    result = {"moved": moved, "route": chosen, "route_note": selected.note}
+    if selected.clock and selected.clock_delta:
+        result[selected.clock_key or "clock"] = ctx.world.advance_clock(
+            selected.clock, selected.clock_delta, when
+        )
+    if selected.noise:
+        result["noise"] = ctx.world.advance_noise(selected.noise, when)
+    if selected.event_table:
+        try:
+            rolled = ctx.world.roll_tables([selected.event_table])
+        except InvalidInput:
+            rolled = None
+        if rolled is not None and rolled.get("rolls"):
+            result[selected.event_key or "event"] = rolled["rolls"][0]
+    return result
 
 
 def lookup_rule(rule: str, ctx: ToolContext) -> dict[str, str]:

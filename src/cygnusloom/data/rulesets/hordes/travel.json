@@ -19,6 +19,45 @@
     "default_leg": {
       "minutes": 20,
       "note": "A few streets on foot, through cover and around wrecks."
+    },
+    "routes": {
+      "main-street": {
+        "note": "fast, open, and watched",
+        "clock": "city_alert",
+        "clock_delta": 2,
+        "clock_key": "city_alert",
+        "event_table": "street-event",
+        "event_key": "street"
+      },
+      "side-street": {
+        "note": "ordinary streets with ordinary cover",
+        "clock": "city_alert",
+        "clock_delta": 1,
+        "clock_key": "city_alert",
+        "event_table": "street-event",
+        "event_key": "street"
+      },
+      "alley": {
+        "note": "slow, cramped, and full of things left behind",
+        "event_table": "street-event",
+        "event_key": "street"
+      },
+      "rooftops": {
+        "note": "a high way over the street, with falls and gaps",
+        "event_table": "street-event",
+        "event_key": "street"
+      },
+      "through-buildings": {
+        "note": "slow and loud, but out of sight between walls",
+        "noise": 1,
+        "event_table": "street-event",
+        "event_key": "street"
+      },
+      "storm-drain": {
+        "note": "dark, wet, and narrow, below the street",
+        "event_table": "street-event",
+        "event_key": "street"
+      }
     }
   }
 ]

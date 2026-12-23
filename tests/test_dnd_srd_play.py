@@ -704,7 +704,7 @@ def test_a_level_five_fighter_can_use_extra_attack(
         dnd_srd_2024.apply_level_up("Rook", ctx)
     fighter = character_named(app, campaign_id, "Rook")
     assert fighter.counters["level"] == 5
-    assert dnd_srd_2024.attacks_per_turn(fighter) == 2
+    assert rules_for("dnd-srd-2024").combat.attacks_per_turn_for(fighter) == 2
 
 
 def test_a_natural_twenty_is_a_critical_hit_and_doubles_dice(

@@ -56,10 +56,10 @@ class LlmModel(SQLModel, table=True):
 
     `credits_per_turn` is the average price of one completed AI GM reply with this model. It is
     shown in the campaign's model picker and deducted from the campaign owner's balance.
-    `document_pricing` chooses how an uploaded adventure source is priced: `turns` charges
-    `document_multiple` credits per reply once per document, and `characters` charges
-    `document_per_100k` credits per 100,000 characters of extracted text. A free model or an
-    exempt account uploads for free either way.
+    `document_pricing` chooses how an uploaded adventure source is priced: `hybrid` charges the
+    greater of `document_multiple` replies or `document_per_100k` credits per started 100,000
+    characters, `turns` charges only the reply multiple once per document, and `characters`
+    charges only the size fee. A free model or an exempt account uploads for free either way.
     `stream_usage` asks the provider for token counts in streamed replies; turn it off for an
     OpenAI-compatible server that rejects the `stream_options` request field. `context_tokens`
     is the model's prompt budget; older chat is summarized at 70% of it.

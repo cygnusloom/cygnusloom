@@ -17,13 +17,13 @@ TOOL_SCHEMA_MODES = ("full", "compact", "summary", "brief")
 RULE_INFO_MODES = ("full", "brief", "index")
 # The prompt budget a model starts with. Administrators can change it per model at runtime.
 DEFAULT_MODEL_CONTEXT_TOKENS = 65536
-# How an uploaded adventure source is priced. `turns` charges a multiple of the model's credits
-# per reply once per document; `characters` charges a flat fee per 100,000 characters of
-# extracted text. Three replies keeps the old one-credit-per-100,000 rate's price for a typical
-# published adventure (about 260,000 characters, which cost 3 credits) while following the
-# campaign model's own price. See docs in services/documents.py for the cost evidence.
-DOCUMENT_PRICING_MODES = ("turns", "characters")
-DEFAULT_DOCUMENT_PRICING = "turns"
+# How an uploaded adventure source is priced. `hybrid` charges the greater of a multiple of the
+# model's credits per reply or a flat fee per started 100,000 characters, so a short module keeps
+# the old three-credit price while a full rulebook or bestiary scales with its size. `turns`
+# charges only the reply multiple once per document; `characters` charges only the size fee. See
+# docs in services/documents.py for the cost evidence.
+DOCUMENT_PRICING_MODES = ("hybrid", "turns", "characters")
+DEFAULT_DOCUMENT_PRICING = "hybrid"
 DEFAULT_DOCUMENT_MULTIPLE = 3
 DEFAULT_DOCUMENT_PER_100K = 1
 DEFAULT_SESSION_HOURS = 7 * 24

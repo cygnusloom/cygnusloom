@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Protocol
@@ -99,6 +99,8 @@ class CastingTable:
     spell_picks: int
     # Whether the class is a full caster, which the rules use for the harder spell progression.
     full_caster: bool
+    # Optional per-tradition overrides for the number of spell picks a level grants.
+    spell_picks_by_tradition: Mapping[str, int] = field(default_factory=dict)
 
     def __getitem__(self, level: int) -> CastingRow:
         return self.rows[level]
@@ -127,6 +129,7 @@ class WWNProgression:
     art_levels_partial: Mapping[str, frozenset[int]]
     skill_costs: Mapping[int, int]
     skill_minimums: Mapping[int, int]
+    focus_bonus_skill_points: int
     attribute_costs: Mapping[int, int]
     attribute_minimums: Mapping[int, int]
     attribute_maximum: int
@@ -166,7 +169,17 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
         raise ContentError("WWN progression: label must be a non-empty string")
     label = label.strip()
     definition = _object(data, label)
-    _exact_keys(definition, _PROGRESSION_FIELDS, label)
+    missing_fields = [key for key in _PROGRESSION_FIELDS if key not in definition]
+    allowed_fields = (*_PROGRESSION_FIELDS, "focus_bonus_skill_points")
+    extra_fields = [key for key in definition if key not in allowed_fields]
+    if missing_fields:
+        raise ContentError(
+            f"{label}: missing {', '.join(repr(key) for key in missing_fields)}"
+        )
+    if extra_fields:
+        raise ContentError(
+            f"{label}: unexpected fields {', '.join(repr(key) for key in extra_fields)}"
+        )
     if _text(_required(definition, "type", label), f"{label}.type") != "rule_data":
         raise ContentError(f"{label}: type must be 'rule_data'")
     if _text(_required(definition, "id", label), f"{label}.id") != "progression":
@@ -291,7 +304,19 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
     for table_id in _CASTING_TABLES:
         table_label = f"{label}.casting.{table_id}"
         table_data = _object(_required(casting_data, table_id, f"{label}.casting"), table_label)
-        _exact_keys(table_data, ("rows", "spell_picks", "full_caster"), table_label)
+        table_required = ("rows", "spell_picks", "full_caster")
+        table_allowed = (*table_required, "spell_picks_by_tradition")
+        table_missing = [key for key in table_required if key not in table_data]
+        table_extra = [key for key in table_data if key not in table_allowed]
+        if table_missing:
+            raise ContentError(
+                f"{table_label}: missing {', '.join(repr(key) for key in table_missing)}"
+            )
+        if table_extra:
+            raise ContentError(
+                f"{table_label}: unexpected fields "
+                f"{', '.join(repr(key) for key in table_extra)}"
+            )
         rows = _array(_required(table_data, "rows", table_label), f"{table_label}.rows")
         if len(rows) != max_level:
             raise ContentError(f"{table_label}: has {len(rows)} levels; expected {max_level}")
@@ -317,6 +342,17 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
         full_caster = _required(table_data, "full_caster", table_label)
         if not isinstance(full_caster, bool):
             raise ContentError(f"{table_label}.full_caster: must be true or false")
+        by_tradition_raw = table_data.get("spell_picks_by_tradition", {})
+        if not isinstance(by_tradition_raw, Mapping):
+            raise ContentError(f"{table_label}.spell_picks_by_tradition: must be an object")
+        spell_picks_by_tradition: dict[str, int] = {}
+        for tag_value, picks_value in by_tradition_raw.items():
+            tag = _text(tag_value, f"{table_label}.spell_picks_by_tradition key")
+            spell_picks_by_tradition[tag] = _integer(
+                picks_value,
+                f"{table_label}.spell_picks_by_tradition[{tag!r}]",
+                minimum=0,
+            )
         casting_tables[table_id] = CastingTable(
             rows=MappingProxyType(table),
             spell_picks=_integer(
@@ -325,6 +361,7 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
                 minimum=0,
             ),
             full_caster=full_caster,
+            spell_picks_by_tradition=MappingProxyType(spell_picks_by_tradition),
         )
 
     class_casting_data = _object(
@@ -456,6 +493,13 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
             f"{label}.classes: traditions name no art chart {unknown_class_traditions!r}"
         )
 
+    focus_bonus_skill_points = definition.get("focus_bonus_skill_points", 3)
+    if (
+        isinstance(focus_bonus_skill_points, bool)
+        or not isinstance(focus_bonus_skill_points, int)
+        or focus_bonus_skill_points < 0
+    ):
+        raise ContentError(f"{label}.focus_bonus_skill_points: must be a whole number of 0 or more")
     return WWNProgression(
         max_level=max_level,
         max_skill_level=skill_levels[-1],
@@ -470,6 +514,7 @@ def parse_wwn_progression(data: Mapping[str, Any], label: str = "progression") -
         art_levels_partial=MappingProxyType(art_charts["partial"]),
         skill_costs=MappingProxyType(skill_costs),
         skill_minimums=MappingProxyType(skill_minimums),
+        focus_bonus_skill_points=focus_bonus_skill_points,
         attribute_costs=MappingProxyType(attribute_costs),
         attribute_minimums=MappingProxyType(attribute_minimums),
         attribute_maximum=attribute_maximum,

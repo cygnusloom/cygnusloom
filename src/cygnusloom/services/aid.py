@@ -16,6 +16,7 @@ from cygnusloom.content.library import (
     ConditionRules,
     InventoryRules,
     Marketplace,
+    RuleSet,
     TimerDefinition,
 )
 from cygnusloom.rules.dice import roll_total
@@ -46,6 +47,7 @@ def stabilize(
     *,
     plus: str,
     spec: CharacterSpec | None = None,
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Stop a dying player character's clock. It stays out of action until the GM recovers it.
     A lasting condition held now ends by aid, which runs its on-end effects."""
@@ -75,6 +77,18 @@ def stabilize(
     hook = getattr(combat.module, "stabilized", None) if combat.module is not None else None
     if callable(hook):
         hook(db, campaign_id, character.name)
+    if rule_set is not None:
+        from cygnusloom.services.triggers import fire_triggers
+
+        fire_triggers(
+            db,
+            campaign_id,
+            rule_set,
+            "stabilized",
+            characters=[character.name],
+            context={"by": by},
+            cause=by,
+        )
     db.commit()
     ended = []
     for cid in combat.dying_conditions:
@@ -114,6 +128,7 @@ def use_item(
     clock_rules: ClockRules | None = None,
     marketplace: Marketplace | None = None,
     timer_definitions: Mapping[str, TimerDefinition] | None = None,
+    rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Spend one use of a consumable the character carries. An aid item the rule set lists may be
     used on a dying character, and using it stabilizes them. Any other item is spent on the holder.
@@ -177,6 +192,7 @@ def use_item(
                 amount,
                 f"drinking {item}",
                 combat,
+                rule_set=rule_set,
             )
             result["healing"] = healed
     if aid and combat is not None:
@@ -190,5 +206,6 @@ def use_item(
             rng,
             plus=plus,
             spec=spec,
+            rule_set=rule_set,
         )
     return result

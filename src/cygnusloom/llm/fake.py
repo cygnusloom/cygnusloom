@@ -63,6 +63,7 @@ class FakeProvider:
 
     def __init__(self) -> None:
         self.calls: list[list[dict[str, Any]]] = []
+        self.tool_sets: list[list[str]] = []
 
     async def chat(
         self,
@@ -71,6 +72,7 @@ class FakeProvider:
         tools: list[dict[str, Any]] | None = None,
     ) -> ChatReply:
         self.calls.append(messages)
+        self.tool_sets.append([spec["function"]["name"] for spec in tools or []])
         if _is_speech(messages):
             return _speech(messages)
         combined_start = _journal_review_start(messages)
@@ -91,6 +93,7 @@ class FakeProvider:
         tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[TextDelta | ChatReply]:
         self.calls.append(messages)
+        self.tool_sets.append([spec["function"]["name"] for spec in tools or []])
         # Narration has no tools; a step that offers tools makes decisions, as chat does.
         reply = _respond(messages, decision=tools is not None)  # errors surface before any yield
         for piece in _WORDS.findall(reply.text):

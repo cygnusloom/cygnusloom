@@ -363,6 +363,7 @@
         ],
         "casting": "full",
         "ability": "wis",
+        "prepares_from_list": true,
         "subclass_level": 3,
         "asi_levels": [
           4,
@@ -513,6 +514,7 @@
         ],
         "casting": "full",
         "ability": "wis",
+        "prepares_from_list": true,
         "subclass_level": 3,
         "asi_levels": [
           4,
@@ -1055,6 +1057,7 @@
         ],
         "casting": "half",
         "ability": "cha",
+        "prepares_from_list": true,
         "subclass_level": 3,
         "asi_levels": [
           4,
@@ -1250,6 +1253,7 @@
         ],
         "casting": "half",
         "ability": "wis",
+        "prepares_from_list": true,
         "subclass_level": 3,
         "asi_levels": [
           4,
@@ -1886,6 +1890,8 @@
         ],
         "casting": "full",
         "ability": "int",
+        "spell_picks": [6, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+        "ritual_adept": true,
         "subclass_level": 3,
         "asi_levels": [
           4,

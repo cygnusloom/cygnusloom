@@ -212,7 +212,7 @@ def test_model_context_tokens_default_to_64k_for_existing_models(tmp_path, monke
             )
         ).one()
     assert value == 65536
-    assert tuple(source_price) == ("turns", 3, 1)
+    assert tuple(source_price) == ("hybrid", 3, 1)
 
 
 def test_migrations_can_be_reversed(tmp_path, monkeypatch):
@@ -287,7 +287,7 @@ def test_a_legacy_long_revision_id_is_rewritten(tmp_path, monkeypatch):
         version = connection.execute(
             sa.text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-    assert version == "0024_campaign_gm_plays_hirelings"
+    assert version == "0025_document_pricing_hybrid"
     campaign_columns = {
         column["name"] for column in inspect(make_engine(url)).get_columns("campaign")
     }

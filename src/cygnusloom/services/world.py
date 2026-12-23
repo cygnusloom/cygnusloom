@@ -1046,6 +1046,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 clock_rules=self.clock_rules,
                 marketplace=self.marketplace,
                 timer_definitions=self.rule_set.timers if self.rule_set is not None else {},
+                rule_set=self.rule_set,
             )
             used_name = str(result.get("item") or item)
             template = next(
@@ -1135,6 +1136,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 self.rng,
                 plus=self.plus,
                 spec=self.character,
+                rule_set=self.rule_set,
             )
 
     def give_spell_item(
@@ -1336,6 +1338,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             item_sizes=self.item_sizes,
             clock_rules=self.clock_rules,
             timer_definitions=self.rule_set.timers if self.rule_set is not None else {},
+            rule_set=self.rule_set,
         )
 
     def apply_harm(
@@ -4516,7 +4519,14 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         with session_scope(self.engine) as db:
             self._guard_effect(db, name, "heal", force=force)
             return combat.heal_character(
-                db, self.campaign_id, name, stat, amount, cause, self.combat
+                db,
+                self.campaign_id,
+                name,
+                stat,
+                amount,
+                cause,
+                self.combat,
+                rule_set=self.rule_set,
             )
 
     def harm_character(

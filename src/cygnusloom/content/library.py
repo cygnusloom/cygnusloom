@@ -634,13 +634,29 @@ class TravelMode:
 
 
 @dataclass(frozen=True)
+class TravelRoute:
+    """One named route across a settlement or region. Moving by it can advance a clock,
+    add noise, and roll an event table; the route data lives in the rule set's travel JSON."""
+
+    id: str
+    note: str
+    clock: str = ""
+    clock_delta: int = 0
+    noise: int = 0
+    event_table: str = ""
+    clock_key: str = ""
+    event_key: str = ""
+
+
+@dataclass(frozen=True)
 class Travel:
-    """How fast a party moves by each travel mode, and what a leg costs when its distance is
-    unknown."""
+    """How fast a party moves by each travel mode, what a leg costs when its distance is
+    unknown, and any named routes a crossing can take."""
 
     modes: Mapping[str, TravelMode]
     default_leg_minutes: int
     default_leg_note: str
+    routes: Mapping[str, TravelRoute] = field(default_factory=dict)
 
     @property
     def default_mode(self) -> str:
@@ -1822,8 +1838,11 @@ class CombatRules:
     surprise_initiative: str = ""
     # How many attack actions a combatant may take in one turn. A statblock's multiattack is one
     # attack action, so its attacks per action all resolve inside this budget. Defaults to the
-    # common one-attack-per-turn rule. A rule set module may vary it by character.
+    # common one-attack-per-turn rule. Features may declare a higher `attacks_per_turn` budget
+    # while held; a rule set module may also override it for compatibility.
     attacks_per_turn: int = 1
+    # Feature id to attack-action budget, filled from the rule set's features while loading.
+    feature_attacks: Mapping[str, int] = field(default_factory=dict)
     # The turn-resource budgets a rule set exposes. A zero budget means that resource is not
     # tracked, which keeps rule sets without an action economy unchanged.
     actions_per_turn: int = 0
@@ -1849,7 +1868,12 @@ class CombatRules:
         """The attack-action budget for one character in this rule set."""
         if self.module is not None and callable(getattr(self.module, "attacks_per_turn", None)):
             return max(1, int(self.module.attacks_per_turn(character)))
-        return self.attacks_per_turn
+        held = getattr(character, "features", {}) or {}
+        best = self.attacks_per_turn
+        for feature_id, budget in self.feature_attacks.items():
+            if feature_id in held:
+                best = max(best, budget)
+        return max(1, best)
 
     # The grid reach and sight limits for attacks, or None when the rule set does not limit an
     # attack by the distance between the attacker and its target.
@@ -2419,6 +2443,8 @@ TRIGGER_EVENTS: Mapping[str, frozenset[str]] = {
     "day_start": frozenset({"day"}),
     "timer_expired": frozenset({"timer", "item", "label"}),
     "item_used": frozenset({"item", "target"}),
+    "healed": frozenset({"stat", "amount"}),
+    "stabilized": frozenset({"by"}),
     "condition_gained": frozenset({"condition"}),
     "condition_ended": frozenset({"condition", "how"}),
     "move_made": frozenset({"move", "total", "band"}),
@@ -4850,6 +4876,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "temporary_immunities",
             "temporary_hit_points",
             "grants_action",
+            "attacks_per_turn",
             "picks",
             "repeatable",
             "level_hp_bonus",
@@ -5836,6 +5863,14 @@ def _build_rule_set(
         if combats
         else None
     )
+    if combat is not None:
+        feature_attacks = {
+            feature.id: feature.attacks_per_turn
+            for feature in character.features.values()
+            if feature.attacks_per_turn > 0
+        }
+        if feature_attacks:
+            combat = replace(combat, feature_attacks=feature_attacks)
     if combat is None and any(c.dying or c.fatal for c in conditions.values()):
         raise ContentError(f"{template}: a condition is dying or fatal, but there is no combat")
     monsters = {
@@ -5932,6 +5967,7 @@ def _build_rule_set(
         "rest_lengths": list(rests),
         "journey_terrains": list(journey.terrain_speeds) if journey else [],
         "journey_weather": list(journey.weather_factors) if journey else [],
+        "travel_routes": sorted(travel.routes) if travel else [],
         "checks": sorted(checks),
         "counters": sorted(counters),
         "periods": sorted(periods),
@@ -6055,7 +6091,7 @@ def _load_travel(definitions: list[Definition], template: str) -> Travel | None:
     if definition is None:
         return None
     label = f"{template}: travel {definition.id}"
-    check_keys(definition.data, {"type", "id", "modes", "default_leg"}, label)
+    check_keys(definition.data, {"type", "id", "modes", "default_leg", "routes"}, label)
     modes_data = definition.data.get("modes")
     if not isinstance(modes_data, dict) or not modes_data:
         raise ContentError(f"{label}: 'modes' must map mode names to speeds")
@@ -6078,10 +6114,36 @@ def _load_travel(definitions: list[Definition], template: str) -> Travel | None:
     if not isinstance(default, dict):
         raise ContentError(f"{label}: 'default_leg' must be an object")
     check_keys(default, {"minutes", "note"}, default_label)
+    routes_data = definition.data.get("routes", {})
+    if not isinstance(routes_data, dict):
+        raise ContentError(f"{label}: 'routes' must map route names to route details")
+    routes: dict[str, TravelRoute] = {}
+    for route_id, route in routes_data.items():
+        route_label = f"{label}: route {route_id!r}"
+        if not isinstance(route, dict):
+            raise ContentError(f"{route_label} must be an object")
+        check_keys(
+            route,
+            {"note", "clock", "clock_delta", "noise", "event_table", "clock_key", "event_key"},
+            route_label,
+        )
+        routes[route_id] = TravelRoute(
+            id=route_id,
+            note=required_text(route, "note", route_label),
+            clock=_optional_text(route, "clock", route_label) or "",
+            clock_delta=(
+                _whole(route, "clock_delta", route_label, 0) if "clock_delta" in route else 0
+            ),
+            noise=_whole(route, "noise", route_label, 0) if "noise" in route else 0,
+            event_table=_optional_text(route, "event_table", route_label) or "",
+            clock_key=_optional_text(route, "clock_key", route_label) or "",
+            event_key=_optional_text(route, "event_key", route_label) or "",
+        )
     return Travel(
         modes=modes,
         default_leg_minutes=_whole(default, "minutes", default_label, 1),
         default_leg_note=required_text(default, "note", default_label),
+        routes=routes,
     )
 
 

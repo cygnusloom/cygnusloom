@@ -142,6 +142,11 @@
     "casting": {
       "full_mage": {
         "spell_picks": 2,
+        "spell_picks_by_tradition": {
+          "high": 2,
+          "necromancer": 1,
+          "elementalist": 1
+        },
         "full_caster": true,
         "rows": [
         { "level": 1, "max_spell_level": 1, "casts": 1, "prepared": 3 },
@@ -234,6 +239,7 @@
         "vowed": [2, 4, 5, 6, 8, 10]
       }
     },
+    "focus_bonus_skill_points": 3,
     "skill_costs": {
       "0": 1,
       "1": 2,

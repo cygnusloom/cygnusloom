@@ -38,6 +38,7 @@ REFUND_REASON = "refund"
 ADMIN_REASON = "admin"
 DEBUG_REASON = "debug"
 DOCUMENT_REASON = "document"
+DOCUMENT_SCAN_REASON = "document_scan"
 MAX_BALANCE = 1_000_000_000
 MAX_TURN_PRICE = 1_000_000
 # Fixed by the bundled Authentik blueprint, unlike the configurable administrator roles.
@@ -222,10 +223,11 @@ def charge_document(
     *,
     campaign_id: int,
     note: str,
+    reason: str = DOCUMENT_REASON,
 ) -> int:
-    """Deduct the one-time price of an uploaded source document. The document is campaign
-    configuration, not a reply, so the ledger entry links to no event. Like a reply, the charge
-    is made even if the balance goes negative after the price was checked."""
+    """Deduct the one-time price of an uploaded source document or a document scan. The charge
+    is campaign configuration, not a reply, so the ledger entry links to no event. Like a reply,
+    the charge is made even if the balance goes negative after the price was checked."""
     if price <= 0:
         return 0
     with session_scope(engine) as db:
@@ -246,7 +248,7 @@ def charge_document(
                 model="",
                 delta=-price,
                 balance_after=after,
-                reason=DOCUMENT_REASON,
+                reason=reason,
                 note=note,
             )
         )

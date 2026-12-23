@@ -541,13 +541,17 @@ def test_admin_can_price_source_documents_per_model(settings: Settings):
         row = db.exec(select(LlmModel).where(LlmModel.model == "scripted")).one()
         row_id = row.id
         assert (row.document_pricing, row.document_multiple, row.document_per_100k) == (
-            "turns",
+            "hybrid",
             3,
             1,
         )
+        row.credits_per_turn = 1
+        db.add(row)
+        db.commit()
 
     page = client.get("/admin/models")
-    assert "3 replies per document" in page.text
+    assert "the greater of 3 replies or 1 credit per 100,000 characters" in page.text
+    assert "3 credits minimum" in page.text
 
     token = csrf_token(client, "/admin/models")
     response = client.post(

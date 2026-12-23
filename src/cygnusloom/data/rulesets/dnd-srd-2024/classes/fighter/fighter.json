@@ -20,6 +20,7 @@
     "description": "You can attack twice instead of once whenever you take the Attack action on your turn.",
     "tag": "class:fighter",
     "rank": 5,
+    "attacks_per_turn": 2,
     "picks": [],
     "turn_resource": ""
   },
@@ -104,6 +105,7 @@
     "description": "You can attack four times instead of once whenever you take the Attack action on your turn.",
     "tag": "class:fighter",
     "rank": 20,
+    "attacks_per_turn": 4,
     "picks": [],
     "turn_resource": ""
   },
@@ -115,6 +117,7 @@
     "description": "You can attack three times instead of once whenever you take the Attack action on your turn.",
     "tag": "class:fighter",
     "rank": 11,
+    "attacks_per_turn": 3,
     "picks": [],
     "turn_resource": ""
   },

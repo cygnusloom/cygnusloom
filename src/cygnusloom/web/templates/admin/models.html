@@ -47,8 +47,8 @@
         <dt>Source document price</dt>
         <dd>
           {% if not row.credits_per_turn %}free{% else %}
-            {{ row.document_price_label }}{% if row.document_pricing == "turns" %}
-            <span class="muted">· {{ row.document_multiple * row.credits_per_turn }} credits</span>{% endif %}
+            {{ row.document_price_label }}{% if row.document_pricing != "characters" %}
+            <span class="muted">· {{ row.document_multiple * row.credits_per_turn }} credits minimum</span>{% endif %}
           {% endif %}
         </dd>
         {% endif %}
@@ -195,6 +195,7 @@
             <label>
               Price an uploaded adventure
               <select name="document_pricing">
+                <option value="hybrid"{% if row.document_pricing == "hybrid" %} selected{% endif %}>Replies or size fee, whichever is higher</option>
                 <option value="turns"{% if row.document_pricing == "turns" %} selected{% endif %}>As a multiple of a reply</option>
                 <option value="characters"{% if row.document_pricing == "characters" %} selected{% endif %}>As a flat fee per 100,000 characters</option>
               </select>
@@ -210,10 +211,12 @@
                      value="{{ row.document_per_100k }}">
             </label>
             <p class="muted">
-              A source document is charged once, when it is uploaded. “Multiple of a reply”
-              charges that number of replies at this model's credits per reply; the flat fee
-              charges the given credits for each started 100,000 characters of extracted text.
-              Free models and credit-exempt accounts pay nothing.
+              A source document is charged once, when it is uploaded. “Replies or size fee”
+              charges the greater of the reply multiple and the character fee, so short adventures
+              keep the reply price and full books scale with their size. “Multiple of a reply”
+              charges only that number of replies; the flat fee charges only the given credits for
+              each started 100,000 characters of extracted text. Free models and credit-exempt
+              accounts pay nothing.
             </p>
           </fieldset>
           {% endif %}

@@ -240,15 +240,28 @@ def test_a_file_name_cannot_carry_a_path_or_prompt_lines():
     )
 
 
-def test_the_default_document_price_is_three_replies():
+def test_the_default_document_price_scales_with_size():
     pricing = documents.DocumentPricing()
-    assert pricing.mode == "turns"
-    # The price follows the model's reply price, not the size of the document.
+    assert pricing.mode == "hybrid"
+    # A typical published adventure keeps the old three-reply price.
     assert pricing.price(1, 1) == 3
     assert pricing.price(261_741, 1) == 3
+    # A model with a higher reply price raises the minimum, while a full book scales by size.
     assert pricing.price(261_741, 4) == 12
+    assert pricing.price(1_140_692, 1) == 12
+    assert pricing.price(1_060_134, 1) == 11
     # A free model is free.
     assert pricing.price(261_741, 0) == 0
+
+
+def test_turns_and_characters_modes_keep_their_single_rule():
+    turns = documents.DocumentPricing(mode="turns", multiple=3, per_100k=5)
+    assert turns.price(1_000_000, 2) == 6
+    characters = documents.DocumentPricing(mode="characters", multiple=3, per_100k=2)
+    assert characters.price(250_001, 9) == 6
+    assert "greater of 3 replies (3 credits) or 1 credit per 100,000 characters" in (
+        documents.DocumentPricing().describe(1)
+    )
 
 
 @pytest.mark.parametrize(
@@ -471,9 +484,18 @@ def test_the_turn_prompt_carries_the_source(
         if not is_journal_messages(call) and not is_review_messages(call)
     ]
     systems = [call[0]["content"] for call in state_calls if call[0]["role"] == "system"]
-    matching = [system for system in systems if "Adventure source" in system]
+    matching = [system for system in systems if "Uploaded source documents" in system]
     assert matching, systems[-1][-500:]
     assert "adventure.md" in matching[0]
+    state_indices = [
+        index
+        for index, call in enumerate(fake.calls)
+        if not is_journal_messages(call) and not is_review_messages(call)
+    ]
+    assert any(
+        {"list_documents", "read_document", "search_documents"} <= set(fake.tool_sets[index])
+        for index in state_indices
+    )
 
 
 def test_deleting_a_campaign_deletes_its_source(

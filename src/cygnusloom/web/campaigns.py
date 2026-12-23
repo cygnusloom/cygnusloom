@@ -45,6 +45,7 @@ from cygnusloom.llm.presets import PRESETS
 from cygnusloom.services import campaign_files, custom_content
 from cygnusloom.services import character_fields as character_field_service
 from cygnusloom.services import credits as credit_service
+from cygnusloom.services import document_options as document_options_service
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services import quick_actions as quick_actions_service
@@ -1947,7 +1948,70 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     names = ", ".join(summary.name for summary, _price in added)
     noun = "document" if len(added) == 1 else "documents"
     pronoun = "it" if len(added) == 1 else "them"
-    _flash(request, f"Added source {noun}: {names}. The GM will use {pronoun} from the next reply.")
+    charged = sum(price for _summary, price in added)
+    cost = ""
+    if charged:
+        credit_noun = "credit" if charged == 1 else "credits"
+        cost = f" Charged {charged} {credit_noun}."
+    _flash(
+        request,
+        f"Added source {noun}: {names}. The GM will use {pronoun} from the next reply.{cost}",
+    )
+    return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+
+
+@router.post("/{campaign_id}/documents/{document_id}/scan")
+async def scan_campaign_document(request: Request, campaign_id: int, document_id: int) -> Response:
+    """Scan a source document for character options and add valid ones as custom content."""
+    user = page_user(request)
+    await verify_csrf(request)
+    engine = request.app.state.engine
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        result = await document_options_service.scan_document(
+            engine,
+            request.app.state.settings,
+            request.app.state.content,
+            request.app.state.providers,
+            campaign,
+            document_id,
+        )
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    except LLMError as exc:
+        return _campaign_page(
+            request, user, campaign_id, 502, f"The character-option scan failed: {exc}"
+        )
+    if not result.chunks:
+        _flash(request, result.note or "No character-option sections were found.")
+        return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+    parts = [
+        (
+            f"Scanned {result.document_name}: {result.chunks} excerpt"
+            f"{'s' if result.chunks != 1 else ''} from {', '.join(result.sections)}."
+        ),
+        f"Found {result.candidates} candidate option{'s' if result.candidates != 1 else ''};",
+    ]
+    if result.added:
+        names = ", ".join(
+            f"{entry['name']} ({entry['type']})" for entry in result.added[:8]
+        )
+        if len(result.added) > 8:
+            names += f", and {len(result.added) - 8} more"
+        parts.append(f"added {len(result.added)}: {names}.")
+    else:
+        parts.append("added no new options.")
+    if result.skipped:
+        parts.append(f"Skipped {result.skipped} already available or duplicate.")
+    if result.failed:
+        first = result.failed[0]
+        parts.append(
+            f"{len(result.failed)} could not be validated ({first.get('error', 'invalid definition')})."
+        )
+    if result.charged:
+        credit_noun = "credit" if result.charged == 1 else "credits"
+        parts.append(f"Charged {result.charged} {credit_noun}.")
+    _flash(request, " ".join(parts))
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
@@ -3000,6 +3064,20 @@ def _campaign_page(
     credit_price = credit_service.model_price(engine, campaign.model)
     credit_balance = credit_service.balance(engine, campaign.owner_id)
     credits_exempt = credit_price <= 0 or credit_service.is_exempt(engine, settings, campaign)
+    document_pricing_label = documents_service.document_pricing(
+        engine, campaign.model
+    ).describe(credit_price)
+    document_scan_price = 0 if credits_exempt else credit_price
+    custom_options = [
+        {
+            "type": str(data.get("type", "")),
+            "id": str(data.get("id", "")),
+            "name": str(data.get("name") or data.get("label") or data.get("id", "")),
+        }
+        for _key, data in sorted(world.state.custom_content.items())
+        if isinstance(data, Mapping)
+        and data.get("type") in {"template", "feature", "item", "species"}
+    ]
     credits_ok = credits_exempt or credit_balance >= credit_price
     credit_message = (
         "" if credits_ok else credit_service.shortfall_message(engine, campaign, credit_price)
@@ -3138,6 +3216,9 @@ def _campaign_page(
         ),
         "models": request.app.state.catalog.specs(),
         "source_documents": source_documents,
+        "document_pricing_label": document_pricing_label,
+        "document_scan_price": document_scan_price,
+        "custom_options": custom_options,
         "credit_price": credit_price,
         "credit_balance": credit_balance,
         "credits_exempt": credits_exempt,

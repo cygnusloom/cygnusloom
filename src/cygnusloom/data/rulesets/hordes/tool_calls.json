@@ -1135,8 +1135,8 @@
   {
     "type": "tool_call",
     "id": "create_site",
-    "python_module": "hordes",
-    "function": "create_site",
+    "python_module": "core",
+    "function": "create_location",
     "description": "Add a searchable site to the campaign from a site type. Read the kind with lookup_site_type and make this one unique with site-detail, site-secret, and your own detail before writing the description. A city site usually takes a parent, such as the street or block it sits on, and a small site inside a building takes the building's name. Give site_type so the party can search its zones with search_site. Set discovered only when the player already knows the place; a hidden or secret site must first be earned through a rumour, a map, a survivor, a sign, a radio call, or a named contact.",
     "parameters": {
       "properties": {
@@ -1278,8 +1278,8 @@
   {
     "type": "tool_call",
     "id": "navigate_city",
-    "python_module": "hordes",
-    "function": "navigate_city",
+    "python_module": "core",
+    "function": "navigate_route",
     "description": "Move the party from one settlement place to another by a chosen route, raise City Alert by the route's cost, and roll a street event. This is the player character's movement tool between locations; do not use move_actor for that crossing. Use it for every crossing that matters: a main street is fast and watched, a side street is ordinary, and an alley, rooftop, building cut-through, or storm drain is quiet but has its own price. A street event is a beat, not a command; make it fit the fiction. When the party is carrying loot, wounded, moving at night, or City Alert is 3 or higher, call for a Navigate move before this tool.",
     "parameters": {
       "properties": {
@@ -1294,14 +1294,7 @@
         },
         "route": {
           "type": "string",
-          "enum": [
-            "main-street",
-            "side-street",
-            "alley",
-            "rooftops",
-            "through-buildings",
-            "storm-drain"
-          ],
+          "enum_from": "travel_routes",
           "description": "How the party crosses: main street raises City Alert 2, side street 1, and the other routes raise none but carry their own danger. Through buildings also makes noise."
         },
         "reason": {

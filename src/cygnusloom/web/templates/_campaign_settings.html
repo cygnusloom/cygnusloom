@@ -133,22 +133,39 @@
           <strong>{{ document.name }}</strong>
           <span class="muted">{{ document.kind }} · {{ "{:,}".format(document.characters) }} characters{% if document.credits %} · {{ document.credits }} credit{{ "" if document.credits == 1 else "s" }}{% endif %}</span>
         </div>
-        <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/remove">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="secondary">Remove</button>
-        </form>
+        <div class="source-document-actions">
+          <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/scan">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary" title="Extract validated character options from this document.{% if document_scan_price %} Costs {{ document_scan_price }} credit{{ '' if document_scan_price == 1 else 's' }}.{% else %} Free.{% endif %}">Scan for character options</button>
+          </form>
+          <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/remove">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary">Remove</button>
+          </form>
+        </div>
       </li>
       {% endfor %}
     </ul>
+    <p class="muted">Scanning reads a bounded set of character-option chapters or sections with the campaign's AI model and adds validated backgrounds, species, feats, and similar options to this campaign. Existing options are skipped.{% if not single_player %} A scan costs {% if document_scan_price %}{{ document_scan_price }} credit{{ "" if document_scan_price == 1 else "s" }}{% else %}nothing{% endif %} for this campaign's model.{% endif %}</p>
     {% else %}
     <p class="muted">This campaign has no source documents yet.</p>
     {% endif %}
     <form method="post" action="/campaigns/{{ campaign.id }}/documents" enctype="multipart/form-data" class="source-document-upload">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>Add source documents <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf"></label>
-      <p class="muted">Choose one or more PDF, Markdown, or plain-text files.{% if not single_player %} Each added document is charged once at the campaign model's source-document price.{% endif %}</p>
+      <p class="muted">Choose one or more PDF, Markdown, or plain-text files.{% if not single_player %} This campaign's model charges {{ document_pricing_label }} per document.{% endif %}</p>
       <button type="submit">Upload</button>
     </form>
+    {% if custom_options %}
+    <details class="source-custom-options">
+      <summary>Campaign custom character options ({{ custom_options|length }})</summary>
+      <ul>
+        {% for option in custom_options %}
+        <li><strong>{{ option.name }}</strong> <span class="muted">{{ option.type }} · {{ option.id }}</span></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
   </section>
   {% endif %}
   <section class="settings-section" aria-labelledby="settings-export-title">
