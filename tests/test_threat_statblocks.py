@@ -21,7 +21,9 @@ BASIN = [[-10.0, -8.0], [10.0, -8.0], [10.0, 8.0], [-10.0, 8.0]]
 def _two_places(tools) -> None:
     """Ground, the player's place, and a second place six kilometers east."""
     tools.create_region("The Basin", "farmland", BASIN, discovered=True)
-    tools.create_location("North Gate", "A gate in the chain-link fence.", discovered=True, x=0, y=0)
+    tools.create_location(
+        "North Gate", "A gate in the chain-link fence.", discovered=True, x=0, y=0
+    )
     tools.create_location("The Mill", "A mill by the river.", discovered=True, x=6, y=0)
     tools.move_actor("Ada", "North Gate")
 
@@ -124,7 +126,9 @@ def test_a_horde_stretches_the_map_to_hold_it(client_factory):
 
     # A horde at an undiscovered place still stands on the map, and sets its reach, so the
     # player can see it coming from beyond the places they know.
-    tools.create_region("Far Reach", "farmland", [[20.0, -4.0], [30.0, -4.0], [30.0, 4.0], [20.0, 4.0]])
+    tools.create_region(
+        "Far Reach", "farmland", [[20.0, -4.0], [30.0, -4.0], [30.0, 4.0], [20.0, 4.0]]
+    )
     tools.create_location("The Camp", "Tents beyond the fence.", discovered=False, x=25, y=0)
     tools.create_threat("horde", name="the long tide", magnitude=1, location="The Camp")
     grown = _view(client, campaign_id)

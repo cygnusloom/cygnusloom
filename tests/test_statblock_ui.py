@@ -91,7 +91,11 @@ def test_the_local_map_roster_links_people_but_not_props(
         client.app,
         campaign_id,
         "create_npc",
-        {"name": "Pip", "location": handle_of(client.app, campaign_id, TOWN), "description": "A scruffy courier."},
+        {
+            "name": "Pip",
+            "location": handle_of(client.app, campaign_id, TOWN),
+            "description": "A scruffy courier.",
+        },
     )
     _cairn_call(
         client.app,
@@ -103,7 +107,12 @@ def test_the_local_map_roster_links_people_but_not_props(
         client.app,
         campaign_id,
         "place_map_token",
-        {"map": handle_of(client.app, campaign_id, MAP), "name": "Wooden Crate", "column": 6, "row": 3},
+        {
+            "map": handle_of(client.app, campaign_id, MAP),
+            "name": "Wooden Crate",
+            "column": 6,
+            "row": 3,
+        },
     )
 
     page = client.get(f"/campaigns/{campaign_id}/location").text
@@ -154,7 +163,9 @@ def test_a_player_character_has_a_statblock_too(client_factory: Callable[[], Tes
     assert "Counters:" not in block
 
 
-def test_a_fighters_statblock_dialog_drops_the_zero_counters(client_factory: Callable[[], TestClient]):
+def test_a_fighters_statblock_dialog_drops_the_zero_counters(
+    client_factory: Callable[[], TestClient],
+):
     client, campaign_id, _context = _dnd_campaign(client_factory)
 
     block = _statblock(client, campaign_id, "Rook")
@@ -186,8 +197,7 @@ def test_a_party_members_statblock_has_character_and_inventory_tabs(
     assert 'aria-controls="statblock-panel-inventory" aria-selected="false" tabindex="-1"' in block
     assert 'id="statblock-panel-character" aria-labelledby="statblock-tab-character"' in block
     assert (
-        'id="statblock-panel-inventory" aria-labelledby="statblock-tab-inventory" hidden'
-        in block
+        'id="statblock-panel-inventory" aria-labelledby="statblock-tab-inventory" hidden' in block
     )
     assert 'class="inventory-pack"' in block
     assert 'data-inventory-name="Longsword"' in block

@@ -169,6 +169,7 @@ class StorylineView:
     resolved: bool = False
     resolution: str = ""
 
+
 @dataclass(frozen=True)
 class StoryView:
     """The player-facing Story page: every storyline, focused first, then the other active
@@ -424,8 +425,11 @@ class SceneActorView:
 
     @property
     def low(self) -> bool:
-        return self.hp is not None and self.hp_max is not None and self.hp_max > 0 and (
-            self.hp * 2 <= self.hp_max
+        return (
+            self.hp is not None
+            and self.hp_max is not None
+            and self.hp_max > 0
+            and (self.hp * 2 <= self.hp_max)
         )
 
 
@@ -1533,11 +1537,7 @@ def map_view(
     # off the edge as the road goes on.
     reach = max(
         [MIN_MAP_RADIUS_KM]
-        + [
-            max(abs(pos.x - cx), abs(pos.y - cy))
-            for place, pos in placed
-            if place.lost_day is None
-        ]
+        + [max(abs(pos.x - cx), abs(pos.y - cy)) for place, pos in placed if place.lost_day is None]
         + [max(abs(x - cx), abs(y - cy)) for x, y in corners]
         + [max(abs(x - cx), abs(y - cy)) for _, (x, y) in held]
     )
@@ -2090,9 +2090,7 @@ def scene_bar_view(
             hp_max=points[1] if points is not None else None,
             harm=harm_value if points is None and isinstance(harm_value, int) else None,
             harm_max=(
-                harm_max_value
-                if points is None and isinstance(harm_max_value, int)
-                else None
+                harm_max_value if points is None and isinstance(harm_max_value, int) else None
             ),
             dead=character.dead,
             defeated=character.defeated,
@@ -3562,9 +3560,7 @@ _SLOT_ORDINALS = {
     8: "8th",
     9: "9th",
 }
-_POOL_EXCLUDED_COUNTERS = frozenset(
-    {"xp", "level", "harm", "death_saves", "death_successes"}
-)
+_POOL_EXCLUDED_COUNTERS = frozenset({"xp", "level", "harm", "death_saves", "death_successes"})
 
 
 def _resource_pools(
@@ -3599,7 +3595,10 @@ def _resource_pools(
 
     def feature_for(counter_id: str) -> Feature | None:
         for feature_id, feature in effective.items():
-            if feature_id in character.features and _feature_counter_id(spec, feature) == counter_id:
+            if (
+                feature_id in character.features
+                and _feature_counter_id(spec, feature) == counter_id
+            ):
                 return feature
         return None
 
@@ -3678,7 +3677,9 @@ def _resource_pools(
     return tuple(pools)
 
 
-def _action_groups(actions: Sequence[QuickAction]) -> tuple[tuple[str, tuple[QuickAction, ...]], ...]:
+def _action_groups(
+    actions: Sequence[QuickAction],
+) -> tuple[tuple[str, tuple[QuickAction, ...]], ...]:
     """The action palette's groups in reading order, with empty groups left out."""
     groups = []
     for key, label in QUICK_ACTION_GROUPS:
@@ -3897,11 +3898,7 @@ def _pack_category(item: PackItem, template: ItemTemplate | None) -> str:
     with no catalogue entry goes under Other."""
     if item.damage or (template is not None and (template.damage or template.harm)):
         return "weapons"
-    if (
-        item.uses
-        or item.max_uses
-        or (template is not None and (template.uses or template.healing))
-    ):
+    if item.uses or item.max_uses or (template is not None and (template.uses or template.healing)):
         return "consumables"
     if template is None and item.kind:
         return "other"

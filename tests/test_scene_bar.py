@@ -178,8 +178,8 @@ def test_the_play_console_shows_slots_and_their_action_badges_outside_an_encount
     assert slot_chip.count("<i") == 2
     assert 'data-turn-resource-title="Hit Point Dice"' in console
     assert 'class="rc-group rc-secondary"' in console
-    assert 'data-more-resources-toggle' in console
-    more = console.partition('template data-more-resources-template')[2].partition("</template>")[0]
+    assert "data-more-resources-toggle" in console
+    more = console.partition("template data-more-resources-template")[2].partition("</template>")[0]
     assert "Hit Point Dice" in more
     assert "available to spend on a short rest" in more
     # The spell's palette row carries the same slot pips as a compact badge.

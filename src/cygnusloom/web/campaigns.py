@@ -1571,9 +1571,7 @@ def _threat_statblock(request: Request, threat: Threat) -> Response:
         rows.append({"label": "Tags", "value": ", ".join(threat.tags)})
     if threat.conditions:
         rows.append({"label": "Conditions", "value": ", ".join(threat.conditions)})
-    lists = (
-        [{"heading": "Moves", "items": list(threat.moves)}] if threat.moves else []
-    )
+    lists = [{"heading": "Moves", "items": list(threat.moves)}] if threat.moves else []
     notes = ["Broken"] if threat.broken else []
     return render_fragment(
         request,
@@ -2809,9 +2807,7 @@ def _campaign_page(
                     next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
                 ),
                 vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
-                improvement_definitions=(
-                    rule_set.improvements if rule_set is not None else None
-                ),
+                improvement_definitions=(rule_set.improvements if rule_set is not None else None),
                 vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
                 vehicle_fault_definitions=(
                     rule_set.vehicle_faults if rule_set is not None else None
@@ -2942,17 +2938,13 @@ def _campaign_page(
         ),
         hp_stat=rule_set.hp_stat if rule_set is not None else None,
         hooks=rule_set.hooks if rule_set is not None else None,
-        level_up=(
-            next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None
-        ),
+        level_up=(next(iter(rule_set.level_ups.values()), None) if rule_set is not None else None),
         quick_actions=quick_actions,
         rule_data=rule_set.rule_data if rule_set is not None else None,
         vehicle_slots=rule_set.vehicle_slots if rule_set is not None else None,
         improvement_definitions=rule_set.improvements if rule_set is not None else None,
         vehicle_definitions=rule_set.vehicles if rule_set is not None else None,
-        vehicle_fault_definitions=(
-            rule_set.vehicle_faults if rule_set is not None else None
-        ),
+        vehicle_fault_definitions=(rule_set.vehicle_faults if rule_set is not None else None),
     )
     scene_bar = scene_bar_view(
         world.state,

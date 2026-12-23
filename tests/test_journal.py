@@ -403,10 +403,12 @@ def test_each_journal_step_covers_only_the_log_since_the_last_one(
     second = _script(
         {
             "rounds": [
-                [{
-                    "name": "discover_location",
-                    "arguments": {"ref": handle_of(app, campaign_id, "Gate Room")},
-                }],
+                [
+                    {
+                        "name": "discover_location",
+                        "arguments": {"ref": handle_of(app, campaign_id, "Gate Room")},
+                    }
+                ],
                 [{"name": "advance_time", "arguments": {"days": 1}}],
             ],
             "text": "Day two.",
@@ -514,9 +516,7 @@ def test_the_state_step_reasoning_is_not_replayed_to_the_journal_or_narration(
 
 def test_journal_entries_split_day_headings_and_keep_an_opening():
     entries = journal_entries(
-        "The party met in Neverwinter.\n"
-        "Day 1: They took the road.\n"
-        "Day 2: They reached town."
+        "The party met in Neverwinter.\nDay 1: They took the road.\nDay 2: They reached town."
     )
     assert [(entry.day, entry.text) for entry in entries] == [
         (None, "The party met in Neverwinter."),

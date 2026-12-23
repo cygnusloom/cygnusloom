@@ -184,7 +184,11 @@ def test_the_gm_sees_the_places_inside_the_players_location(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Old Keep")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Old Keep"),
+        },
     )
     text = world.world_state_text(_state(app, campaign_id), NO_CAMPAIGN)
     assert "Places inside Old Keep: Armoury (not yet discovered), Gate Room (discovered)." in text
@@ -193,7 +197,11 @@ def test_the_gm_sees_the_places_inside_the_players_location(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Gate Room")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Gate Room"),
+        },
     )
     text = world.world_state_text(_state(app, campaign_id), NO_CAMPAIGN)
     assert "Gate Room is inside Old Keep." in text
@@ -209,13 +217,21 @@ def test_the_gm_sees_npc_combat_stats_without_a_lookup(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Old Keep")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Old Keep"),
+        },
     )
     _tool(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Guard", "location": handle_of(app, campaign_id, "Old Keep"), "description": "A guard."},
+        {
+            "name": "Guard",
+            "location": handle_of(app, campaign_id, "Old Keep"),
+            "description": "A guard.",
+        },
     )
     _tool(
         app,
@@ -371,7 +387,11 @@ def test_gm_records_npc_pronouns_and_they_replay(client_factory: Callable[[], Te
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     npc = _tool(
         app,
@@ -402,13 +422,21 @@ def test_npc_without_pronouns_still_works_and_omits_the_line(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     npc = _tool(
         app,
         campaign_id,
         "create_npc",
-        {"name": "Tobb", "location": handle_of(app, campaign_id, "Glowcap Ring"), "description": "A stonemason."},
+        {
+            "name": "Tobb",
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+            "description": "A stonemason.",
+        },
     )
     assert npc["pronouns"] is None
     assert _actors(app, campaign_id)["Tobb"].pronouns is None
@@ -427,7 +455,11 @@ def test_location_and_character_names_are_unique(client_factory: Callable[[], Te
         app,
         campaign_id,
         "create_npc",
-        {"name": "Ada", "location": handle_of(app, campaign_id, "Mossbell Hollow"), "description": ""},
+        {
+            "name": "Ada",
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
+            "description": "",
+        },
     )
     assert "error" in error
 
@@ -507,7 +539,11 @@ def test_moving_the_player_changes_the_world_state(client_factory: Callable[[], 
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     assert moved == {"moved": "Ada", "location": "Glowcap Ring"}
     brin = _actors(app, campaign_id)["Brin Gallowcap"]
@@ -524,7 +560,11 @@ def test_moving_needs_a_known_character_and_location(client_factory: Callable[[]
             app,
             campaign_id,
             "move_actor",
-            {"mode": "in_settlement", "name": "nobody", "location": handle_of(app, campaign_id, "Glowcap Ring")},
+            {
+                "mode": "in_settlement",
+                "name": "nobody",
+                "location": handle_of(app, campaign_id, "Glowcap Ring"),
+            },
         )["error"]
     )
     assert (
@@ -533,7 +573,11 @@ def test_moving_needs_a_known_character_and_location(client_factory: Callable[[]
             app,
             campaign_id,
             "move_actor",
-            {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": "nowhere"},
+            {
+                "mode": "in_settlement",
+                "name": handle_of(app, campaign_id, "Ada"),
+                "location": "nowhere",
+            },
         )["error"]
     )
 
@@ -546,10 +590,17 @@ def test_an_npc_can_go_into_the_wind_and_be_brought_back(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     gone = _tool(
-        app, campaign_id, "move_actor", {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Brin Gallowcap")}
+        app,
+        campaign_id,
+        "move_actor",
+        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Brin Gallowcap")},
     )
     assert gone == {"moved": "Brin Gallowcap", "location": "in the wind"}
     text = world.world_state_text(_state(app, campaign_id), NO_CAMPAIGN)
@@ -563,7 +614,11 @@ def test_an_npc_can_go_into_the_wind_and_be_brought_back(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Brin Gallowcap"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Brin Gallowcap"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     assert back == {"moved": "Brin Gallowcap", "location": "Glowcap Ring"}
     brin = _actors(app, campaign_id)["Brin Gallowcap"]
@@ -580,9 +635,18 @@ def test_the_player_character_cannot_go_into_the_wind(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
-    error = _tool(app, campaign_id, "move_actor", {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada")})
+    error = _tool(
+        app,
+        campaign_id,
+        "move_actor",
+        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada")},
+    )
     assert "cannot go into the wind" in error["error"]
 
 
@@ -624,7 +688,11 @@ def test_the_player_sees_only_what_is_at_their_location(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     state = _state(app, campaign_id)
     scene = world.scene_view(state, SPEC)
@@ -685,7 +753,11 @@ def test_all_at_location_describes_a_place_without_statblocks(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     with _db(app) as db:
         world.add_note(db, campaign_id, "The ring hums.", subject="Glowcap Ring")
@@ -703,7 +775,12 @@ def test_all_at_location_describes_a_place_without_statblocks(
     assert away["player_character_here"] is False
     assert [npc["name"] for npc in away["npcs"]] == ["Old Hob"]
     assert [note["subject"] for note in away["notes"]] == ["Old Hob"]
-    assert _tool(app, campaign_id, "all_at_location", {"location": handle_of(app, campaign_id, "Spore Bridge")})["location"] == {
+    assert _tool(
+        app,
+        campaign_id,
+        "all_at_location",
+        {"location": handle_of(app, campaign_id, "Spore Bridge")},
+    )["location"] == {
         "name": "Spore Bridge",
         "description": away["location"]["description"],
         "summary": None,
@@ -721,6 +798,7 @@ def test_all_at_location_needs_a_location_when_the_player_has_none(
         world.all_at_location(_state(app, campaign_id), None)
     assert "error" in _tool(app, campaign_id, "all_at_location", {})
 
+
 def test_get_statblock_returns_the_player_or_an_npc_on_request(
     client_factory: Callable[[], TestClient], app
 ):
@@ -729,7 +807,9 @@ def test_get_statblock_returns_the_player_or_an_npc_on_request(
     pc = world.get_statblock(state, "Ada", SPEC)
     assert pc["kind"] == "player character"
     assert "Appearance: Tall, with a red scarf." in pc["statblock"]
-    npc = _tool(app, campaign_id, "get_statblock", {"ref": handle_of(app, campaign_id, "Brin Gallowcap")})
+    npc = _tool(
+        app, campaign_id, "get_statblock", {"ref": handle_of(app, campaign_id, "Brin Gallowcap")}
+    )
     assert npc["kind"] == "npc"
     assert npc["location"] == "Glowcap Ring"
     assert isinstance(npc["statblock"], list)
@@ -742,7 +822,11 @@ def test_statblocks_stay_out_of_the_gm_orientation(client_factory: Callable[[], 
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     text = world.world_state_text(_state(app, campaign_id), NO_CAMPAIGN)
     assert "Stats" not in text
@@ -807,11 +891,16 @@ def test_gm_updates_and_deletes_a_location(client_factory: Callable[[], TestClie
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Test Ledge"), "description": "A ledge, now crumbling."},
+        {
+            "ref": handle_of(app, campaign_id, "Test Ledge"),
+            "description": "A ledge, now crumbling.",
+        },
     )
     assert updated == {"updated": "location", "name": "Test Ledge"}
     assert _state(app, campaign_id).named("Test Ledge").description == "A ledge, now crumbling."
-    deleted = _tool(app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Test Ledge")})
+    deleted = _tool(
+        app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Test Ledge")}
+    )
     assert deleted == {"deleted": "location", "name": "Test Ledge"}
     assert _state(app, campaign_id).named("Test Ledge") is None
 
@@ -825,9 +914,15 @@ def test_a_location_with_someone_in_it_cannot_be_deleted(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Test Ledge")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Test Ledge"),
+        },
     )
-    refused = _tool(app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Test Ledge")})
+    refused = _tool(
+        app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Test Ledge")}
+    )
     assert "still has Ada there" in refused["error"]
     assert _state(app, campaign_id).named("Test Ledge") is not None
 
@@ -841,7 +936,10 @@ def test_gm_updates_an_npc_and_keeps_the_fields_not_given(
         app,
         campaign_id,
         "update_npc",
-        {"ref": handle_of(app, campaign_id, "Mara Thistledown"), "description": "Now guards the bridge."},
+        {
+            "ref": handle_of(app, campaign_id, "Mara Thistledown"),
+            "description": "Now guards the bridge.",
+        },
     )
     after = _actors(app, campaign_id)["Mara Thistledown"]
     assert after.description == "Now guards the bridge."
@@ -851,10 +949,17 @@ def test_gm_updates_an_npc_and_keeps_the_fields_not_given(
         before.quirks,
     )
 
-    _tool(app, campaign_id, "update_npc", {"ref": handle_of(app, campaign_id, "Mara Thistledown"), "quirks": ["hums"]})
+    _tool(
+        app,
+        campaign_id,
+        "update_npc",
+        {"ref": handle_of(app, campaign_id, "Mara Thistledown"), "quirks": ["hums"]},
+    )
     assert _actors(app, campaign_id)["Mara Thistledown"].quirks == ["hums"]
 
-    refused = _tool(app, campaign_id, "update_npc", {"ref": handle_of(app, campaign_id, "Mara Thistledown")})
+    refused = _tool(
+        app, campaign_id, "update_npc", {"ref": handle_of(app, campaign_id, "Mara Thistledown")}
+    )
     assert "at least one" in refused["error"]
 
 
@@ -862,7 +967,12 @@ def test_the_player_character_cannot_be_updated_as_an_npc_or_deleted(
     client_factory: Callable[[], TestClient], app
 ):
     _, campaign_id = _campaign_id(client_factory)
-    updated = _tool(app, campaign_id, "update_npc", {"ref": handle_of(app, campaign_id, "Ada"), "description": "Changed."})
+    updated = _tool(
+        app,
+        campaign_id,
+        "update_npc",
+        {"ref": handle_of(app, campaign_id, "Ada"), "description": "Changed."},
+    )
     deleted = _tool(app, campaign_id, "delete_npc", {"ref": handle_of(app, campaign_id, "Ada")})
     assert "not an NPC" in updated["error"]
     assert "not an NPC" in deleted["error"]
@@ -874,7 +984,9 @@ def test_gm_deletes_an_npc_and_keeps_notes_about_them(
 ):
     _, campaign_id = _campaign_id(client_factory)
     _tool(app, campaign_id, "add_note", {"text": "Brin owes a debt.", "subject": "Brin Gallowcap"})
-    deleted = _tool(app, campaign_id, "delete_npc", {"ref": handle_of(app, campaign_id, "Brin Gallowcap")})
+    deleted = _tool(
+        app, campaign_id, "delete_npc", {"ref": handle_of(app, campaign_id, "Brin Gallowcap")}
+    )
     assert deleted == {"deleted": "npc", "name": "Brin Gallowcap"}
     state = _state(app, campaign_id)
     assert state.named("Brin Gallowcap") is None
@@ -950,7 +1062,10 @@ def test_speak_tool_queues_dialogue_and_returns_only_an_acknowledgment(
         app,
         campaign_id,
         "speak",
-        {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
         speak=speak,
     )
     assert result == {"speaker": "Mara Thistledown", "status": "dialogue queued for the narration"}
@@ -971,7 +1086,11 @@ def test_speak_tool_warns_and_queues_nothing_for_an_npc_away_from_the_player(
         asked.append(profile)
 
     result = _tool(
-        app, campaign_id, "speak", {"npc": handle_of(app, campaign_id, "Old Hob"), "intent": "Greet Ada."}, speak=speak
+        app,
+        campaign_id,
+        "speak",
+        {"npc": handle_of(app, campaign_id, "Old Hob"), "intent": "Greet Ada."},
+        speak=speak,
     )
     assert result["speaker"] == "Old Hob"
     assert result["status"] == "dialogue not queued"
@@ -993,7 +1112,11 @@ def test_speak_tool_with_force_queues_dialogue_for_an_npc_away_from_the_player(
         app,
         campaign_id,
         "speak",
-        {"npc": handle_of(app, campaign_id, "Old Hob"), "intent": "Call to Ada from the lane.", "force": True},
+        {
+            "npc": handle_of(app, campaign_id, "Old Hob"),
+            "intent": "Call to Ada from the lane.",
+            "force": True,
+        },
         speak=speak,
     )
     assert result == {"speaker": "Old Hob", "status": "dialogue queued for the narration"}
@@ -1006,7 +1129,11 @@ def test_campaign_page_panels_show_only_the_scene(client_factory: Callable[[], T
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     with _db(app) as db:
         world.add_note(db, campaign_id, "Find the lost key.")
@@ -1076,7 +1203,10 @@ def test_speech_is_a_separate_call_and_only_the_narration_is_saved(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     script = _script(
         {
@@ -1144,7 +1274,10 @@ def test_an_empty_speech_reply_is_retried(client_factory: Callable[[], TestClien
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     script = _script(
         {
@@ -1168,7 +1301,10 @@ def test_queued_dialogue_reaches_the_narration_as_json(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     said = 'Mind the bog: "it swallows boots".\nThen run.'
     script = _script(
@@ -1201,7 +1337,10 @@ def test_an_npc_gets_one_line_per_reply(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     script = _script(
         {
@@ -1230,7 +1369,10 @@ def test_replace_amends_the_queued_line(
     place_pc(client, campaign_id)
     first = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     amend = {
         "name": "speak",
@@ -1273,11 +1415,18 @@ def test_a_failed_replace_keeps_the_queued_line(
     place_pc(client, campaign_id)
     first = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     amend = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada twice.", "replace": True},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada twice.",
+            "replace": True,
+        },
     }
     script = _script({"rounds": [[first], [amend]], "text": "Mara looks up from her kettle."})
 
@@ -1295,7 +1444,10 @@ def test_speech_with_tool_call_markup_is_not_spoken(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     markup = '<tool_call>{"name": "create_note", "arguments": {"text": "x"}}</tool_call>'
     script = _script(
@@ -1325,7 +1477,10 @@ def test_speech_with_tag_style_tool_markup_is_not_spoken(
     place_pc(client, campaign_id)
     speak_call = {
         "name": "speak",
-        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada about the bog."},
+        "arguments": {
+            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+            "intent": "Warn Ada about the bog.",
+        },
     }
     markup = '<get_statblock name="Mara Thistledown"/>'
     script = _script(
@@ -1353,7 +1508,10 @@ def test_speech_shows_a_writing_dialogue_status(
                 [
                     {
                         "name": "speak",
-                        "arguments": {"npc": handle_of(app, campaign_id, "Mara Thistledown"), "intent": "Warn Ada."},
+                        "arguments": {
+                            "npc": handle_of(app, campaign_id, "Mara Thistledown"),
+                            "intent": "Warn Ada.",
+                        },
                     }
                 ]
             ],
@@ -1422,6 +1580,7 @@ def test_lookup_rule_returns_a_rule_in_full_or_names_the_rules(
     missing = _tool(app, campaign_id, "lookup_rule", {"rule": "nope"})
     assert "no rule 'nope'" in missing["error"]
     assert "notes" in missing["error"]
+
 
 def _event_kinds(app: FastAPI, campaign_id: int) -> list[str]:
     with _db(app) as db:
@@ -1503,7 +1662,12 @@ def test_update_keeps_a_position_unless_a_new_one_is_given(
         "create_location",
         {"name": "Ashen Ford", "description": "A ford.", "discovered": True, "x": 2, "y": 3},
     )
-    _tool(app, campaign_id, "update_location", {"ref": handle_of(app, campaign_id, "Ashen Ford"), "description": "Deeper now."})
+    _tool(
+        app,
+        campaign_id,
+        "update_location",
+        {"ref": handle_of(app, campaign_id, "Ashen Ford"), "description": "Deeper now."},
+    )
     place = _state(app, campaign_id).named("Ashen Ford")
     assert place.position == Position(x=2.0, y=3.0)
     assert place.discovered is True
@@ -1512,7 +1676,12 @@ def test_update_keeps_a_position_unless_a_new_one_is_given(
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ashen Ford"), "description": "Deeper now.", "x": -4, "y": 0},
+        {
+            "ref": handle_of(app, campaign_id, "Ashen Ford"),
+            "description": "Deeper now.",
+            "x": -4,
+            "y": 0,
+        },
     )
     place = _state(app, campaign_id).named("Ashen Ford")
     assert place.position == Position(x=-4.0, y=0.0)
@@ -1567,7 +1736,12 @@ def test_moving_a_place_onto_another_needs_force(client_factory: Callable[[], Te
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ferry Post"), "description": "A post.", "x": 2, "y": 3},
+        {
+            "ref": handle_of(app, campaign_id, "Ferry Post"),
+            "description": "A post.",
+            "x": 2,
+            "y": 3,
+        },
     )
     assert "Ashen Ford" in refused["error"]
     assert _state(app, campaign_id).named("Ferry Post").position == Position(x=5.0, y=5.0)
@@ -1576,7 +1750,13 @@ def test_moving_a_place_onto_another_needs_force(client_factory: Callable[[], Te
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ferry Post"), "description": "A post.", "x": 2, "y": 3, "force": True},
+        {
+            "ref": handle_of(app, campaign_id, "Ferry Post"),
+            "description": "A post.",
+            "x": 2,
+            "y": 3,
+            "force": True,
+        },
     )
     assert _state(app, campaign_id).named("Ferry Post").position == Position(x=2.0, y=3.0)
 
@@ -1585,7 +1765,12 @@ def test_moving_a_place_onto_another_needs_force(client_factory: Callable[[], Te
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ashen Ford"), "description": "Deeper now.", "x": 2, "y": 3},
+        {
+            "ref": handle_of(app, campaign_id, "Ashen Ford"),
+            "description": "Deeper now.",
+            "x": 2,
+            "y": 3,
+        },
     )
     assert _state(app, campaign_id).named("Ashen Ford").position == Position(x=2.0, y=3.0)
 
@@ -1617,7 +1802,11 @@ def test_update_can_take_a_place_off_the_map_and_keep_it(
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ashen Ford"), "description": "The ford is lost in fog.", "off_map": True},
+        {
+            "ref": handle_of(app, campaign_id, "Ashen Ford"),
+            "description": "The ford is lost in fog.",
+            "off_map": True,
+        },
     )
     place = _state(app, campaign_id).named("Ashen Ford")
     assert place.position is None
@@ -1748,7 +1937,12 @@ def test_a_place_inside_another_cannot_be_moved_onto_the_map(
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ferry Post"), "description": "A post.", "x": 1, "y": 1},
+        {
+            "ref": handle_of(app, campaign_id, "Ferry Post"),
+            "description": "A post.",
+            "x": 1,
+            "y": 1,
+        },
     )
     assert "no map position" in refused["error"]
     assert _state(app, campaign_id).named("Ferry Post").position is None
@@ -1757,7 +1951,10 @@ def test_a_place_inside_another_cannot_be_moved_onto_the_map(
         app,
         campaign_id,
         "update_location",
-        {"ref": handle_of(app, campaign_id, "Ferry Post"), "description": "The post has burned down."},
+        {
+            "ref": handle_of(app, campaign_id, "Ferry Post"),
+            "description": "The post has burned down.",
+        },
     )
     place = _state(app, campaign_id).named("Ferry Post")
     assert place.parent == "Ashen Ford"
@@ -1780,7 +1977,9 @@ def test_a_place_with_places_inside_cannot_be_deleted_until_they_are_gone(
             "parent": handle_of(app, campaign_id, "Ashen Ford"),
         },
     )
-    refused = _tool(app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Ashen Ford")})
+    refused = _tool(
+        app, campaign_id, "delete_location", {"ref": handle_of(app, campaign_id, "Ashen Ford")}
+    )
     assert "Ferry Post inside it" in refused["error"]
     assert _state(app, campaign_id).named("Ashen Ford") is not None
 
@@ -1792,8 +1991,12 @@ def test_a_place_with_places_inside_cannot_be_deleted_until_they_are_gone(
 def test_discover_location_marks_a_place_once(client_factory: Callable[[], TestClient], app):
     _, campaign_id = _campaign_id(client_factory)
     assert _state(app, campaign_id).named("Spore Bridge").discovered is False
-    first = _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")})
-    second = _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")})
+    first = _tool(
+        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")}
+    )
+    second = _tool(
+        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")}
+    )
     assert first == second == {"discovered": "location", "name": "Spore Bridge"}
     assert _state(app, campaign_id).named("Spore Bridge").discovered is True
     assert _event_kinds(app, campaign_id).count("location.discovered") == 1
@@ -1824,7 +2027,11 @@ def test_moving_into_a_place_inside_another_discovers_the_place_that_holds_it(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Ferry Post")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Ferry Post"),
+        },
     )
     state = _state(app, campaign_id)
     assert state.named("Ferry Post").discovered is True
@@ -1840,7 +2047,12 @@ def test_discover_location_needs_a_known_location(client_factory: Callable[[], T
 def test_discover_location_sets_the_player_summary(client_factory: Callable[[], TestClient], app):
     _, campaign_id = _campaign_id(client_factory)
     text = "Pale mushrooms ring a dry well."
-    result = _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": text})
+    result = _tool(
+        app,
+        campaign_id,
+        "discover_location",
+        {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": text},
+    )
     assert result == {"discovered": "location", "name": "Spore Bridge"}
     place = _state(app, campaign_id).named("Spore Bridge")
     assert place.discovered is True
@@ -1854,11 +2066,23 @@ def test_a_summary_replaces_the_one_a_discovered_place_has(
     client_factory: Callable[[], TestClient], app
 ):
     _, campaign_id = _campaign_id(client_factory)
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")})
+    _tool(
+        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")}
+    )
     assert _state(app, campaign_id).named("Spore Bridge").summary is None
     full = _state(app, campaign_id).named("Spore Bridge").description
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."})
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."})
+    _tool(
+        app,
+        campaign_id,
+        "discover_location",
+        {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."},
+    )
+    _tool(
+        app,
+        campaign_id,
+        "discover_location",
+        {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."},
+    )
     place = _state(app, campaign_id).named("Spore Bridge")
     assert place.summary == "A bridge."
     assert place.description == full
@@ -1869,8 +2093,15 @@ def test_a_discovery_without_a_summary_keeps_the_existing_one(
     client_factory: Callable[[], TestClient], app
 ):
     _, campaign_id = _campaign_id(client_factory)
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."})
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")})
+    _tool(
+        app,
+        campaign_id,
+        "discover_location",
+        {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "A bridge."},
+    )
+    _tool(
+        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge")}
+    )
     assert _state(app, campaign_id).named("Spore Bridge").summary == "A bridge."
     assert _event_kinds(app, campaign_id).count("location.summarized") == 0
 
@@ -1878,7 +2109,10 @@ def test_a_discovery_without_a_summary_keeps_the_existing_one(
 def test_a_summary_is_bounded(client_factory: Callable[[], TestClient], app):
     _, campaign_id = _campaign_id(client_factory)
     refused = _tool(
-        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "x" * 601}
+        app,
+        campaign_id,
+        "discover_location",
+        {"ref": handle_of(app, campaign_id, "Spore Bridge"), "summary": "x" * 601},
     )
     assert "summary" in refused["error"]
     assert _state(app, campaign_id).named("Spore Bridge").discovered is False
@@ -1893,13 +2127,20 @@ def test_the_player_sees_the_summary_not_the_full_description(
         app,
         campaign_id,
         "discover_location",
-        {"ref": handle_of(app, campaign_id, "Glowcap Ring"), "summary": "Glowing caps line the ring."},
+        {
+            "ref": handle_of(app, campaign_id, "Glowcap Ring"),
+            "summary": "Glowing caps line the ring.",
+        },
     )
     _tool(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     page = client.get(f"/campaigns/{campaign_id}").text
     location = client.get(f"/campaigns/{campaign_id}/location").text
@@ -1916,17 +2157,26 @@ def test_the_player_discovers_what_they_visit_but_npcs_do_not(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Glowcap Ring")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Glowcap Ring"),
+        },
     )
     _tool(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Brin Gallowcap"), "location": handle_of(app, campaign_id, "Spore Bridge")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Brin Gallowcap"),
+            "location": handle_of(app, campaign_id, "Spore Bridge"),
+        },
     )
     state = _state(app, campaign_id)
     assert state.named("Glowcap Ring").discovered is True
     assert state.named("Spore Bridge").discovered is False
+
 
 def test_map_and_page_show_only_discovered_places_with_positions(
     client_factory: Callable[[], TestClient], app
@@ -1937,7 +2187,11 @@ def test_map_and_page_show_only_discovered_places_with_positions(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Mossbell Hollow")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Mossbell Hollow"),
+        },
     )
     view = world.map_view(_state(app, campaign_id))
     assert [place.name for place in view.places] == ["Mossbell Hollow"]
@@ -1946,7 +2200,9 @@ def test_map_and_page_show_only_discovered_places_with_positions(
     ]
     assert view.radius_km == 13.2
 
-    _tool(app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Glowcap Ring")})
+    _tool(
+        app, campaign_id, "discover_location", {"ref": handle_of(app, campaign_id, "Glowcap Ring")}
+    )
     _tool(
         app,
         campaign_id,
@@ -1993,10 +2249,10 @@ def test_the_map_page_is_an_atlas_with_a_places_panel_and_phone_button(
     assert '<h3 id="map-places-title">Places</h3>' in map_view
     assert '<span class="map-places-count">1 discovered</span>' in map_view
     assert "Mossbell Hollow" in map_view
-    assert 'data-map-places-toggle' in map_view
+    assert "data-map-places-toggle" in map_view
     assert 'aria-controls="map-places-panel"' in map_view
     assert 'aria-expanded="false"' in map_view
-    assert 'data-map-places-close' in map_view
+    assert "data-map-places-close" in map_view
     assert map_view.index('class="map-stage"') < map_view.index('<aside class="map-places"')
     assert map_view.index('<aside class="map-places"') < map_view.index('class="map-places-toggle"')
 
@@ -2029,7 +2285,11 @@ def test_map_centers_on_the_player_character_and_says_you_are_here(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Far Shore")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Far Shore"),
+        },
     )
     view = world.map_view(_state(app, campaign_id))
     markers = {m.name: m for m in view.markers}
@@ -2066,7 +2326,11 @@ def test_map_distance_labels_are_measured_from_the_player_character(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Far Shore")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Far Shore"),
+        },
     )
     view = world.map_view(_state(app, campaign_id))
     assert view.where["Ridge"] == "2 km east, 3 km north"
@@ -2099,7 +2363,11 @@ def test_map_centers_on_the_nearest_placed_ancestor(client_factory: Callable[[],
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Ferry Post")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Ferry Post"),
+        },
     )
     view = world.map_view(_state(app, campaign_id))
     assert view.where["Ferry Post"] == "Inside Ashen Ford"
@@ -2127,7 +2395,11 @@ def test_map_without_a_placed_ancestor_has_no_distance_labels(
         app,
         campaign_id,
         "move_actor",
-        {"mode": "in_settlement", "name": handle_of(app, campaign_id, "Ada"), "location": handle_of(app, campaign_id, "Hollow Dell")},
+        {
+            "mode": "in_settlement",
+            "name": handle_of(app, campaign_id, "Ada"),
+            "location": handle_of(app, campaign_id, "Hollow Dell"),
+        },
     )
     view = world.map_view(_state(app, campaign_id))
     assert view.origin == (50.0, 50.0)

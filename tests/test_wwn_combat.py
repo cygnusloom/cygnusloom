@@ -1219,7 +1219,9 @@ def test_wwn_player_attack_and_save_prompt_for_the_players_own_dice(client_facto
     attack = ToolRequest(
         id="call_1",
         name="player_attack",
-        arguments=json.dumps({"target": handle_for(tools, FOE), "weapon": LONG_SWORD, "prompt": "Roll your attack."}),
+        arguments=json.dumps(
+            {"target": handle_for(tools, FOE), "weapon": LONG_SWORD, "prompt": "Roll your attack."}
+        ),
     )
     ask = asyncio.run(run_tool(WWN.tool_calls, attack, None, ctx=ctx))
     assert isinstance(ask, Ask)

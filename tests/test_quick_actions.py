@@ -471,7 +471,9 @@ def _console(page: str) -> str:
 
 
 def _hotbar(console: str) -> str:
-    return console.partition('aria-label="Pinned actions"')[2].partition('class="palette-trigger"')[0]
+    return console.partition('aria-label="Pinned actions"')[2].partition('class="palette-trigger"')[
+        0
+    ]
 
 
 def test_the_campaign_page_shows_the_action_palette_and_hotbar_for_the_pc(
@@ -486,7 +488,7 @@ def test_the_campaign_page_shows_the_action_palette_and_hotbar_for_the_pc(
     assert "data-action-console" in console
     assert "data-action-palette" in console
     assert "data-action-search" in console
-    assert 'data-quick-actions' in console
+    assert "data-quick-actions" in console
     assert 'data-hotbar role="group"' in console
     assert f'data-character="{FIGHTER}"' in console
     assert f'data-quick-action-url="/campaigns/{campaign_id}/quick-action"' in console
@@ -500,11 +502,11 @@ def test_the_campaign_page_shows_the_action_palette_and_hotbar_for_the_pc(
     assert 'data-pin-action data-action-id="weapon:longsword"' in console
     assert 'data-hotbar-template="weapon:longsword"' in console
     assert '<span class="action-pill-label">Longsword</span>' in console
-    assert 'Pin an action to keep it here.' in console
+    assert "Pin an action to keep it here." in console
     # The old actions dialog and icon-only strip are gone.
     assert 'id="dialog-quick-actions"' not in page
     assert 'class="quick-actions-row"' not in page
-    assert 'data-quick-sort' not in page
+    assert "data-quick-sort" not in page
 
 
 def test_the_action_bar_opens_the_acting_inventory_in_a_popup(
@@ -517,7 +519,7 @@ def test_the_action_bar_opens_the_acting_inventory_in_a_popup(
     console = _console(page)
 
     assert 'class="palette-trigger inventory-trigger"' in console
-    assert 'data-action-inventory-toggle' in console
+    assert "data-action-inventory-toggle" in console
     assert f'data-action-inventory-name="{FIGHTER}"' in console
     assert 'aria-controls="dialog-action-inventory"' in console
     popup = console.partition("template data-action-inventory-template")[2].partition(
@@ -526,9 +528,9 @@ def test_the_action_bar_opens_the_acting_inventory_in_a_popup(
     assert 'class="inventory-pack"' in popup
     assert "Longsword" in popup
     assert 'id="dialog-action-inventory"' in page
-    assert 'data-action-inventory-body' in page
+    assert "data-action-inventory-body" in page
     assert 'id="dialog-more-resources"' in page
-    assert 'data-more-resources-body' in page
+    assert "data-more-resources-body" in page
 
 
 def test_a_quick_action_tap_is_stored_on_the_campaign(
@@ -773,9 +775,7 @@ def test_pinned_actions_keep_the_order_they_were_pinned(
     assert state.characters[FIGHTER.casefold()].pinned_actions == ["say", "unarmed"]
 
     hotbar = _hotbar(_console(client.get(f"/campaigns/{campaign_id}").text))
-    assert hotbar.index('data-hotbar-action="say"') < hotbar.index(
-        'data-hotbar-action="unarmed"'
-    )
+    assert hotbar.index('data-hotbar-action="say"') < hotbar.index('data-hotbar-action="unarmed"')
 
 
 def test_pinned_actions_survive_export_and_import(

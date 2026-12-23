@@ -155,7 +155,10 @@ def test_an_older_storyline_without_situation_fields_tells_the_gm_to_add_a_quest
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Old Thread"), "summary": "A thread from before situations."},
+        {
+            "storyline": handle_of(app, campaign_id, "The Old Thread"),
+            "summary": "A thread from before situations.",
+        },
     )
     assert "no dramatic question yet" in refused["error"]
 
@@ -212,7 +215,12 @@ def test_focusing_a_storyline_makes_it_the_main_plot(
     _create(app, campaign_id, name="The Missing Heir", summary="The miller's son is lost.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
 
-    focused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    focused = _tool(
+        app,
+        campaign_id,
+        "focus_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
     assert focused == {"focused": "The Salt Road", "id": second["id"]}
     state = _state(app, campaign_id)
     assert state.focused_storyline() is not None
@@ -238,9 +246,19 @@ def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_t
     first = _create(app, campaign_id, name="The Missing Heir", summary="The heir is missing.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
     third = _create(app, campaign_id, name="The Drowned Bell", summary="The bell rings below.")
-    _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    _tool(
+        app,
+        campaign_id,
+        "focus_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
 
-    result = _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    result = _tool(
+        app,
+        campaign_id,
+        "deactivate_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
     assert result["deactivated"] == "The Salt Road"
     assert result["focused"] == "The Missing Heir"
 
@@ -264,7 +282,12 @@ def test_deactivating_the_focused_storyline_hides_it_from_context_and_promotes_t
     assert found["storylines"][0]["active"] is False
     assert found["storylines"][0]["focused"] is False
 
-    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    refused = _tool(
+        app,
+        campaign_id,
+        "focus_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
     assert "deactivated" in refused["error"]
 
     reactivated = _tool(
@@ -371,7 +394,11 @@ def test_updating_a_storyline_keeps_fields_left_out_and_can_clear_them(
         app,
         campaign_id,
         "update_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "forces": [], "pressure": ""},
+        {
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
+            "forces": [],
+            "pressure": "",
+        },
     )
     assert cleared["forces"] == []
     assert cleared["pressure"] == ""
@@ -402,7 +429,12 @@ def test_searching_storylines_finds_deactivated_threads_by_any_field(
         objects=["A brass key"],
         notes="The key is under the third stone.",
     )
-    _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Missing Heir")})
+    _tool(
+        app,
+        campaign_id,
+        "deactivate_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Missing Heir")},
+    )
 
     for query in (
         "missing heir",
@@ -435,12 +467,17 @@ def test_the_chronicle_story_filter_shows_every_player_facing_storyline(
         plot="The bog witch took him, and the village hid the bargain.",
     )
     _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
-    _tool(app, campaign_id, "deactivate_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    _tool(
+        app,
+        campaign_id,
+        "deactivate_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
 
     page = client.get(f"/campaigns/{campaign_id}")
     assert page.status_code == 200
     # Storylines live in the Chronicle view's Story filter, not the small side panel.
-    assert "<h2 id=\"journal-title\">Chronicle</h2>" in page.text
+    assert '<h2 id="journal-title">Chronicle</h2>' in page.text
     assert 'data-chronicle-filter="story"' in page.text
     assert 'data-chronicle-kind="story"' in page.text
     assert 'id="tab-story"' not in page.text
@@ -463,7 +500,12 @@ def test_resolving_the_focused_storyline_hides_it_from_context_and_keeps_its_out
     first = _create(app, campaign_id, name="The Missing Heir", summary="The heir is missing.")
     second = _create(app, campaign_id, name="The Salt Road", summary="The road is closed.")
     third = _create(app, campaign_id, name="The Drowned Bell", summary="The bell rings below.")
-    _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    _tool(
+        app,
+        campaign_id,
+        "focus_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
 
     resolution = "The heir is home, and the miller's debt is paid."
     result = _tool(
@@ -503,7 +545,12 @@ def test_resolving_the_focused_storyline_hides_it_from_context_and_keeps_its_out
     assert found["storylines"][0]["resolved"] is True
     assert found["storylines"][0]["resolution"] == resolution
 
-    refused = _tool(app, campaign_id, "focus_storyline", {"storyline": handle_of(app, campaign_id, "The Salt Road")})
+    refused = _tool(
+        app,
+        campaign_id,
+        "focus_storyline",
+        {"storyline": handle_of(app, campaign_id, "The Salt Road")},
+    )
     assert "resolved" in refused["error"]
     refused = _tool(
         app,
@@ -528,7 +575,10 @@ def test_resolving_a_storyline_frees_an_active_slot(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The miller's son is found."},
+        {
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
+            "resolution": "The miller's son is found.",
+        },
     )
     assert resolved["resolved"] == "The Missing Heir"
 
@@ -547,13 +597,19 @@ def test_resolving_a_storyline_twice_is_idempotent(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The heir is home."},
+        {
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
+            "resolution": "The heir is home.",
+        },
     )
     second = _tool(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "A second outcome."},
+        {
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
+            "resolution": "A second outcome.",
+        },
     )
     assert first["id"] == created["id"]
     assert second == {"resolved": "The Missing Heir", "id": created["id"], "already": True}
@@ -576,7 +632,10 @@ def test_a_resolved_storyline_can_still_feed_a_later_storyline(
         app,
         campaign_id,
         "resolve_storyline",
-        {"storyline": handle_of(app, campaign_id, "The Missing Heir"), "resolution": "The heir is home."},
+        {
+            "storyline": handle_of(app, campaign_id, "The Missing Heir"),
+            "resolution": "The heir is home.",
+        },
     )
     second = _create(
         app,

@@ -80,4 +80,4 @@ def test_campaign_pack_draws_item_icons(client_factory: Callable[[], TestClient]
     # Each carried item shows the icon its own definition names, not just the weapon fallback.
     assert f'src="{icon_path("rope")}"' in inventory
     assert inventory.count('class="inventory-icon"') >= 2
-    assert 'data-inventory-item' in inventory
+    assert "data-inventory-item" in inventory
