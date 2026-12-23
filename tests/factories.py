@@ -289,13 +289,22 @@ def create_character_direct(
         assert campaign is not None
         account_id = session.exec(select(User).where(User.email == email)).one().id
         state = load_state(session, campaign_id)
-    spec = campaigns_service.character_spec(library, campaign)
+    effective = custom_content.rule_set_for_campaign(library, campaign, state)
+    spec = campaigns_service.character_spec(library, campaign, effective)
     submitted = submission_from_form(spec, form)
     problem = check_arguments(character_schema(spec), submitted)
     if problem:
         raise InvalidInput(problem)
+    from cygnusloom.web.campaigns import _creation_pick_choices
+
+    creation_picks, creation_form = _creation_pick_choices(form, submitted, spec, effective)
+    if not creation_picks:
+        # Most setup helpers do not exercise the creation-pick fields; leave the picks
+        # banked for the normal advancement page, as the old helper did.
+        creation_picks = None
+        creation_form = None
     options = None
-    campaign_spec = campaigns_service.campaign_spec(library, campaign)
+    campaign_spec = campaigns_service.campaign_spec(library, campaign, effective)
     if campaign_spec.fields and not state.options:
         options = campaign_submission_from_form(campaign_spec, form)
     if rolled is None:
@@ -319,6 +328,8 @@ def create_character_direct(
         setting=setting,
         table_genres=table_genres,
         table_tones=table_tones,
+        creation_picks=creation_picks,
+        creation_form=creation_form,
     )
 
 

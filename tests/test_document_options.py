@@ -1,8 +1,10 @@
-"""Document scans that turn uploaded character options into campaign custom content."""
+"""Automatic document indexing: whole-book indexes and extracted character options."""
 
 from __future__ import annotations
 
 import json
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,13 +14,14 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from cygnusloom.db.models import Campaign, CampaignDocument, CreditEntry, LlmModel, User
-from cygnusloom.llm.base import ChatReply, ToolRequest
+from cygnusloom.llm.base import ChatReply, LLMError, ToolRequest
 from cygnusloom.llm.fake import FakeProvider
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import credits, custom_content, level_up
+from cygnusloom.services import documents as documents_service
 from cygnusloom.services.document_options import (
+    GLANCE_TOOL_NAME,
     MAX_SCAN_CHUNKS,
-    SELECT_TOOL_NAME,
     TOOL_NAME,
     split_passages,
 )
@@ -95,26 +98,48 @@ def _sample(filename: str) -> str:
     return (Path(__file__).parent / "samples" / filename).read_text(encoding="utf-8")
 
 
-def _script_scan_provider(
+def _script_index_provider(
     fake: FakeProvider,
     options: list[dict],
     *,
     selected: list[int] | None = None,
+    summary: str = "A source document with playable options.",
+    contents: list[str] | None = None,
+    entries: list[dict] | None = None,
+    on_glance: Callable[[], None] | None = None,
 ) -> list[tuple[list[dict], list[str]]]:
-    """Script a scan: selection returns `selected` (1-based), extraction returns options."""
+    """Script automatic indexing: the glance returns an index, extraction returns options."""
     calls: list[tuple[list[dict], list[str]]] = []
 
     async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
         names = [spec["function"]["name"] for spec in tools or []]
         calls.append((messages, names))
-        if SELECT_TOOL_NAME in names:
+        if GLANCE_TOOL_NAME in names:
+            if on_glance is not None:
+                on_glance()
+            arguments = {
+                "summary": summary,
+                "contents": list(contents or ["character_option"]),
+                "entries": entries
+                if entries is not None
+                else [
+                    {
+                        "title": "Character options",
+                        "kind": "character_option",
+                        "excerpt": (selected or [1])[0],
+                        "summary": "Playable choices in this document.",
+                        "keywords": ["options"],
+                    }
+                ],
+                "character_excerpts": list(selected or []),
+            }
             return ChatReply(
                 text="",
                 tool_requests=(
                     ToolRequest(
-                        id="select",
-                        name=SELECT_TOOL_NAME,
-                        arguments=json.dumps({"chunks": list(selected or [])}),
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
                     ),
                 ),
             )
@@ -135,35 +160,37 @@ def _script_scan_provider(
     return calls
 
 
-def _document_with_options(options: list[dict], heading: str = "# Chapter 4: Character Origins") -> str:
-    script = {
-        "turns": [
-            {
-                "rounds": [
-                    [
-                        {
-                            "name": "submit_character_options",
-                            "arguments": {"options": [{"definition": item} for item in options]},
-                        }
-                    ]
-                ]
-            }
-        ]
-    }
+def _document_with_options(heading: str = "# Chapter 4: Character Origins") -> str:
     body = (
         "The shipwright builds and repairs vessels along every river town, choosing timber "
         "carefully and keeping the yard's tools in order. " * 3
     )
-    return f"{heading}\n\n{body}\n\n__FAKE__:{json.dumps(script)}\n"
+    return f"{heading}\n\n{body}\n"
 
 
-def _scan(client: TestClient, campaign_id: int, document_id: int) -> tuple[int, str]:
-    response = client.post(
-        f"/campaigns/{campaign_id}/documents/{document_id}/scan",
-        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
-        follow_redirects=True,
-    )
-    return response.status_code, response.text
+def _wait_for_index(
+    client: TestClient,
+    campaign_id: int,
+    *,
+    timeout: float = 5.0,
+) -> dict:
+    deadline = time.monotonic() + timeout
+    payload: dict = {}
+    while time.monotonic() < deadline:
+        response = client.get(f"/campaigns/{campaign_id}/documents/status")
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        if not payload.get("active"):
+            return payload
+        time.sleep(0.02)
+    raise AssertionError(f"document indexing did not finish: {payload}")
+
+
+def _state_index(app: FastAPI, campaign_id: int, document_id: int) -> documents_service.DocumentIndex:
+    with Session(app.state.engine) as session:
+        row = session.get(CampaignDocument, document_id)
+        assert row is not None
+        return documents_service.document_index(row)
 
 
 def _options() -> list[dict]:
@@ -198,23 +225,39 @@ def _options() -> list[dict]:
     ]
 
 
-def test_a_document_scan_adds_character_options_for_creation_and_level_up(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+class _DocTools(documents_service.DocumentToolsMixin):
+    def __init__(self, app: FastAPI, campaign_id: int) -> None:
+        self.engine = app.state.engine
+        self.campaign_id = campaign_id
+
+
+def test_upload_indexes_document_and_adds_character_options_for_creation_and_level_up(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
-    document_id = _add_document(client, campaign_id, _document_with_options(_options()))
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added 3" in page
-    assert "Artisan" in page
-    assert "Tested Talent" in page
+    _script_index_provider(fake, _options(), selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["indexed"] is True
+    assert entry["summary"] == "A source document with playable options."
+    assert entry["options"] == 3
+    assert entry["topics"] == 1
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     assert "template:doc-background-artisan" in state.custom_content
     assert "feature:doc-background-artisan-tools" in state.custom_content
     assert "feature:doc-feat-tested-talent" in state.custom_content
 
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "Scan for character options" not in page
+    assert "A source document with playable options." in page
+    assert "Artisan" in page
+    assert "Tested Talent" in page
     creation = client.get(f"/campaigns/{campaign_id}").text
     assert 'value="doc-background-artisan"' in creation
     assert "Artisan" in creation
@@ -242,8 +285,10 @@ def test_a_document_scan_adds_character_options_for_creation_and_level_up(
     assert any(option["id"] == "doc-feat-tested-talent" for option in options)
 
 
-def test_a_scan_keeps_ai_extracted_background_mechanics_and_feat_links(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+def test_index_keeps_extracted_background_mechanics_and_feat_links(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
@@ -299,10 +344,9 @@ def test_a_scan_keeps_ai_extracted_background_mechanics_and_feat_links(
             "description": "Choose one skill or tool and add your Proficiency Bonus to checks.",
         },
     ]
-    document_id = _add_document(client, campaign_id, _document_with_options(options))
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added 3" in page
+    _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    _wait_for_index(client, campaign_id)
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
         campaign = session.get(Campaign, campaign_id)
@@ -320,8 +364,9 @@ def test_a_scan_keeps_ai_extracted_background_mechanics_and_feat_links(
     assert "feature-choice-doc-background-guard-asi-scores-mode" in creation
 
 
-def test_a_document_with_no_options_is_still_a_charged_model_scan(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+def test_a_document_with_no_options_is_indexed_without_a_separate_charge(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
@@ -330,63 +375,168 @@ def test_a_document_with_no_options_is_still_a_charged_model_scan(
         "A monster entry explains statistics and tactics for the Game Master. " * 4
         + "\n# Appendix A: Animals\n\nA list of animals. "
     )
-    document_id = _add_document(client, campaign_id, text)
-    _set_price(app, "fake/scripted", 1)
-    user = _account(app)
-    credits.set_balance(app.state.engine, user.id, 20, reason="admin")
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added no new options" in page
-    assert "Charged 1 credit" in page
-    assert _account(app).credit_balance == 19
+    _add_document(client, campaign_id, text)
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["summary"] == "A source document."
+    assert entry["contents"] == ["other"]
+    assert entry["options"] == 0
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
         assert state.custom_content == {}
-        entry = session.exec(
-            select(CreditEntry).where(CreditEntry.reason == credits.DOCUMENT_SCAN_REASON)
-        ).one()
-    assert entry.delta == -1
+        assert (
+            session.exec(
+                select(CreditEntry).where(CreditEntry.reason == credits.DOCUMENT_SCAN_REASON)
+            ).all()
+            == []
+        )
+    assert _account(app).credit_balance == 0
 
 
-def test_a_scan_costs_one_reply_and_charges_the_owner(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+def test_automatic_indexing_shows_progress_then_makes_options_available(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
-    document_id = _add_document(client, campaign_id, _document_with_options(_options()))
-    _set_price(app, "fake/scripted", 1)
-    user = _account(app)
-    credits.set_balance(app.state.engine, user.id, 20, reason="admin")
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "Charged 1 credit" in page
-    assert _account(app).credit_balance == 19
+    gate = threading.Event()
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        if GLANCE_TOOL_NAME in names:
+            while not gate.is_set():
+                import asyncio
+
+                await asyncio.sleep(0.02)
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(
+                            {
+                                "summary": "A craft handbook.",
+                                "contents": ["character_option"],
+                                "entries": [
+                                    {
+                                        "title": "Artisan",
+                                        "kind": "character_option",
+                                        "excerpt": 1,
+                                    }
+                                ],
+                                "character_excerpts": [1],
+                            }
+                        ),
+                    ),
+                ),
+            )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps(
+                        {"options": [{"definition": option} for option in _options()]}
+                    ),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, _document_with_options())
+    deadline = time.monotonic() + 5
+    entry: dict = {}
+    while time.monotonic() < deadline:
+        payload = client.get(f"/campaigns/{campaign_id}/documents/status").json()
+        assert payload["active"] is True
+        entry = payload["documents"][0]
+        if entry["status"] == "working" and "Glancing" in entry["stage"]:
+            break
+        time.sleep(0.02)
+    assert entry["status"] == "working"
+    assert entry["stage"] == "Glancing over the document"
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "data-document-index-progress" in page
+    assert "Indexing source document" in page
+    assert "Glancing over the document" in page
+    assert "Scan for character options" not in page
+    gate.set()
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
+    assert payload["documents"][0]["options"] == 3
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert 'value="doc-background-artisan"' in page
+
+
+def test_a_failed_index_is_shown_and_can_be_retried(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+
+    async def failing(model: str, messages: list[dict], tools: list[dict] | None = None):
+        raise LLMError("the provider is unavailable")
+
+    fake.chat = failing  # type: ignore[method-assign]
+    document_id = _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "failed"
+    assert "the provider is unavailable" in entry["error"]
+    assert _state_index(app, campaign_id, document_id).error == "the provider is unavailable"
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "Indexing failed." in page
+    assert "Retry indexing" in page
+    assert "the provider is unavailable" in page
+
+    _script_index_provider(fake, _options(), selected=[1])
+    response = client.post(
+        f"/campaigns/{campaign_id}/documents/{document_id}/index",
+        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "Indexing options.md" in response.text
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 3
     with Session(app.state.engine) as session:
-        entry = session.exec(
-            select(CreditEntry).where(CreditEntry.reason == credits.DOCUMENT_SCAN_REASON)
-        ).one()
-    assert entry.delta == -1
-    assert "character option scan" in entry.note
+        state = load_state(session, campaign_id)
+    assert "template:doc-background-artisan" in state.custom_content
 
 
-def test_a_rescan_skips_options_already_in_the_campaign(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+def test_a_second_document_skips_options_already_in_the_campaign(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
-    document_id = _add_document(client, campaign_id, _document_with_options(_options()))
-    assert _scan(client, campaign_id, document_id)[0] == 200
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added no new options" in page
-    assert "Skipped 3" in page
+    _script_index_provider(fake, _options(), selected=[1])
+    _add_document(client, campaign_id, _document_with_options(), filename="one.md")
+    _wait_for_index(client, campaign_id)
+    _add_document(client, campaign_id, _document_with_options(), filename="two.md")
+    payload = _wait_for_index(client, campaign_id)
+    second = payload["documents"][1]
+    assert second["status"] == "ready"
+    assert second["options"] == 0
+    assert second["skipped"] == 3
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     assert len(state.custom_content) == 3
 
 
 def test_a_malformed_option_falls_back_to_a_minimal_valid_definition(
-    app: FastAPI, client_factory: Callable[[], TestClient]
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
@@ -411,13 +561,68 @@ def test_a_malformed_option_falls_back_to_a_minimal_valid_definition(
             "picks": {"not": "a list"},
         },
     ]
-    document_id = _add_document(client, campaign_id, _document_with_options(options))
-    status, _page = _scan(client, campaign_id, document_id)
-    assert status == 200
+    _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     assert "template:doc-background-broken" in state.custom_content
     assert "feature:doc-feat-broken" in state.custom_content
+
+
+def test_index_entries_are_stored_and_searchable_by_the_gm(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    _script_index_provider(
+        fake,
+        [],
+        summary="A small mill setting.",
+        contents=["place"],
+        entries=[
+            {
+                "title": "The Mill",
+                "kind": "place",
+                "excerpt": 1,
+                "summary": "A lantern-lit mill beside the river.",
+                "keywords": ["flour", "wheel"],
+            }
+        ],
+    )
+    document_id = _add_document(
+        client,
+        campaign_id,
+        "# The Mill\n\nA lantern burns in the mill window. Sacks of flour fill the loft.\n\n"
+        "The wheel turns slowly beside the river road, and millers carry grain inside.\n",
+    )
+    _wait_for_index(client, campaign_id)
+    index = _state_index(app, campaign_id, document_id)
+    assert index.ready
+    assert index.summary == "A small mill setting."
+    assert index.contents == ("place",)
+    assert index.entries[0].title == "The Mill"
+    assert index.entries[0].keywords == ("flour", "wheel")
+    tools = _DocTools(app, campaign_id)
+    listing = tools.list_documents()
+    document = listing["documents"][0]
+    assert document["summary"] == "A small mill setting."
+    assert document["contents"] == ["place"]
+    assert document["index"][0]["title"] == "The Mill"
+    found = tools.search_documents("flour")
+    assert found["index_matches"]
+    assert found["index_matches"][0]["title"] == "The Mill"
+    assert found["matches"]
+    assert found["matches"][0]["kind"] == "place"
+    assert found["matches"][0]["index_entry"] == "The Mill"
+    state_text = documents_service.state_text(
+        documents_service.document_summaries(app.state.engine, campaign_id)
+    )
+    assert "A small mill setting." in state_text
+    assert "place" in state_text
 
 
 def test_split_passages_covers_arbitrary_text_without_structure_assumptions():
@@ -597,7 +802,7 @@ def test_split_passages_treats_section_titles_as_hints_not_filters():
         ),
     ],
 )
-def test_document_scans_use_each_rulesets_own_character_model(
+def test_document_indexing_uses_each_rulesets_own_character_model(
     app: FastAPI,
     client_factory: Callable[[], TestClient],
     fake: FakeProvider,
@@ -612,15 +817,15 @@ def test_document_scans_use_each_rulesets_own_character_model(
     campaign_id = create_campaign_direct(
         client, world_template=world_template, rule_set=rule_set_id
     )
-    document_id = _add_document(client, campaign_id, _sample(sample), filename=sample)
-    calls = _script_scan_provider(fake, options)
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added" in page
+    calls = _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _sample(sample), filename=sample)
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     for key in expected_keys:
         assert key in state.custom_content
+    assert calls[0][1] == [GLANCE_TOOL_NAME]
     assert calls[-1][1] == [TOOL_NAME]
     system = calls[-1][0][0]["content"]
     user = calls[-1][0][1]["content"]
@@ -631,7 +836,7 @@ def test_document_scans_use_each_rulesets_own_character_model(
     assert any(marker in user for marker in markers)
 
 
-def test_a_large_document_lets_the_model_select_excerpts_to_extract(
+def test_a_large_document_is_glanced_indexed_and_only_selected_excerpts_are_extracted(
     app: FastAPI, client_factory: Callable[[], TestClient], fake: FakeProvider
 ):
     client = signed_in_client(client_factory)
@@ -643,7 +848,7 @@ def test_a_large_document_lets_the_model_select_excerpts_to_extract(
             else f"FILLER SEGMENT {index} "
         )
         + ("quiet road and empty hills " * 400)
-        for index in range(12)
+        for index in range(MAX_SCAN_CHUNKS + 1)
     ]
     text = "\n\n".join(paragraphs)
     passages = split_passages(text)
@@ -653,43 +858,450 @@ def test_a_large_document_lets_the_model_select_excerpts_to_extract(
         for passage in passages
         if "EMBER KIT" in text[passage.start : passage.end]
     )
+    calls = _script_index_provider(fake, _options(), selected=[selected])
     document_id = _add_document(client, campaign_id, text)
-    calls = _script_scan_provider(fake, _options(), selected=[selected])
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert "added 3" in page
-    assert calls[0][1] == [SELECT_TOOL_NAME]
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 3
+    assert calls[0][1] == [GLANCE_TOOL_NAME]
     assert calls[1][1] == [TOOL_NAME]
-    selection_system = calls[0][0][0]["content"]
-    selection_user = calls[0][0][1]["content"]
+    glance_system = calls[0][0][0]["content"]
+    glance_user = calls[0][0][1]["content"]
     extraction_user = calls[1][0][1]["content"]
-    assert "Template kinds available" in selection_system
-    assert "EMBER KIT" in selection_user
-    assert "FILLER SEGMENT" in selection_user
+    assert "Template kinds available" in glance_system
+    assert "EMBER KIT" in glance_user
+    assert "FILLER SEGMENT" in glance_user
     assert "EMBER KIT" in extraction_user
     assert "FILLER SEGMENT 0" not in extraction_user
+    index = _state_index(app, campaign_id, document_id)
+    excerpt = passages[selected - 1]
+    assert index.entries[0].offset == excerpt.start
+    assert index.entries[0].title == "Character options"
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert "template:doc-background-artisan" in state.custom_content
 
 
-def test_a_large_document_with_no_selected_excerpts_is_still_charged(
+def test_a_large_document_with_no_selected_excerpts_is_indexed_without_options(
     app: FastAPI, client_factory: Callable[[], TestClient], fake: FakeProvider
 ):
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
     text = "\n\n".join(
         f"FILLER SEGMENT {index} " + ("quiet road and empty hills " * 450)
-        for index in range(12)
+        for index in range(MAX_SCAN_CHUNKS + 1)
+    )
+    calls = _script_index_provider(
+        fake,
+        _options(),
+        selected=[],
+        summary="A long reference work with no playable options.",
+        contents=["lore"],
+        entries=[{"title": "Regional history", "kind": "lore", "excerpt": 2}],
     )
     document_id = _add_document(client, campaign_id, text)
-    _set_price(app, "fake/scripted", 1)
-    user = _account(app)
-    credits.set_balance(app.state.engine, user.id, 20, reason="admin")
-    calls = _script_scan_provider(fake, _options(), selected=[])
-    status, page = _scan(client, campaign_id, document_id)
-    assert status == 200
-    assert calls[0][1] == [SELECT_TOOL_NAME]
-    assert "found no excerpts" in page
-    assert "Charged 1 credit" in page
-    assert _account(app).credit_balance == 19
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["summary"] == "A long reference work with no playable options."
+    assert entry["options"] == 0
+    assert entry["topics"] == 1
+    assert calls[0][1] == [GLANCE_TOOL_NAME]
+    assert len(calls) == 1
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     assert state.custom_content == {}
+    index = _state_index(app, campaign_id, document_id)
+    assert index.ready
+    assert index.contents == ("lore",)
+    assert index.entries[0].title == "Regional history"
+    assert _account(app).credit_balance == 0
+
+
+def _artificer_options() -> list[dict]:
+    return [
+        {
+            "type": "table",
+            "id": "doc-table-skills-artificer",
+            "name": "Artificer Skills",
+            "options": [
+                "arcana",
+                "history",
+                "investigation",
+                "medicine",
+                "nature",
+                "perception",
+                "sleight_of_hand",
+            ],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-spellcasting",
+            "name": "Spellcasting",
+            "feature_type": "trait",
+            "tag": "class:artificer",
+            "rank": 1,
+            "description": "You cast Artificer spells using Intelligence.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-tinkers-magic",
+            "name": "Tinker's Magic",
+            "feature_type": "trait",
+            "tag": "class:artificer",
+            "rank": 1,
+            "description": "You can create tiny magic items.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-armor-training",
+            "name": "Armor Training",
+            "feature_type": "trait",
+            "tag": "class:artificer",
+            "rank": 1,
+            "description": "You gain training with light and medium armor, shields, and simple weapons.",
+            "armor_training": ["light", "medium", "shield"],
+            "weapon_training": ["simple"],
+            "tool_training": ["Thieves' Tools", "Tinker's Tools", "Artisan's Tools"],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-replicate-magic-item",
+            "name": "Replicate Magic Item",
+            "feature_type": "trait",
+            "tag": "class:artificer",
+            "rank": 2,
+            "description": "You can replicate a magic item plan you know.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist",
+            "name": "Alchemist",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "An Artificer subclass: craft magic elixirs and potions.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-experimental-elixir",
+            "name": "Experimental Elixir",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 3,
+            "description": "You can brew experimental elixirs.",
+        },
+        {
+            "type": "template",
+            "id": "doc-class-artificer",
+            "kind": "class",
+            "name": "Artificer",
+            "description": "A master of invention who channels magic through tools.",
+            "stats": {"hp": 7, "attack_bonus": 1},
+            "counters": {
+                "hit_dice": 1,
+                "slot_1": 2,
+                "cantrip_picks": 2,
+                "spell_picks": 2,
+            },
+            "features": [
+                "doc-feature-artificer-spellcasting",
+                "doc-feature-artificer-tinkers-magic",
+                "doc-feature-artificer-armor-training",
+            ],
+            "skill_picks": [
+                {
+                    "id": "class_skills",
+                    "count": 2,
+                    "table": "doc-table-skills-artificer",
+                    "max_level": 2,
+                }
+            ],
+            "tables": ["doc-table-skills-artificer"],
+            "grant": {
+                "options": [
+                    {
+                        "id": "a",
+                        "label": "A: tinker kit",
+                        "items": [
+                            "Dagger",
+                            "Thieves' Tools",
+                            "Tinker's Tools",
+                            "Dungeoneer's Pack",
+                        ],
+                        "equip": ["Studded Leather Armor"],
+                        "silver": 160,
+                    },
+                    {"id": "b", "label": "B: 150 GP", "silver": 1500},
+                ]
+            },
+            "progression": {
+                "hit_die": 8,
+                "saves": ["con", "int"],
+                "casting": "half",
+                "ability": "int",
+                "slot_table": "half",
+                "prepares_from_list": True,
+                "subclass_level": 3,
+                "asi_levels": [4, 8, 12, 16, 19],
+                "fighting_style_levels": [],
+                "expertise_levels": [],
+                "cantrips": [
+                    2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4
+                ],
+                "spells": [
+                    2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14
+                ],
+                "primary": ["int"],
+                "primary_any": False,
+                "multiclass_armor": ["light", "medium", "shield"],
+                "multiclass_skills": 1,
+                "multiclass_tools": ["Thieves' Tools", "Tinker's Tools"],
+                "subclasses": ["doc-feature-alchemist"],
+                "spell_list": {
+                    "0": ["Acid Splash", "Fire Bolt", "Prestidigitation"],
+                    "1": ["Cure Wounds", "Grease", "Detect Magic"],
+                },
+            },
+        },
+    ]
+
+
+def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    _script_index_provider(fake, _artificer_options(), selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 8
+    creation = client.get(f"/campaigns/{campaign_id}").text
+    assert 'value="doc-class-artificer"' in creation
+    assert "Artificer" in creation
+    fields = {
+        "stat-str": "8",
+        "stat-dex": "14",
+        "stat-con": "13",
+        "stat-int": "15",
+        "stat-wis": "12",
+        "stat-cha": "10",
+        "campaign-xp_rate": "Standard",
+        "template-species": "human",
+        "template-background": "soldier",
+        "template-class": "doc-class-artificer",
+        "pick-skill-class_skills-0": "arcana",
+        "pick-skill-class_skills-1": "investigation",
+        "grant-doc-class-artificer": "a",
+        "creation-pick-doc-class-artificer-cantrips-0": "spell-acid-splash",
+        "creation-pick-doc-class-artificer-cantrips-1": "spell-fire-bolt",
+        "creation-pick-doc-class-artificer-spells-0": "spell-cure-wounds",
+        "creation-pick-doc-class-artificer-spells-1": "spell-grease",
+        "feature-choice-background-asi-soldier-scores-0": "str",
+        "feature-choice-background-asi-soldier-scores-1": "dex",
+        "feature-choice-background-asi-soldier-scores-2": "con",
+    }
+    create_character_direct(client, campaign_id, name="Rook", fields=fields)
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+        campaign = session.get(Campaign, campaign_id)
+        assert campaign is not None
+        rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+    character = state.characters["rook"]
+    spec = rules.character
+    assert character.templates["class"] == "doc-class-artificer"
+    assert rules.character.templates["doc-class-artificer"].tables == ()
+    assert character.stats["hp"] == 8 + character.modifier(spec, "con")
+    assert spec.skill_level(character.skills, "arcana") >= 2
+    assert spec.skill_level(character.skills, "investigation") == 2
+    assert "doc-feature-artificer-spellcasting" in character.features
+    assert "doc-feature-artificer-tinkers-magic" in character.features
+    assert "doc-feature-artificer-armor-training" in character.features
+    assert "spell-acid-splash" in character.features
+    assert "spell-fire-bolt" in character.features
+    assert "spell-cure-wounds" in character.features
+    assert "spell-grease" in character.features
+    assert character.counters["slot_1"] == 2
+    progression = rules.rule_data["progression"]
+    assert dnd_srd_2024._save_bonus(character, spec, progression, "con") == (
+        character.modifier(spec, "con") + 2
+    )
+    assert dnd_srd_2024._save_bonus(character, spec, progression, "int") == (
+        character.modifier(spec, "int") + 2
+    )
+    assert dnd_srd_2024._save_bonus(character, spec, progression, "str") == (
+        character.modifier(spec, "str")
+    )
+    carried = {item.name for item in character.items}
+    assert {"Dagger", "Thieves' Tools", "Tinker's Tools", "Dungeoneer's Pack"} <= carried
+    assert character.equipped_armor == "Studded Leather Armor"
+    assert character.currency.get("silver", 0) >= 160
+    assert "doc-feature-artificer-replicate-magic-item" not in character.features
+    close_opening(client, campaign_id)
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+        campaign = session.get(Campaign, campaign_id)
+        assert campaign is not None
+        rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+        world = custom_content.effective_world_content(
+            app.state.content, campaign, state, rules
+        )
+    ctx = level_up.tool_context(app.state.engine, campaign_id, rules, world)
+    tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
+    tools.adjust_counter("Rook", "xp", 300)
+    dnd_srd_2024.apply_level_up("Rook", ctx)
+    with Session(app.state.engine) as session:
+        promoted = load_state(session, campaign_id).characters["rook"]
+    assert "doc-feature-artificer-replicate-magic-item" in promoted.features
+    tools.adjust_counter("Rook", "xp", 600)
+    dnd_srd_2024.apply_level_up("Rook", ctx)
+    options = dnd_srd_2024.subclass_options("Rook", None, ctx)
+    assert any(option["id"] == "doc-feature-alchemist" for option in options)
+
+
+def test_extracted_feat_picks_drop_unknown_model_keys(
+    app: FastAPI, client_factory: Callable[[], TestClient], fake: FakeProvider
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    options = [
+        {
+            "type": "feature",
+            "id": "doc-feature-marked-origin",
+            "name": "Marked Origin",
+            "feature_type": "feat",
+            "tag": "origin",
+            "rank": 1,
+            "description": "You carry a dragonmark.",
+        },
+        {
+            "type": "template",
+            "id": "doc-species-marked",
+            "kind": "species",
+            "name": "Marked",
+            "description": "A marked people.",
+            "feat_picks": [
+                {
+                    "id": "origin",
+                    "count": 1,
+                    "feature_type": "feat",
+                    "tags": ["origin"],
+                    "label": "Origin feat",
+                }
+            ],
+        },
+    ]
+    _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 2
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert "label" not in state.custom_content["template:doc-species-marked"]["feat_picks"][0]
+    assert state.custom_content["template:doc-species-marked"]["feat_picks"][0]["id"] == "origin"
+
+
+def test_indexed_table_definitions_supply_template_skill_picks(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    options = [
+        {
+            "type": "table",
+            "id": "doc-skills-artificer",
+            "name": "Artificer Skills",
+            "options": [
+                "arcana",
+                "history",
+                "investigation",
+                "medicine",
+                "nature",
+                "perception",
+                "sleight_of_hand",
+            ],
+        },
+        {
+            "type": "template",
+            "id": "doc-background-tinker",
+            "kind": "background",
+            "name": "Tinker",
+            "description": "You learned a trade in a crowded workshop.",
+            "skill_picks": [
+                {
+                    "id": "tinker_skills",
+                    "count": 1,
+                    "table": "doc-skills-artificer",
+                    "max_level": 2,
+                }
+            ],
+        },
+    ]
+    _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 2
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+        campaign = session.get(Campaign, campaign_id)
+        assert campaign is not None
+        rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+    assert "table:doc-skills-artificer" in state.custom_content
+    table = rules.character.tables["doc-skills-artificer"]
+    assert {option.value for option in table} >= {"arcana", "history", "sleight_of_hand"}
+    template = rules.character.templates["doc-background-tinker"]
+    assert template.skill_picks[0].table == "doc-skills-artificer"
+    assert template.skill_picks[0].count == 1
+    creation = client.get(f"/campaigns/{campaign_id}").text
+    assert 'value="doc-background-tinker"' in creation
+
+
+def test_a_legacy_document_without_an_index_is_indexed_when_the_page_opens(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    text = (
+        "# Old Options\n\n"
+        + ("A shipwright chooses timber carefully and keeps the yard in order. " * 4)
+        + "\n"
+    )
+    from cygnusloom.db.models import utcnow
+
+    with Session(app.state.engine) as session:
+        row = CampaignDocument(
+            campaign_id=campaign_id,
+            name="old-options.md",
+            kind="markdown",
+            characters=len(text),
+            credits=0,
+            text=text,
+            sections="[]",
+            index_data="",
+            created_at=utcnow(),
+        )
+        session.add(row)
+        session.commit()
+        document_id = row.id or 0
+    assert _state_index(app, campaign_id, document_id).ready is False
+    page = client.get(f"/campaigns/{campaign_id}")
+    assert page.status_code == 200
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["indexed"] is True
+    assert entry["summary"] == "A source document."
+    assert _state_index(app, campaign_id, document_id).ready

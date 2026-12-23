@@ -4942,6 +4942,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "icon",
             "looks_like",
             "order",
+            "progression",
         }
     ),
 }

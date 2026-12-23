@@ -128,8 +128,9 @@ def export_campaign(engine: Engine, owner_id: int, campaign_id: int) -> tuple[st
         tones = []
     if not isinstance(tones, list):
         tones = []
-    source_documents = [
-        {
+    source_documents = []
+    for row in document_rows:
+        exported: dict[str, Any] = {
             "name": row.name,
             "kind": row.kind,
             "characters": row.characters,
@@ -137,8 +138,10 @@ def export_campaign(engine: Engine, owner_id: int, campaign_id: int) -> tuple[st
             "text": row.text,
             "created_at": as_utc(row.created_at).isoformat(),
         }
-        for row in document_rows
-    ]
+        index = documents_service.document_index(row)
+        if index.ready or index.error:
+            exported["index"] = index.as_dict()
+        source_documents.append(exported)
     document = {
         "format": EXPORT_FORMAT,
         "version": EXPORT_VERSION,
@@ -292,8 +295,10 @@ def import_campaign(
                 row.payload = json.dumps(entry.payload, ensure_ascii=False, separators=(",", ":"))
                 db.add(row)
         db.flush()
-        for document_name, prepared in source_documents:
-            documents_service.store_document(db, campaign.id, prepared, document_name)
+        for document_name, prepared, index_data in source_documents:
+            documents_service.store_document(
+                db, campaign.id, prepared, document_name, index_data
+            )
         state = None
         if not opaque:
             try:
@@ -409,7 +414,7 @@ def _read_document(
 
 def _read_exported_documents(
     document: dict[str, Any],
-) -> list[tuple[str, documents_service.DocumentText]]:
+) -> list[tuple[str, documents_service.DocumentText, str]]:
     """The source documents an export carries, such as the adventure the campaign was built
     from. They are optional: an older export has none."""
     raw = document.get("documents", [])
@@ -419,7 +424,7 @@ def _read_exported_documents(
         raise InvalidInput("the campaign's source documents must be a list")
     if len(raw) > MAX_EXPORTED_DOCUMENTS:
         raise InvalidInput(f"the campaign has more than {MAX_EXPORTED_DOCUMENTS} source documents")
-    exported: list[tuple[str, documents_service.DocumentText]] = []
+    exported: list[tuple[str, documents_service.DocumentText, str]] = []
     for entry in raw:
         if not isinstance(entry, dict):
             raise InvalidInput("a source document must be an object")
@@ -432,7 +437,13 @@ def _read_exported_documents(
             entry.get("sections"),
             entry.get("pages", 0),
         )
-        exported.append((documents_service.document_name(name), prepared))
+        index_data = ""
+        raw_index = entry.get("index")
+        if isinstance(raw_index, dict):
+            index = documents_service.parse_document_index(json.dumps(raw_index))
+            if index.ready or index.error:
+                index_data = documents_service.index_json(index)
+        exported.append((documents_service.document_name(name), prepared, index_data))
     return exported
 
 

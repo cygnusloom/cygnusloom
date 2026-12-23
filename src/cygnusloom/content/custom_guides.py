@@ -601,7 +601,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "tables",
                 "string[]",
-                "Table ids this template uses; every id must exist in the rule set.",
+                "Table ids whose options the player chooses as creation fields; every id "
+                "must exist in the rule set. Do not list reference tables or tables "
+                "already used by `skill_picks` or `feat_picks`.",
             ),
             _opt("names", "string[]", "Suggested character names for this template."),
             _opt(
@@ -637,6 +639,13 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "string",
                 "Another icon id or definition id whose looks this template borrows.",
             ),
+            _opt(
+                "progression",
+                "object",
+                "Rule-set-specific progression data for a class template, such as a "
+                "class's hit die, saves, spellcasting, level tables, spell list, and "
+                "subclass list. Rule sets that do not read it ignore it.",
+            ),
         ],
         {
             "type": "template",
@@ -658,8 +667,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "A template is what the creation screen lists under its `kind`; standard and "
             "custom templates of the same kind appear together. A `background` or `species` "
             "template is immediately playable. A `class` template also needs the rule set's "
-            "level progression to grant its levels; do not invent a class for a rule set "
-            "whose progression is fixed.",
+            "level progression to grant its levels; when the rule set reads `progression`, "
+            "fill that object as the rule set's context describes. A rule set without such "
+            "progression data cannot advance a new class.",
             "Every feature in `features` must already exist or be imported in the same "
             "batch. Because feature grants are validated together, an option's custom trait "
             "features can be defined in the same JSON patch or document scan as the template "

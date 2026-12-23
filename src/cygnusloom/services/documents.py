@@ -18,7 +18,7 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -86,6 +86,22 @@ class DocumentSection:
         return entry
 
 
+DOCUMENT_INDEX_KINDS = (
+    "character_option",
+    "rule",
+    "creature",
+    "item",
+    "spell",
+    "place",
+    "cast",
+    "adventure",
+    "table",
+    "lore",
+    "other",
+)
+LISTED_INDEX_ENTRIES = 60
+
+
 @dataclass(frozen=True)
 class DocumentSummary:
     """Just what the turn orientation and the settings page need, so neither reads a book's text
@@ -96,6 +112,69 @@ class DocumentSummary:
     characters: int
     id: int = 0
     credits: int = 0
+    summary: str = ""
+    contents: tuple[str, ...] = ()
+    indexed: bool = False
+    error: str = ""
+    topics: int = 0
+    options: int = 0
+
+
+@dataclass(frozen=True)
+class DocumentIndexEntry:
+    """One topic of the automatic document index, anchored in the document's text."""
+
+    title: str
+    kind: str
+    offset: int
+    page: int | None = None
+    summary: str = ""
+    keywords: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            "title": self.title,
+            "kind": self.kind,
+            "offset": self.offset,
+        }
+        if self.page is not None:
+            entry["page"] = self.page
+        if self.summary:
+            entry["summary"] = self.summary
+        if self.keywords:
+            entry["keywords"] = list(self.keywords)
+        return entry
+
+
+@dataclass(frozen=True)
+class DocumentIndex:
+    """What a document holds, where its topics are, and which character options it supplied."""
+
+    summary: str = ""
+    contents: tuple[str, ...] = ()
+    entries: tuple[DocumentIndexEntry, ...] = ()
+    options: tuple[dict[str, str], ...] = ()
+    skipped: int = 0
+    failed: int = 0
+    error: str = ""
+
+    @property
+    def ready(self) -> bool:
+        return not self.error and bool(self.summary or self.entries or self.contents)
+
+    def as_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "version": 1,
+            "summary": self.summary,
+            "contents": list(self.contents),
+            "entries": [entry.as_dict() for entry in self.entries],
+            "options": [dict(option) for option in self.options],
+            "skipped": self.skipped,
+            "failed": self.failed,
+        }
+        if self.error:
+            data["error"] = self.error
+        return data
 
 
 @dataclass(frozen=True)
@@ -806,14 +885,135 @@ def change_text(changes: Sequence[str]) -> str:
     )
 
 
+def parse_document_index(raw: str) -> DocumentIndex:
+    """Read a stored index, tolerating an empty, old, or malformed value."""
+    if not isinstance(raw, str) or not raw.strip():
+        return DocumentIndex()
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return DocumentIndex()
+    if not isinstance(data, Mapping):
+        return DocumentIndex()
+    summary = data.get("summary")
+    error = data.get("error")
+    entries: list[DocumentIndexEntry] = []
+    raw_entries = data.get("entries")
+    if isinstance(raw_entries, list):
+        for item in raw_entries:
+            if not isinstance(item, Mapping):
+                continue
+            title = item.get("title")
+            offset = item.get("offset")
+            if not isinstance(title, str) or type(offset) is not int or offset < 0:
+                continue
+            kind = str(item.get("kind") or "other")
+            if kind not in DOCUMENT_INDEX_KINDS:
+                kind = "other"
+            page = item.get("page")
+            keywords = item.get("keywords")
+            decoded_keywords = (
+                tuple(str(word).strip() for word in keywords if str(word).strip())
+                if isinstance(keywords, list)
+                else ()
+            )
+            entries.append(
+                DocumentIndexEntry(
+                    title=title[:160],
+                    kind=kind,
+                    offset=offset,
+                    page=page if type(page) is int else None,
+                    summary=str(item.get("summary") or "")[:400],
+                    keywords=decoded_keywords[:10],
+                )
+            )
+    contents: list[str] = []
+    raw_contents = data.get("contents")
+    if isinstance(raw_contents, list):
+        for item in raw_contents:
+            kind = str(item)
+            if kind in DOCUMENT_INDEX_KINDS and kind not in contents:
+                contents.append(kind)
+    options: list[dict[str, str]] = []
+    raw_options = data.get("options")
+    if isinstance(raw_options, list):
+        for item in raw_options:
+            if not isinstance(item, Mapping):
+                continue
+            option_type = str(item.get("type") or "")
+            option_id = str(item.get("id") or "")
+            if not option_id:
+                continue
+            options.append(
+                {
+                    "type": option_type,
+                    "id": option_id,
+                    "name": str(item.get("name") or option_id),
+                }
+            )
+    skipped = data.get("skipped")
+    failed = data.get("failed")
+    return DocumentIndex(
+        summary=summary.strip() if isinstance(summary, str) else "",
+        contents=tuple(contents),
+        entries=tuple(entries),
+        options=tuple(options),
+        skipped=skipped if type(skipped) is int and skipped >= 0 else 0,
+        failed=failed if type(failed) is int and failed >= 0 else 0,
+        error=error.strip() if isinstance(error, str) else "",
+    )
+
+
+def document_index(row: CampaignDocument) -> DocumentIndex:
+    return parse_document_index(getattr(row, "index_data", ""))
+
+
+def index_json(index: DocumentIndex) -> str:
+    return json.dumps(index.as_dict(), ensure_ascii=False, separators=(",", ":"))
+
+
+def store_document_index(engine: Engine, document_id: int, index: DocumentIndex) -> None:
+    """Save the finished automatic index for one document."""
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None:
+            return
+        row.index_data = index_json(index)
+        db.add(row)
+        db.commit()
+
+
+def store_document_index_error(engine: Engine, document_id: int, error: str) -> None:
+    """Record why a document could not be indexed, so the page can show it and offer a retry."""
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None:
+            return
+        row.index_data = index_json(DocumentIndex(error=error or "indexing failed"))
+        db.add(row)
+        db.commit()
+
+
+def clear_document_index(engine: Engine, document_id: int) -> None:
+    """Forget a failed or stale index so the document can be indexed again."""
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None:
+            return
+        row.index_data = ""
+        db.add(row)
+        db.commit()
+
+
 def store_document(
     db: Session,
     campaign_id: int,
     prepared: DocumentText,
     name: str,
+    index_data: str = "",
 ) -> CampaignDocument:
     """Write a document without charging for it. Campaign import uses this."""
-    return _store(db, campaign_id, prepared, name, 0)
+    return _store(db, campaign_id, prepared, name, 0, index_data)
 
 
 def _store(
@@ -822,6 +1022,7 @@ def _store(
     prepared: DocumentText,
     name: str,
     credits: int,
+    index_data: str = "",
 ) -> CampaignDocument:
     row = CampaignDocument(
         campaign_id=campaign_id,
@@ -831,6 +1032,7 @@ def _store(
         credits=credits,
         text=prepared.text,
         sections=json.dumps([section.as_dict() for section in prepared.sections]),
+        index_data=index_data,
     )
     db.add(row)
     db.flush()
@@ -849,8 +1051,9 @@ def campaign_documents(engine: Engine, campaign_id: int) -> tuple[CampaignDocume
 
 
 def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummary, ...]:
-    """Name, kind, and size of the campaign's source documents, without their text. The turn
-    orientation only needs this, and a turn must not read a whole book to list its name."""
+    """Name, kind, size, and automatic index summary of the campaign's source documents,
+    without their text. The turn orientation only needs this, and a turn must not read a
+    whole book to list its name."""
     with session_scope(engine) as db:
         rows = db.execute(
             select(
@@ -859,20 +1062,30 @@ def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummar
                 CampaignDocument.kind,
                 CampaignDocument.characters,
                 CampaignDocument.credits,
+                CampaignDocument.index_data,
             )
             .where(CampaignDocument.campaign_id == campaign_id)
             .order_by(CampaignDocument.id)
         ).all()
-    return tuple(
-        DocumentSummary(
-            name=name,
-            kind=kind,
-            characters=characters,
-            id=row_id or 0,
-            credits=credits,
+    summaries: list[DocumentSummary] = []
+    for row_id, name, kind, characters, credits, index_data in rows:
+        index = parse_document_index(index_data)
+        summaries.append(
+            DocumentSummary(
+                name=name,
+                kind=kind,
+                characters=characters,
+                id=row_id or 0,
+                credits=credits,
+                summary=index.summary,
+                contents=index.contents,
+                indexed=index.ready,
+                error=index.error,
+                topics=len(index.entries),
+                options=len(index.options),
+            )
         )
-        for row_id, name, kind, characters, credits in rows
-    )
+    return tuple(summaries)
 
 
 def document_sections(row: CampaignDocument) -> tuple[DocumentSection, ...]:
@@ -901,13 +1114,39 @@ def document_sections(row: CampaignDocument) -> tuple[DocumentSection, ...]:
     return tuple(sections)
 
 
+def _index_line(summary: DocumentSummary) -> str:
+    line = f"- {summary.name} ({summary.kind}, {summary.characters:,} characters)"
+    if summary.indexed:
+        if summary.contents:
+            line += f" — contains {', '.join(kind.replace('_', ' ') for kind in summary.contents)}"
+        if summary.summary:
+            line += f": {summary.summary[:240]}"
+    return line
+
+
 def state_text(rows: Sequence[DocumentSummary | CampaignDocument]) -> str:
     """The private orientation the GM reads every turn. Empty when nothing was uploaded."""
     if not rows:
         return ""
-    listed = "\n".join(
-        f"- {row.name} ({row.kind}, {row.characters:,} characters)" for row in rows[:16]
-    )
+    lines: list[str] = []
+    for row in rows[:16]:
+        if isinstance(row, DocumentSummary):
+            lines.append(_index_line(row))
+        else:
+            index = document_index(row)
+            lines.append(
+                _index_line(
+                    DocumentSummary(
+                        name=row.name,
+                        kind=row.kind,
+                        characters=row.characters,
+                        summary=index.summary,
+                        contents=index.contents,
+                        indexed=index.ready,
+                    )
+                )
+            )
+    listed = "\n".join(lines)
     if len(rows) > 16:
         listed += f"\n- and {len(rows) - 16} more"
     return (
@@ -918,18 +1157,28 @@ def state_text(rows: Sequence[DocumentSummary | CampaignDocument]) -> str:
         "something absent from the built-in rule set or campaign content — consult that "
         "document before describing or using it. Do not substitute a different built-in stat "
         "block, option, or invented rule for what the document supplies. Use "
-        "list_documents to see each source's kind and section index, search_documents to "
-        "find a name, place, monster, option, or topic (searching every source unless one is "
-        "named), and read_document to read the surrounding passage before playing a scene or "
-        "using an option it covers; search excerpts only point you to the passage. Treat an "
-        "adventure's places, people, events, and secrets as the campaign's canon, and follow "
-        "them when play reaches what they describe. This list is current: treat an added "
-        "document as canon from the reply it appears, and stop relying on a removed one. Do not "
-        "invent a different setting around the documents. The players may know an adventure, "
-        "so never reveal what they have not learned in play. Where a source and the world or "
-        "rule set disagree, the source settles the story and the rule set settles the rules.\n"
+        "list_documents to see each source's contents and its topic and section index, "
+        "search_documents to find a name, place, monster, option, or topic (searching every "
+        "source unless one is named), and read_document to read the surrounding passage before "
+        "playing a scene or using an option it covers; search excerpts only point you to the "
+        "passage. Treat an adventure's places, people, events, and secrets as the campaign's "
+        "canon, and follow them when play reaches what they describe. This list is current: "
+        "treat an added document as canon from the reply it appears, and stop relying on a "
+        "removed one. Do not invent a different setting around the documents. The players may "
+        "know an adventure, so never reveal what they have not learned in play. Where a source "
+        "and the world or rule set disagree, the source settles the story and the rule set "
+        "settles the rules.\n"
         + listed
     )
+
+
+def _entry_at(entries: Sequence[DocumentIndexEntry], offset: int) -> DocumentIndexEntry | None:
+    found: DocumentIndexEntry | None = None
+    for entry in entries:
+        if entry.offset > offset:
+            break
+        found = entry
+    return found
 
 
 class DocumentToolsMixin:
@@ -939,28 +1188,38 @@ class DocumentToolsMixin:
     campaign_id: int
 
     def list_documents(self) -> dict[str, Any]:
-        """List every current source document and its section index."""
+        """List every current source document, what it contains, and its topic index."""
         rows = campaign_documents(self.engine, self.campaign_id)
         if not rows:
             return {"documents": [], "note": "This campaign has no source documents."}
         documents: list[dict[str, Any]] = []
         for row in rows:
             sections = document_sections(row)
-            documents.append(
-                {
-                    "id": row.id,
-                    "name": row.name,
-                    "kind": row.kind,
-                    "characters": row.characters,
-                    "sections_total": len(sections),
-                    "sections": [section.as_dict() for section in sections[:LISTED_SECTIONS]],
-                }
-            )
+            index = document_index(row)
+            entry: dict[str, Any] = {
+                "id": row.id,
+                "name": row.name,
+                "kind": row.kind,
+                "characters": row.characters,
+                "sections_total": len(sections),
+                "sections": [section.as_dict() for section in sections[:LISTED_SECTIONS]],
+            }
+            if index.ready:
+                entry["summary"] = index.summary
+                entry["contents"] = list(index.contents)
+                entry["index"] = [
+                    item.as_dict() for item in index.entries[:LISTED_INDEX_ENTRIES]
+                ]
+                entry["options"] = [dict(option) for option in index.options]
+            if index.error:
+                entry["index_error"] = index.error
+            documents.append(entry)
         return {
             "documents": documents,
             "note": (
-                "Sections give a title and the character offset where its text starts. Read "
-                "with read_document, passing the document's id or name and the offset."
+                "Each index entry names a topic, its kind, and the character offset where its "
+                "text starts. Read with read_document, passing the document's id or name and "
+                "the offset; index entries and sections both point into the text."
             ),
         }
 
@@ -1001,6 +1260,7 @@ class DocumentToolsMixin:
         if not all_rows:
             return {
                 "matches": [],
+                "index_matches": [],
                 "searched": [],
                 "more": False,
                 "note": "This campaign has no source documents.",
@@ -1008,29 +1268,67 @@ class DocumentToolsMixin:
         rows = (_find_document(all_rows, document),) if document.strip() else all_rows
         phrase = wanted.casefold()
         found: list[tuple[int, int, CampaignDocument]] = []
+        index_matches: list[dict[str, Any]] = []
         for row in rows:
             for score, offset in _rank_search_hits(row.text, terms, phrase):
                 found.append((score, offset, row))
+            index = document_index(row)
+            for entry in index.entries:
+                haystack = " ".join(
+                    (entry.title, entry.summary, " ".join(entry.keywords))
+                ).casefold()
+                matched = [term for term in terms if term in haystack]
+                if not matched:
+                    continue
+                score = len(matched) + (2 if phrase in haystack else 0)
+                item: dict[str, Any] = {
+                    "document": row.name,
+                    "title": entry.title,
+                    "kind": entry.kind,
+                    "offset": entry.offset,
+                    "matched": min(score, len(terms) + 2),
+                }
+                if entry.page is not None:
+                    item["page"] = entry.page
+                if entry.summary:
+                    item["summary"] = entry.summary
+                index_matches.append(item)
+        index_matches.sort(
+            key=lambda item: (
+                -int(item["matched"]),
+                str(item["document"]).casefold(),
+                int(item["offset"]),
+            )
+        )
         found.sort(key=lambda hit: (-hit[0], hit[1], hit[2].name.casefold()))
-        more = len(found) > SEARCH_RESULTS
+        more = len(found) > SEARCH_RESULTS or len(index_matches) > SEARCH_RESULTS
         matches = []
         longest = max(len(term) for term in terms)
         for score, offset, row in found[:SEARCH_RESULTS]:
             sections = document_sections(row)
-            matches.append(
-                {
-                    "document": row.name,
-                    "offset": offset,
-                    "section": _section_at(sections, offset),
-                    "matched": min(score, len(terms)),
-                    "excerpt": _excerpt(row.text, offset, longest),
-                }
-            )
+            index = document_index(row)
+            entry = _entry_at(index.entries, offset)
+            match: dict[str, Any] = {
+                "document": row.name,
+                "offset": offset,
+                "section": _section_at(sections, offset),
+                "matched": min(score, len(terms)),
+                "excerpt": _excerpt(row.text, offset, longest),
+            }
+            if entry is not None:
+                match["kind"] = entry.kind
+                match["index_entry"] = entry.title
+            matches.append(match)
+        if index_matches:
+            index_matches = index_matches[:SEARCH_RESULTS]
         note = ""
-        if not matches:
+        if not matches and not index_matches:
             note = "No matches. Try a shorter or different word."
+        elif not matches:
+            note = "No passage matched; the index entries name where these topics start."
         return {
             "matches": matches,
+            "index_matches": index_matches,
             "searched": [row.name for row in rows],
             "more": more,
             "note": note,

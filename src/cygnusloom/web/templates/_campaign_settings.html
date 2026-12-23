@@ -1,4 +1,4 @@
-{% from "macros.html" import confirm_value, document_upload_status, optional_panel %}
+{% from "macros.html" import confirm_value, document_index_state, document_upload_status, optional_panel %}
 <section class="view settings-page" id="view-settings" data-view="settings" aria-labelledby="settings-title" hidden>
   <h2 id="settings-title">Settings</h2>
   <section class="settings-section" aria-labelledby="settings-view-title">
@@ -124,20 +124,17 @@
   {% if source_documents is defined %}
   <section class="settings-section" aria-labelledby="settings-documents-title">
     <h3 id="settings-documents-title">Source documents</h3>
-    <p class="muted">Adventures, character options, setting guides, bestiaries, and other reference documents the GM can search and read. Changes take effect on the next GM reply.</p>
-    {% if source_documents %}
+    <p class="muted">Adventures, character options, setting guides, bestiaries, and other reference documents the GM can search and read. Every uploaded document is glanced over automatically: the model summarizes it, indexes its topics, and extracts its character options, which are included in the upload price. Changes take effect on the next GM reply.</p>
+    {% if document_views %}
     <ul class="source-document-list">
-      {% for document in source_documents %}
-      <li class="source-document-row">
+      {% for document in document_views %}
+      <li class="source-document-row{% if document.active %} is-indexing{% endif %}">
         <div class="source-document-info">
           <strong>{{ document.name }}</strong>
           <span class="muted">{{ document.kind }} · {{ "{:,}".format(document.characters) }} characters{% if document.credits %} · {{ document.credits }} credit{{ "" if document.credits == 1 else "s" }}{% endif %}</span>
+          {{ document_index_state(document, campaign, csrf_token) }}
         </div>
         <div class="source-document-actions">
-          <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/scan">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="secondary" title="Extract validated character options from this document.{% if document_scan_price %} Costs {{ document_scan_price }} credit{{ '' if document_scan_price == 1 else 's' }}.{% else %} Free.{% endif %}">Scan for character options</button>
-          </form>
           <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/remove">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="secondary">Remove</button>
@@ -146,7 +143,6 @@
       </li>
       {% endfor %}
     </ul>
-    <p class="muted">Scanning has the campaign's AI model interpret the document and add validated character options to this campaign, whatever layout or terminology the source uses. Existing options are skipped.{% if not single_player %} A scan costs {% if document_scan_price %}{{ document_scan_price }} credit{{ "" if document_scan_price == 1 else "s" }}{% else %}nothing{% endif %} for this campaign's model.{% endif %}</p>
     {% else %}
     <p class="muted">This campaign has no source documents yet.</p>
     {% endif %}

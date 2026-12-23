@@ -481,6 +481,7 @@
       current.innerHTML = freshMarkup;
       window.initWorkspace?.(current);
       window.initMapViews?.(current);
+      window.initDocumentUploads?.(current);
     }
     if (playChanged) window.initWorkspace?.(currentPlay);
     if (consoleState) {

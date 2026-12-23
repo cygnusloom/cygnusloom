@@ -287,7 +287,7 @@ def test_a_legacy_long_revision_id_is_rewritten(tmp_path, monkeypatch):
         version = connection.execute(
             sa.text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-    assert version == "0025_document_pricing_hybrid"
+    assert version == "0026_campaign_document_index"
     campaign_columns = {
         column["name"] for column in inspect(make_engine(url)).get_columns("campaign")
     }
@@ -296,6 +296,11 @@ def test_a_legacy_long_revision_id_is_rewritten(tmp_path, monkeypatch):
     user_columns = {column["name"] for column in inspect(make_engine(url)).get_columns("user")}
     assert "show_internal_thinking" in user_columns
     assert "campaign_document" in inspect(make_engine(url)).get_table_names()
+    document_columns = {
+        column["name"]
+        for column in inspect(make_engine(url)).get_columns("campaign_document")
+    }
+    assert "index_data" in document_columns
 
 
 def test_upgrading_from_0011_applies_the_shortened_0012(tmp_path, monkeypatch):

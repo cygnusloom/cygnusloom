@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from urllib.parse import quote
@@ -29,6 +30,7 @@ from cygnusloom.web.admin import router as admin_router
 from cygnusloom.web.campaigns import router as campaigns_router
 from cygnusloom.web.compendium import router as compendium_router
 from cygnusloom.web.desktop import router as desktop_router
+from cygnusloom.web.document_jobs import DocumentJobRegistry
 from cygnusloom.web.rendering import render
 from cygnusloom.web.setup import router as setup_router
 from cygnusloom.web.sharing import router as sharing_router
@@ -70,6 +72,7 @@ def create_app(
     app.state.limiter = RateLimiter()
     app.state.typing = TypingRegistry()
     app.state.turn_jobs = TurnJobRegistry()
+    app.state.document_jobs = DocumentJobRegistry()
     app.state.oidc = (
         None
         if settings.single_player
@@ -91,6 +94,9 @@ def create_app(
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
+        # Document indexing tasks live on the app's event loop, so sync routes rendered in the
+        # threadpool can schedule them through the registry.
+        request.app.state.document_jobs.bind_loop(asyncio.get_running_loop())
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")

@@ -84,6 +84,13 @@ class FakeProvider:
         journal_start = _journal_start(messages)
         if journal_start is not None:
             return _journal(messages, journal_start)
+        # Unscripted source-document indexing gets a minimal valid answer so ordinary tests
+        # that upload a document do not fail the background job. A document carrying a
+        # __FAKE__ directive still gets its scripted extraction.
+        if _latest_directive(messages) is None:
+            document_reply = _document_tool_reply(tools)
+            if document_reply is not None:
+                return document_reply
         return _respond(messages, decision=True)
 
     async def stream(
@@ -99,6 +106,40 @@ class FakeProvider:
         for piece in _WORDS.findall(reply.text):
             yield TextDelta(piece)
         yield reply
+
+
+def _document_tool_reply(tools: list[dict[str, Any]] | None) -> ChatReply | None:
+    """A minimal automatic-index or extraction reply for an unscripted fake document job."""
+    names = {spec["function"]["name"] for spec in tools or []}
+    if "submit_document_index" in names:
+        arguments = {
+            "summary": "A source document.",
+            "contents": ["other"],
+            "entries": [{"title": "Document", "kind": "other", "excerpt": 1}],
+            "character_excerpts": [],
+        }
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="fake-document-index",
+                    name="submit_document_index",
+                    arguments=json.dumps(arguments),
+                ),
+            ),
+        )
+    if "submit_character_options" in names:
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="fake-document-options",
+                    name="submit_character_options",
+                    arguments=json.dumps({"options": []}),
+                ),
+            ),
+        )
+    return None
 
 
 def _is_speech(messages: list[dict[str, Any]]) -> bool:

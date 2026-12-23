@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import document_index_progress %}
 {% block body_class %}workspace-page{% endblock %}
 {% block content %}
 <div class="shell">
@@ -19,6 +20,7 @@
     {% block sidebar_extra %}{% endblock %}
   </nav>
   <div class="views">
+    {% if document_views is defined %}{{ document_index_progress(document_views, campaign) }}{% endif %}
 {% block play %}{% endblock %}
 {% include "_campaign_views.html" %}
   </div>

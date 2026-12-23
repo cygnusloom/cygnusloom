@@ -11,6 +11,7 @@ level are also handled here from the validated ``progression`` rule data.
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -185,6 +186,14 @@ class DndSubclass:
     always_prepared: bool = False
     # Circle of the Land spell tables, keyed by land name and then class level.
     land_spells: Mapping[str, Mapping[int, tuple[str, ...]]] = field(default_factory=dict)
+    # The feature id the character learns to mark this subclass; bundled subclasses use
+    # `subclass-{id}` while custom extracted subclasses use their own marker feature id.
+    marker: str = ""
+
+
+def _subclass_marker(subclass: DndSubclass) -> str:
+    """The feature id that marks a character as having chosen this subclass."""
+    return subclass.marker or f"subclass-{subclass.id}"
 
 
 @dataclass(frozen=True)
@@ -200,13 +209,561 @@ class DndProgression:
     pact_slots: tuple[tuple[int, int], ...]
 
 
+def _ability_id(value: object) -> str:
+    raw = " ".join(str(value or "").strip().casefold().split())
+    for ability in ABILITY_ORDER:
+        if raw == ability or raw == ABILITY_NAMES[ability].casefold():
+            return ability
+    return ""
+
+
+def _ability_ids(value: object) -> list[str]:
+    """Ability ids from a list or a phrase such as 'Constitution and Intelligence'."""
+    if isinstance(value, str):
+        pieces: list[object] = re.split(r"\band\b|[,/;&+]", value, flags=re.IGNORECASE)
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        pieces = list(value)
+    else:
+        pieces = []
+    result: list[str] = []
+    for piece in pieces:
+        ability = _ability_id(piece)
+        if not ability:
+            words = re.split(r"[^a-z0-9']+", str(piece or "").casefold())
+            for word in words:
+                ability = _ability_id(word)
+                if ability:
+                    break
+        if ability and ability not in result:
+            result.append(ability)
+    return result
+
+
+def _slug(value: str) -> str:
+    text = "".join(
+        character if character.isalnum() else "-" for character in value.casefold()
+    )
+    while "--" in text:
+        text = text.replace("--", "-")
+    return text.strip("-") or "class"
+
+
+def _level_array(
+    value: object,
+    default: object,
+    max_level: int,
+    *,
+    maximum: int = 30,
+) -> list[int]:
+    """A class table column as one whole number per level, padded with its last value."""
+    fallback = default if isinstance(default, int) and not isinstance(default, bool) else 0
+    fallback = max(0, min(maximum, fallback))
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        return [fallback] * max_level
+    numbers: list[int] = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, int):
+            numbers.append(fallback)
+        else:
+            numbers.append(max(0, min(maximum, item)))
+    if not numbers:
+        return [fallback] * max_level
+    if len(numbers) < max_level:
+        numbers.extend([numbers[-1]] * (max_level - len(numbers)))
+    return numbers[:max_level]
+
+
+def _level_set(value: object, default: Sequence[int], max_level: int) -> list[int]:
+    source = default if value is None else value
+    if not isinstance(source, Sequence) or isinstance(source, (str, bytes)):
+        return []
+    return sorted(
+        {
+            item
+            for item in source
+            if isinstance(item, int)
+            and not isinstance(item, bool)
+            and 1 <= item <= max_level
+        }
+    )
+
+
+def _spell_lookup(character: CharacterSpec) -> tuple[dict[str, str], dict[str, str]]:
+    """Custom and bundled spell features by id and by normalized name."""
+    by_id: dict[str, str] = {}
+    by_name: dict[str, str] = {}
+    for feature in character.features.values():
+        if feature.feature_type != "spell":
+            continue
+        by_id[feature.id.casefold()] = feature.id
+        base_name = feature.name.split("(", 1)[0]
+        for key in (
+            name_key(feature.name),
+            name_key(base_name),
+            _slug(feature.name),
+            _slug(base_name),
+        ):
+            if key:
+                by_name.setdefault(key, feature.id)
+    return by_id, by_name
+
+
+def _resolve_spell_ref(
+    value: object,
+    by_id: Mapping[str, str],
+    by_name: Mapping[str, str],
+) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    if not text:
+        return ""
+    lower = text.casefold()
+    if lower in by_id:
+        return by_id[lower]
+    slug = _slug(text)
+    if f"spell-{slug}" in by_id:
+        return by_id[f"spell-{slug}"]
+    if slug in by_name:
+        return by_name[slug]
+    for key in (name_key(text), name_key(text.split("(", 1)[0])):
+        if key in by_name:
+            return by_name[key]
+    return ""
+
+
+def _resolve_spell_ids(
+    raw: object,
+    by_id: Mapping[str, str],
+    by_name: Mapping[str, str],
+) -> list[str]:
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return []
+    ids: list[str] = []
+    for item in raw:
+        resolved = _resolve_spell_ref(item, by_id, by_name)
+        if resolved and resolved not in ids:
+            ids.append(resolved)
+    return ids
+
+
+def _custom_spell_list(
+    value: object, character: CharacterSpec, max_level: int
+) -> dict[str, list[str]]:
+    """A custom class's spell list, accepting spell names or ids, by spell level."""
+    del max_level  # spell ranks are 0..9 in D&D
+    if not isinstance(value, Mapping):
+        return {}
+    by_id, by_name = _spell_lookup(character)
+    result: dict[str, list[str]] = {}
+    for rank_key, raw in value.items():
+        try:
+            rank = int(rank_key)
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= rank <= 9:
+            continue
+        ids = _resolve_spell_ids(raw, by_id, by_name)
+        if ids:
+            result[str(rank)] = ids
+    return result
+
+
+def _custom_class_tags(template: Any) -> set[str]:
+    return {
+        f"class:{template.id.casefold()}",
+        f"class:{_slug(template.id)}",
+        f"class:{_slug(template.name)}",
+        f"class:{name_key(template.name)}",
+    }
+
+
+def _custom_class_features(
+    template: Any,
+    spec: Mapping[str, Any],
+    character: CharacterSpec,
+    max_level: int,
+) -> dict[str, list[str]]:
+    """Class features by level: the template's starting features plus every feature tagged for
+    this class at its rank, with optional explicit overrides from the progression object."""
+    levels: dict[int, list[str]] = {}
+
+    def add(level: int, feature_id: str) -> None:
+        if 1 <= level <= max_level and feature_id in character.features:
+            levels.setdefault(level, []).append(feature_id)
+
+    for granted in template.features:
+        add(1, granted.feature)
+    tags = _custom_class_tags(template)
+    for feature in character.features.values():
+        if feature.feature_type == "spell" or feature.rank < 1:
+            continue
+        if feature.tag.strip().casefold() in tags:
+            add(feature.rank, feature.id)
+    raw_features = spec.get("features")
+    if isinstance(raw_features, Mapping):
+        for level_key, raw_ids in raw_features.items():
+            try:
+                level = int(level_key)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(raw_ids, str):
+                raw_ids = [raw_ids]
+            if not isinstance(raw_ids, Sequence) or isinstance(raw_ids, (str, bytes)):
+                continue
+            for item in raw_ids:
+                if isinstance(item, str):
+                    add(level, item)
+    return {
+        str(level): sorted(set(ids))
+        for level, ids in sorted(levels.items())
+        if ids
+    }
+
+
+def _custom_always_prepared(
+    value: object, character: CharacterSpec, max_level: int
+) -> dict[str, list[str]]:
+    if not isinstance(value, Mapping):
+        return {}
+    by_id, by_name = _spell_lookup(character)
+    result: dict[str, list[str]] = {}
+    for level_key, raw in value.items():
+        try:
+            level = int(level_key)
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= level <= max_level:
+            continue
+        ids = _resolve_spell_ids(raw, by_id, by_name)
+        if ids:
+            result[str(level)] = ids
+    return result
+
+
+def _custom_class_entry(
+    template: Any,
+    character: CharacterSpec,
+    max_level: int,
+) -> dict[str, Any]:
+    """Build a parseable D&D class entry from a custom class template's progression object."""
+    spec = template.progression if isinstance(template.progression, Mapping) else {}
+    hp = template.stats.get("hp")
+    raw_hit_die = spec.get("hit_die")
+    if (
+        isinstance(raw_hit_die, int)
+        and not isinstance(raw_hit_die, bool)
+        and 1 <= raw_hit_die <= 20
+    ):
+        hit_die = raw_hit_die
+    elif isinstance(hp, int) and not isinstance(hp, bool):
+        hit_die = max(1, min(20, hp + 1))
+    else:
+        hit_die = 8
+    saves = _ability_ids(spec.get("saves"))
+    if len(saves) != 2:
+        raise ContentError(
+            f"custom class {template.id!r}: progression.saves must name two abilities"
+        )
+    casting_raw = str(spec.get("casting") or "none").strip().casefold()
+    casting = casting_raw if casting_raw in CASTING_KINDS else "none"
+    ability = _ability_id(spec.get("ability"))
+    raw_subclass_level = spec.get("subclass_level")
+    subclass_level = (
+        raw_subclass_level
+        if isinstance(raw_subclass_level, int)
+        and not isinstance(raw_subclass_level, bool)
+        and 1 <= raw_subclass_level <= max_level
+        else min(3, max_level)
+    )
+    default_asi = (4, 8, 12, 16, 19)
+    asi_levels = (
+        _level_set(spec.get("asi_levels"), (), max_level)
+        if "asi_levels" in spec
+        else _level_set(None, default_asi, max_level)
+    )
+    counters = dict(template.counters)
+    cantrips = _level_array(
+        spec.get("cantrips"), counters.get("cantrip_picks", 0), max_level
+    )
+    spells = _level_array(spec.get("spells"), counters.get("spell_picks", 0), max_level)
+    features = _custom_class_features(template, spec, character, max_level)
+    class_feature_objs = [
+        character.features[feature_id]
+        for ids in features.values()
+        for feature_id in ids
+        if feature_id in character.features
+    ]
+    resources: dict[str, list[int]] = {}
+    raw_resources = spec.get("resources")
+    if isinstance(raw_resources, Mapping):
+        for counter, values in raw_resources.items():
+            name = str(counter)
+            if name not in character.counters:
+                continue
+            resources[name] = _level_array(values, 0, max_level, maximum=100)
+    for counter, value in counters.items():
+        if (
+            counter in RESOURCE_COUNTERS
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+        ):
+            resources.setdefault(
+                counter, [max(0, min(100, value))] * max_level
+            )
+    metamagic_levels = _level_set(spec.get("metamagic_levels"), (), max_level)
+    metamagic_counts = [
+        max(0, min(20, item))
+        for item in spec.get("metamagic_counts", [])
+        if isinstance(item, int) and not isinstance(item, bool)
+    ] if isinstance(spec.get("metamagic_counts"), Sequence) and not isinstance(
+        spec.get("metamagic_counts"), (str, bytes)
+    ) else []
+    invocations = _level_array(spec.get("invocations"), 0, max_level)
+    raw_primary = spec.get("primary")
+    primary: list[str] = []
+    if isinstance(raw_primary, Sequence) and not isinstance(raw_primary, (str, bytes)):
+        for item in raw_primary:
+            ability_id = _ability_id(item)
+            if ability_id and ability_id not in primary:
+                primary.append(ability_id)
+    if not primary and ability:
+        primary = [ability]
+    raw_armor = spec.get("multiclass_armor")
+    if isinstance(raw_armor, Sequence) and not isinstance(raw_armor, (str, bytes)):
+        multiclass_armor = [
+            str(item).strip() for item in raw_armor if str(item).strip()
+        ]
+    else:
+        multiclass_armor = sorted(
+            {entry for feature in class_feature_objs for entry in feature.armor_training}
+        )
+    raw_tools = spec.get("multiclass_tools")
+    if isinstance(raw_tools, Sequence) and not isinstance(raw_tools, (str, bytes)):
+        multiclass_tools = [
+            str(item).strip() for item in raw_tools if str(item).strip()
+        ]
+    else:
+        multiclass_tools = sorted(
+            {entry for feature in class_feature_objs for entry in feature.tool_training}
+        )
+    raw_multiclass_skills = spec.get("multiclass_skills")
+    multiclass_skills = (
+        max(0, min(5, raw_multiclass_skills))
+        if isinstance(raw_multiclass_skills, int)
+        and not isinstance(raw_multiclass_skills, bool)
+        else 0
+    )
+    return {
+        "hit_die": hit_die,
+        "saves": saves,
+        "casting": casting,
+        "ability": ability,
+        "subclass_level": subclass_level,
+        "asi_levels": asi_levels,
+        "fighting_style_levels": _level_set(
+            spec.get("fighting_style_levels"), (), max_level
+        ),
+        "expertise_levels": _level_set(spec.get("expertise_levels"), (), max_level),
+        "cantrips": cantrips,
+        "spells": spells,
+        "slot_table": casting,
+        "features": features,
+        "resources": resources,
+        "metamagic_levels": metamagic_levels,
+        "metamagic_counts": metamagic_counts,
+        "invocations": invocations,
+        "always_prepared": _custom_always_prepared(
+            spec.get("always_prepared"), character, max_level
+        ),
+        "primary": primary,
+        "primary_any": bool(spec.get("primary_any", False)),
+        "multiclass_armor": multiclass_armor,
+        "multiclass_skills": multiclass_skills,
+        "multiclass_tools": multiclass_tools,
+        "prepares_from_list": bool(spec.get("prepares_from_list", False)),
+        "ritual_adept": bool(spec.get("ritual_adept", False)),
+    }
+
+
+def _custom_subclass_candidates(marker: Feature) -> set[str]:
+    values = {
+        marker.id.casefold(),
+        _slug(marker.id),
+        _slug(marker.name),
+        _slug(marker.name.replace(" ", "")),
+        name_key(marker.name).replace(" ", "-"),
+    }
+    for prefix in ("doc-feature-", "doc-subclass-", "doc-", "subclass-"):
+        if marker.id.casefold().startswith(prefix):
+            stripped = marker.id[len(prefix) :]
+            values.add(stripped.casefold())
+            values.add(_slug(stripped))
+    return {value for value in values if value}
+
+
+def _custom_subclass_entry(
+    marker: Feature,
+    class_id: str,
+    character: CharacterSpec,
+    max_level: int,
+) -> dict[str, Any]:
+    keys = _custom_subclass_candidates(marker)
+    levels: dict[str, list[str]] = {}
+    for feature in character.features.values():
+        tag = feature.tag.strip().casefold()
+        if not tag.startswith("subclass:"):
+            continue
+        suffix = tag.split(":", 1)[1].strip()
+        if suffix not in keys and _slug(suffix) not in keys:
+            continue
+        if 1 <= feature.rank <= max_level:
+            levels.setdefault(str(feature.rank), []).append(feature.id)
+    return {
+        "class": class_id,
+        "features": {
+            str(level): sorted(set(ids))
+            for level, ids in sorted(((int(k), v) for k, v in levels.items()))
+            if ids
+        },
+        "spells": {},
+        "always_prepared": False,
+        "land_spells": {},
+        "marker": marker.id,
+    }
+
+
+def _subclass_markers_for_class(
+    template: Any,
+    spec: Mapping[str, Any],
+    markers: Sequence[Feature],
+    claimed: set[str],
+) -> list[Feature]:
+    listed = spec.get("subclasses")
+    chosen: list[Feature] = []
+    if isinstance(listed, Sequence) and not isinstance(listed, (str, bytes)):
+        wanted = {
+            str(item).strip().casefold()
+            for item in listed
+            if isinstance(item, (str, int)) and str(item).strip()
+        }
+        wanted_tokens = {
+            token
+            for value in wanted
+            for token in _slug(value).split("-")
+            if token
+        }
+        for marker in markers:
+            if marker.id in claimed:
+                continue
+            candidates = _custom_subclass_candidates(marker) | {marker.name.casefold()}
+            marker_tokens = set(_slug(marker.name).split("-"))
+            if (candidates & wanted) or (
+                marker_tokens and marker_tokens <= wanted_tokens
+            ):
+                chosen.append(marker)
+        if chosen:
+            return chosen
+    name = template.name.casefold()
+    for marker in markers:
+        if marker.id in claimed:
+            continue
+        if name and (name in marker.description.casefold() or name in marker.name.casefold()):
+            chosen.append(marker)
+    return chosen
+
+
+def _progression_with_custom_classes(
+    data: Mapping[str, Any], character: CharacterSpec
+) -> Mapping[str, Any]:
+    """Merge custom class templates with progression data into the D&D progression tables."""
+    base_classes = data.get("classes")
+    if not isinstance(base_classes, Mapping):
+        return data
+    custom_templates = [
+        template
+        for template in character.templates.values()
+        if template.kind == "class"
+        and template.id not in base_classes
+        and isinstance(template.progression, Mapping)
+        and template.progression
+    ]
+    if not custom_templates:
+        return data
+    raw_max_level = data.get("max_level", 20)
+    max_level = (
+        raw_max_level
+        if isinstance(raw_max_level, int)
+        and not isinstance(raw_max_level, bool)
+        and 1 <= raw_max_level <= 20
+        else 20
+    )
+    classes = dict(base_classes)
+    base_subclasses = (
+        data.get("subclasses") if isinstance(data.get("subclasses"), Mapping) else {}
+    )
+    subclasses = dict(base_subclasses)
+    base_markers = {
+        _subclass_marker_from_id(str(subclass_id)) for subclass_id in base_subclasses
+    }
+    custom_markers = [
+        feature
+        for feature in character.features.values()
+        if feature.feature_type == "trait"
+        and feature.tag.strip().casefold() == "subclass"
+        and feature.id.casefold() not in base_markers
+        and not name_key(feature.name).endswith(" subclass")
+    ]
+    raw_spell_lists = data.get("spell_lists")
+    spell_lists = dict(raw_spell_lists) if isinstance(raw_spell_lists, Mapping) else {}
+    claimed: set[str] = set()
+    added_classes: list[str] = []
+    for template in custom_templates:
+        spec = template.progression
+        classes[template.id] = _custom_class_entry(template, character, max_level)
+        added_classes.append(template.id)
+        spell_list = _custom_spell_list(spec.get("spell_list"), character, max_level)
+        if spell_list:
+            spell_lists[template.id] = spell_list
+        for marker in _subclass_markers_for_class(template, spec, custom_markers, claimed):
+            claimed.add(marker.id)
+            subclasses[marker.id] = _custom_subclass_entry(
+                marker, template.id, character, max_level
+            )
+    if len(added_classes) == 1:
+        for marker in custom_markers:
+            if marker.id in claimed:
+                continue
+            claimed.add(marker.id)
+            subclasses[marker.id] = _custom_subclass_entry(
+                marker, added_classes[0], character, max_level
+            )
+    merged = dict(data)
+    merged["classes"] = classes
+    merged["subclasses"] = subclasses
+    merged["spell_lists"] = spell_lists
+    return merged
+
+
+def _subclass_marker_from_id(subclass_id: str) -> str:
+    return f"subclass-{subclass_id}".casefold()
+
+
 def configure_progression(
     data: Mapping[str, Any], character: CharacterSpec, label: str
 ) -> DndProgression:
-    """Validate the rule set's ``progression`` data against its character definitions."""
+    """Validate the rule set's ``progression`` data against its character definitions.
+
+    Custom class templates that carry a ``progression`` object join the parsed classes and
+    spell lists, and custom subclass marker features join the subclass table. This is what
+    lets a class extracted from an uploaded source (such as an Artificer) gain saves, spell
+    slots, spell choices, class features, and advancement like a bundled class.
+    """
     if not isinstance(character, CharacterSpec):
         raise ContentError(f"{label}: progression configurator needs a CharacterSpec")
-    progression = parse_progression(data, label)
+    progression = parse_progression(_progression_with_custom_classes(data, character), label)
     for class_id, rules in progression.classes.items():
         template = character.templates.get(class_id)
         if template is None or template.kind != "class":
@@ -403,7 +960,11 @@ def parse_progression(data: Mapping[str, Any], label: str = "progression") -> Dn
             entry,
             {"class", "features", "spells", "always_prepared", "land_spells"},
             subclass_label,
+            optional={"marker"},
         )
+        marker = entry.get("marker", "")
+        if not isinstance(marker, str):
+            raise ContentError(f"{subclass_label}.marker must be text")
         subclass_spells: dict[int, tuple[str, ...]] = {}
         for level_key, values in _object(
             entry.get("spells", {}), f"{subclass_label}.spells"
@@ -445,6 +1006,7 @@ def parse_progression(data: Mapping[str, Any], label: str = "progression") -> Dn
             spells=MappingProxyType(subclass_spells),
             always_prepared=always,
             land_spells=MappingProxyType(land_spells),
+            marker=marker.strip(),
         )
     spell_lists_data = _object(data["spell_lists"], f"{label}.spell_lists")
     spell_lists: dict[str, Mapping[int, tuple[str, ...]]] = {}
@@ -575,14 +1137,13 @@ def subclass_id(
     found: Any, spec: CharacterSpec, progression: DndProgression, chosen: str = ""
 ) -> str:
     """The subclass marker the character chose for a class, or "" before its subclass level."""
+    chosen_class = str(chosen).strip().casefold()
     for feature_id in found.features:
-        name = feature_id.removeprefix("subclass-")
-        subclass = progression.subclasses.get(name)
-        if subclass is None:
-            continue
-        if chosen and subclass.class_id != str(chosen).strip().casefold():
-            continue
-        return name
+        for name, subclass in progression.subclasses.items():
+            if chosen_class and subclass.class_id != chosen_class:
+                continue
+            if feature_id == _subclass_marker(subclass):
+                return name
     return ""
 
 
@@ -1420,13 +1981,14 @@ def subclass_options(
     spec = ctx.world.character
     found = _read_character(character, ctx)
     rules = _class_rules(found, progression, class_choice)
-    return [
-        _option(spec.features[feature_id])
-        for subclass in progression.subclasses.values()
-        if subclass.class_id == rules.id
-        and (feature_id := f"subclass-{subclass.id}") in spec.features
-        and feature_id not in found.features
-    ]
+    options = []
+    for subclass in progression.subclasses.values():
+        if subclass.class_id != rules.id:
+            continue
+        marker = _subclass_marker(subclass)
+        if marker in spec.features and marker not in found.features:
+            options.append(_option(spec.features[marker]))
+    return options
 
 
 def expertise_options(
@@ -1536,10 +2098,12 @@ def apply_subclass_pick(
     spent on another class's path."""
     progression = require_progression(ctx.world)
     found = _read_character(character, ctx)
-    subclass_id = choice.removeprefix("subclass-")
-    subclass = progression.subclasses.get(subclass_id)
+    subclass_key = choice.removeprefix("subclass-")
+    subclass = progression.subclasses.get(subclass_key)
     if subclass is None:
-        raise InvalidInput(f"there is no subclass named {subclass_id!r}")
+        subclass = progression.subclasses.get(choice)
+    if subclass is None:
+        raise InvalidInput(f"there is no subclass named {subclass_key!r}")
     chosen_class = str(class_choice).strip().casefold() or class_id(found)
     if subclass.class_id != chosen_class:
         raise InvalidInput(
@@ -1549,6 +2113,9 @@ def apply_subclass_pick(
         raise InvalidInput(f"{found.name} has no {subclass.class_id.title()} level")
     rules = progression.classes.get(subclass.class_id)
     level = _class_level(found, rules) if rules is not None else _level(found)
+    marker = _subclass_marker(subclass)
+    if marker in ctx.world.character.features:
+        choice = marker
     result = _learn(ctx, character, choice, cause="subclass")
     for feature_level, feature_ids in subclass.features.items():
         if feature_level <= level:

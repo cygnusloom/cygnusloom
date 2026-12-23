@@ -3,7 +3,8 @@
   // chosen files are uploaded to the quote endpoint, which reads and indexes them and keeps
   // them under a token. The form then shows each file, the exact credit cost, and the balance
   // left after the upload; confirming posts the token instead of sending the files again.
-  const forms = document.querySelectorAll("form[data-document-upload]");
+  const initDocumentUploads = (root = document) => {
+  const forms = root.querySelectorAll("form[data-document-upload]");
   if (!forms.length) return;
 
   const formatSize = (bytes) => {
@@ -33,6 +34,7 @@
   };
 
   for (const form of forms) {
+    if (form.dataset.documentUploadReady === "1") continue;
     const input = form.querySelector('input[type="file"]');
     const quoteUrl = form.dataset.documentQuoteUrl;
     if (!input || !quoteUrl) continue;
@@ -63,6 +65,7 @@
       continue;
     }
 
+    form.dataset.documentUploadReady = "1";
     const idleLabel = submit.textContent.trim() || "Upload";
     let generation = 0;
     let current = null;
@@ -387,15 +390,28 @@
       }
     });
 
-    window.addEventListener("pageshow", (event) => {
-      if (!event.persisted) return;
+    form._documentUploadPageshow = (event) => {
+      if (!event.persisted || !form.isConnected) return;
       reset();
       const files = [...input.files];
       if (files.length) uploadFiles(files);
-    });
+    };
 
     // A form restored from a failed submission may have been left with a quote from before the
     // page was rendered; start clean.
     clearQuote();
   }
+  };
+
+  // Live refreshes replace the hidden Settings view, so the new form is bound when it appears.
+  window.initDocumentUploads = initDocumentUploads;
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    for (const form of document.querySelectorAll("form[data-document-upload]")) {
+      if (typeof form._documentUploadPageshow === "function") {
+        form._documentUploadPageshow(event);
+      }
+    }
+  });
+  initDocumentUploads(document);
 })();

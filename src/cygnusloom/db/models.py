@@ -241,8 +241,9 @@ class CampaignDocument(SQLModel, table=True):
     setting details, or a bestiary. A campaign may have several, added at creation or later in
     Settings. It holds the extracted text, never the original file, so the GM reads it as plain
     text with the document tools. `sections` is a JSON list of `{title, offset, page}` entries
-    that indexes the text. `credits` is what the upload cost; it is 0 for an exempt account or a
-    free model."""
+    that indexes the text. `index_data` is the automatic content index: a summary, the kinds
+    of material the document holds, and where its topics are. `credits` is what the upload
+    cost; it is 0 for an exempt account or a free model."""
 
     __tablename__ = "campaign_document"
 
@@ -254,6 +255,9 @@ class CampaignDocument(SQLModel, table=True):
     credits: int = Field(default=0)
     text: str = Field(default="", sa_column=Column(Text, nullable=False))
     sections: str = Field(default="[]", sa_column=Column(Text, nullable=False))
+    index_data: str = Field(
+        default="", sa_column=Column(Text, nullable=False, server_default="")
+    )
     created_at: datetime = Field(default_factory=utcnow)
 
 

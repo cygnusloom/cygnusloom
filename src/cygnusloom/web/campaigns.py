@@ -45,7 +45,6 @@ from cygnusloom.llm.presets import PRESETS
 from cygnusloom.services import campaign_files, custom_content
 from cygnusloom.services import character_fields as character_field_service
 from cygnusloom.services import credits as credit_service
-from cygnusloom.services import document_options as document_options_service
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services import quick_actions as quick_actions_service
@@ -486,6 +485,9 @@ async def create(request: Request) -> Response:
                 open_source=True,
             )
         documents_service.discard_upload(upload_token)
+        _start_document_indexing(
+            request, campaign, [summary for summary, _price in added]
+        )
         charged = sum(price for _summary, price in added)
         characters = sum(summary.characters for summary, _price in added)
         names = ", ".join(summary.name for summary, _price in added)
@@ -2179,6 +2181,9 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     documents_service.discard_upload(upload_token)
     for summary, _price in added:
         documents_service.record_added(engine, campaign.id or campaign_id, summary)
+    _start_document_indexing(
+        request, campaign, [summary for summary, _price in added]
+    )
     names = ", ".join(summary.name for summary, _price in added)
     noun = "document" if len(added) == 1 else "documents"
     pronoun = "it" if len(added) == 1 else "them"
@@ -2194,62 +2199,75 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
-@router.post("/{campaign_id}/documents/{document_id}/scan")
-async def scan_campaign_document(request: Request, campaign_id: int, document_id: int) -> Response:
-    """Scan a source document for character options and add valid ones as custom content."""
+@router.get("/{campaign_id}/documents/status")
+def campaign_document_status(request: Request, campaign_id: int) -> Response:
+    """The campaign's source document index states, for the progress panel."""
+    user = page_user(request)
+    engine = request.app.state.engine
+    campaign = get_campaign(engine, user.id, campaign_id, playable=False)
+    summaries = documents_service.document_summaries(engine, campaign.id or campaign_id)
+    if campaign.owner_id == user.id:
+        _start_document_indexing(request, campaign, summaries)
+    return JSONResponse(
+        _document_payload(
+            summaries, request.app.state.document_jobs, campaign_id
+        )
+    )
+
+
+@router.post("/{campaign_id}/documents/{document_id}/index")
+async def index_campaign_document(
+    request: Request, campaign_id: int, document_id: int
+) -> Response:
+    """Retry automatic indexing for a source document whose index failed."""
     user = page_user(request)
     await verify_csrf(request)
     engine = request.app.state.engine
+    registry = request.app.state.document_jobs
     try:
         campaign = get_owned_campaign(engine, user.id, campaign_id)
-        result = await document_options_service.scan_document(
+        rows = documents_service.campaign_documents(engine, campaign.id or campaign_id)
+        row = next((item for item in rows if item.id == document_id), None)
+        if row is None:
+            raise InvalidInput("there is no such source document")
+        snapshot = registry.snapshot(document_id)
+        if snapshot is not None and snapshot.get("status") in ("queued", "working"):
+            _flash(request, f"{row.name} is already being indexed.")
+            return RedirectResponse(
+                f"/campaigns/{campaign_id}#view-settings", status_code=303
+            )
+        summary = next(
+            (
+                item
+                for item in documents_service.document_summaries(
+                    engine, campaign.id or campaign_id
+                )
+                if item.id == document_id
+            ),
+            None,
+        )
+        if summary is not None and summary.indexed:
+            _flash(request, f"{row.name} is already indexed.")
+            return RedirectResponse(
+                f"/campaigns/{campaign_id}#view-settings", status_code=303
+            )
+        documents_service.clear_document_index(engine, document_id)
+        started = registry.start(
             engine,
-            request.app.state.settings,
             request.app.state.content,
             request.app.state.providers,
             campaign,
             document_id,
+            row.name,
         )
+        if started is None:
+            raise InvalidInput("indexing could not start right now; try again")
     except InvalidInput as exc:
         return _campaign_page(request, user, campaign_id, 400, str(exc))
-    except LLMError as exc:
-        return _campaign_page(
-            request, user, campaign_id, 502, f"The character-option scan failed: {exc}"
-        )
-    if not result.chunks:
-        note = result.note or "No character-option excerpts were found."
-        if result.charged:
-            credit_noun = "credit" if result.charged == 1 else "credits"
-            note = f"{note} Charged {result.charged} {credit_noun}."
-        _flash(request, note)
-        return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
-    parts = [
-        (
-            f"Scanned {result.document_name}: {result.chunks} excerpt"
-            f"{'s' if result.chunks != 1 else ''} from {', '.join(result.sections)}."
-        ),
-        f"Found {result.candidates} candidate option{'s' if result.candidates != 1 else ''};",
-    ]
-    if result.added:
-        names = ", ".join(
-            f"{entry['name']} ({entry['type']})" for entry in result.added[:8]
-        )
-        if len(result.added) > 8:
-            names += f", and {len(result.added) - 8} more"
-        parts.append(f"added {len(result.added)}: {names}.")
-    else:
-        parts.append("added no new options.")
-    if result.skipped:
-        parts.append(f"Skipped {result.skipped} already available or duplicate.")
-    if result.failed:
-        first = result.failed[0]
-        parts.append(
-            f"{len(result.failed)} could not be validated ({first.get('error', 'invalid definition')})."
-        )
-    if result.charged:
-        credit_noun = "credit" if result.charged == 1 else "credits"
-        parts.append(f"Charged {result.charged} {credit_noun}.")
-    _flash(request, " ".join(parts))
+    _flash(
+        request,
+        f"Indexing {row.name}. This page shows its progress and will refresh when it finishes.",
+    )
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
@@ -2980,6 +2998,116 @@ def _advancement_page(
     )
 
 
+def _start_document_indexing(
+    request: Request,
+    campaign: Any,
+    summaries: Sequence[documents_service.DocumentSummary],
+) -> None:
+    """Queue automatic indexing for any document that has neither an index nor an error."""
+    request.app.state.document_jobs.ensure_many(
+        request.app.state.engine,
+        request.app.state.content,
+        request.app.state.providers,
+        campaign,
+        [
+            (summary.id, summary.name, summary.indexed, summary.error)
+            for summary in summaries
+            if summary.id
+        ],
+    )
+
+
+def _document_views(
+    summaries: Sequence[documents_service.DocumentSummary],
+    registry: Any,
+) -> list[dict[str, Any]]:
+    """The settings and progress views of the campaign's source documents."""
+    views: list[dict[str, Any]] = []
+    for summary in summaries:
+        snapshot = registry.snapshot(summary.id) if summary.id else None
+        job_status = str(snapshot.get("status") or "") if snapshot else ""
+        contents = list(summary.contents)
+        summary_text = summary.summary
+        error = ""
+        status = "pending"
+        stage = "Waiting to start"
+        progress: float | None = None
+        detail = ""
+        added = skipped = failed_options = 0
+        topics = summary.topics
+        options = summary.options
+        if job_status in ("queued", "working"):
+            status = job_status
+            stage = str(snapshot.get("stage") or "Waiting to start")
+            raw_progress = snapshot.get("progress")
+            progress = (
+                float(raw_progress)
+                if isinstance(raw_progress, (int, float)) and not isinstance(raw_progress, bool)
+                else None
+            )
+            detail = str(snapshot.get("detail") or "")
+            added = int(snapshot.get("added") or 0)
+            skipped = int(snapshot.get("skipped") or 0)
+            failed_options = int(snapshot.get("failed") or 0)
+            topics = int(snapshot.get("topics") or topics)
+            options = int(snapshot.get("options") or options)
+        elif job_status == "done" or summary.indexed:
+            status = "ready"
+            stage = "Indexed"
+            progress = 1.0
+            if job_status == "done" and snapshot is not None:
+                added = int(snapshot.get("added") or 0)
+                skipped = int(snapshot.get("skipped") or 0)
+                failed_options = int(snapshot.get("failed") or 0)
+                topics = int(snapshot.get("topics") or topics)
+                options = int(snapshot.get("options") or options)
+        elif job_status == "failed" or summary.error:
+            status = "failed"
+            stage = "Could not index"
+            error = str(
+                (snapshot.get("error") if snapshot else "")
+                or summary.error
+                or "indexing failed"
+            )
+        views.append(
+            {
+                "id": summary.id,
+                "name": summary.name,
+                "kind": summary.kind,
+                "characters": summary.characters,
+                "credits": summary.credits,
+                "summary": summary_text,
+                "contents": contents,
+                "indexed": status == "ready",
+                "topics": topics,
+                "options": options,
+                "added": added,
+                "skipped": skipped,
+                "failed_options": failed_options,
+                "status": status,
+                "stage": stage,
+                "progress": progress,
+                "detail": detail,
+                "error": error,
+                "active": status in ("queued", "working"),
+            }
+        )
+    return views
+
+
+def _document_payload(
+    summaries: Sequence[documents_service.DocumentSummary],
+    registry: Any,
+    campaign_id: int,
+) -> dict[str, Any]:
+    views = _document_views(summaries, registry)
+    return {
+        "campaign_id": campaign_id,
+        "documents": views,
+        "active": any(view["active"] for view in views),
+    }
+
+
 def _campaign_page(
     request: Request,
     user: User,
@@ -3087,6 +3215,12 @@ def _campaign_page(
         )
         start_level = owner_level if owner_level is not None else campaign.start_level
     is_owner = campaign.owner_id == user.id
+    source_documents = documents_service.document_summaries(engine, campaign.id)
+    if is_owner:
+        _start_document_indexing(request, campaign, source_documents)
+    document_views = _document_views(
+        source_documents, request.app.state.document_jobs
+    )
     members = list_members(engine, campaign.id, world.state)
     invites = list_invites(engine, campaign.id) if is_owner else []
     removed_members = list_removed_members(engine, campaign.id, world.state) if is_owner else []
@@ -3255,6 +3389,8 @@ def _campaign_page(
             invites=invites,
             removed_members=removed_members,
             unclaimed=[c.name for c in world.state.pcs() if c.unclaimed],
+            source_documents=source_documents,
+            document_views=document_views,
             error=error,
         )
     messages = list_messages(engine, campaign.id)
@@ -3282,7 +3418,6 @@ def _campaign_page(
             )
         except InvalidInput:
             advancement_available = False
-    source_documents = documents_service.document_summaries(engine, campaign.id)
     documents_text = documents_service.state_text(source_documents)
     context = context_usage(
         campaign,
@@ -3305,7 +3440,6 @@ def _campaign_page(
     document_pricing_label = documents_service.document_pricing(
         engine, campaign.model
     ).describe(credit_price)
-    document_scan_price = 0 if credits_exempt else credit_price
     custom_options = [
         {
             "type": str(data.get("type", "")),
@@ -3314,7 +3448,7 @@ def _campaign_page(
         }
         for _key, data in sorted(world.state.custom_content.items())
         if isinstance(data, Mapping)
-        and data.get("type") in {"template", "feature", "item", "species"}
+        and data.get("type") in {"template", "feature", "item", "species", "table"}
     ]
     credits_ok = credits_exempt or credit_balance >= credit_price
     credit_message = (
@@ -3454,8 +3588,8 @@ def _campaign_page(
         ),
         "models": request.app.state.catalog.specs(),
         "source_documents": source_documents,
+        "document_views": document_views,
         "document_pricing_label": document_pricing_label,
-        "document_scan_price": document_scan_price,
         "custom_options": custom_options,
         "credit_price": credit_price,
         "credit_balance": credit_balance,

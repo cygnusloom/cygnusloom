@@ -767,6 +767,10 @@ class Template:
     # Where this template sits among templates of its kind, lowest first. Ties break by id, so
     # the order is part of the entry itself and never of the file layout.
     order: int = 0
+    # Rule-set-specific data read by the rule set's Python hooks, such as the class-level
+    # spellcasting and feature progression of a D&D 2024 class. Rule sets that do not read it
+    # leave it untouched.
+    progression: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -3193,7 +3197,17 @@ def _template(
         grant=_template_grant(data.get("grant"), label),
         item_grants=item_grants,
         order=order,
+        progression=_template_progression(data.get("progression"), label),
     )
+
+
+def _template_progression(value: object, label: str) -> dict[str, Any]:
+    """Optional rule-set-specific data attached to a template, kept as plain JSON."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ContentError(f"{label}: 'progression' must be an object")
+    return {str(key): item for key, item in value.items()}
 
 
 def _template_grant(value: object, label: str) -> TemplateGrant:

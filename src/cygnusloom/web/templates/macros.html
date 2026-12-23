@@ -356,6 +356,56 @@
   </div>
 {%- endmacro %}
 
+{# Automatic indexing of uploaded source documents: the banner shows while the model glances
+   over a document and extracts its character options, then prompts a reload if the form has
+   unsaved input. The status endpoint returns the same document views the page rendered. #}
+{% macro document_index_progress(document_views, campaign) -%}
+  {% set active_docs = document_views | selectattr("active") | list %}
+  <div class="document-index-progress" data-document-index-progress data-document-status-url="/campaigns/{{ campaign.id }}/documents/status" data-document-active="{{ '1' if active_docs else '0' }}" role="status" aria-live="polite"{% if not active_docs %} hidden{% endif %}>
+    <div class="document-index-head">
+      <span class="spinner" aria-hidden="true"></span>
+      <strong data-document-index-title>{% if active_docs %}Indexing source document{{ "" if active_docs|length == 1 else "s" }}…{% endif %}</strong>
+      <button type="button" class="secondary" data-document-index-dismiss hidden>Dismiss</button>
+    </div>
+    <ul class="document-index-list" data-document-index-list>
+      {% for doc in active_docs %}
+      <li>
+        <span class="document-index-name">{{ doc.name }}</span>
+        <span class="muted" data-document-index-detail>{{ doc.stage }}{% if doc.detail %} · {{ doc.detail }}{% endif %}</span>
+        <progress max="100" data-document-index-bar{% if doc.progress is not none %} value="{{ (doc.progress * 100)|round|int }}"{% else %} data-indeterminate{% endif %}></progress>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="document-index-note" data-document-index-note hidden></p>
+  </div>
+{%- endmacro %}
+
+{# One source document's index state in Settings: summary and counts when ready, live progress
+   while working, or the failure with a retry button. #}
+{% macro document_index_state(document, campaign, csrf_token) -%}
+  <div class="source-document-index{% if document.status == 'failed' %} is-error{% endif %}">
+    {% if document.status in ("queued", "working") %}
+      <p class="source-document-stage"><span class="spinner" aria-hidden="true"></span> {{ document.stage }}{% if document.detail %} · {{ document.detail }}{% endif %}</p>
+      <progress max="100" data-document-index-bar{% if document.progress is not none %} value="{{ (document.progress * 100)|round|int }}"{% else %} data-indeterminate{% endif %}></progress>
+    {% elif document.status == "failed" %}
+      <p class="source-document-error"><strong>Indexing failed.</strong> {{ document.error }}</p>
+      <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/index">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary">Retry indexing</button>
+      </form>
+    {% elif document.indexed %}
+      <p class="source-document-summary">{{ document.summary }}</p>
+      <p class="muted source-document-index-meta">
+        Indexed {{ document.topics }} topic{{ "" if document.topics == 1 else "s" }}
+        {%- if document.contents %} · {{ document.contents | map("replace", "_", " ") | join(", ") }}{% endif %}
+        {%- if document.options %} · {{ document.options }} character option{{ "" if document.options == 1 else "s" }} available{% endif %}
+      </p>
+    {% else %}
+      <p class="muted">Waiting to be indexed…</p>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
 {# A skill or feature pick: a readable summary, a dice button, and a searchable dialog of rich
    options. The native select stays in the form for submission and for the constraint script. #}
 {% macro pick_control(name, label, hint=None, select_attributes="", empty="Roll one", roll=true, clear_label="Leave to roll", clear=true) -%}

@@ -1,11 +1,29 @@
 {% extends "campaign_base.html" %}
-{% from "macros.html" import choice_panel, optional_panel, text_panel %}
+{% from "macros.html" import choice_panel, document_index_state, optional_panel, text_panel %}
 {% from "_creation_panels.html" import name_panel, pronouns_panel, stats_panel, template_panel, field_panel, feature_choices_panel, skill_replacements_panel %}
 {% block title %}{% if respec %}Respec {{ respec.name }}{% elif hireling %}Add a hireling{% elif party_setup and not show_character %}Your party{% elif show_options %}Create your campaign{% else %}Create your character{% endif %} · {{ campaign.name }}{% endblock %}
 {% block play %}
 <section class="view creation" data-view="play" aria-labelledby="creation-title">
   <h1 id="creation-title">{{ campaign.name }}</h1>
   <p class="muted">{% if world %}<img class="inline-icon" src="{{ icon_path(world.icon) }}" alt="">{{ world.name }}{% else %}{{ campaign.world_template }}{% endif %} · {% if rule_set %}<img class="inline-icon" src="{{ icon_path(rule_set.icon) }}" alt="">{{ rule_set.name }}{% else %}{{ campaign.rule_set }}{% endif %} · {{ campaign.model }}</p>
+  {% if document_views %}
+  {% set document_attention = (document_views | selectattr("active") | list) + (document_views | selectattr("status", "equalto", "failed") | list) %}
+  <details class="creation-source-documents"{% if document_attention %} open{% endif %}>
+    <summary>Source documents ({{ document_views | length }})</summary>
+    <ul class="source-document-list">
+      {% for document in document_views %}
+      <li class="source-document-row{% if document.active %} is-indexing{% endif %}">
+        <div class="source-document-info">
+          <strong>{{ document.name }}</strong>
+          <span class="muted">{{ document.kind }} · {{ "{:,}".format(document.characters) }} characters</span>
+          {{ document_index_state(document, campaign, csrf_token) }}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted">Every source document is glanced over automatically. Character options it supplies appear on this form as soon as indexing finishes; other material is indexed for the GM to find during play.</p>
+  </details>
+  {% endif %}
   {% if is_owner and not single_player %}
   <details class="share-campaign">
     <summary>Share this campaign</summary>
