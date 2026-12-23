@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from cygnusloom.db.models import Campaign, CampaignDocument, CreditEntry, LlmModel, User
+from cygnusloom.db.models import Campaign, CampaignDocument, CreditEntry, Event, LlmModel, User
 from cygnusloom.services import campaign_files, credits, documents
 from cygnusloom.services.accounts import encode_roles
 from cygnusloom.services.common import InvalidInput
@@ -59,6 +59,47 @@ def _new_campaign(
         "/campaigns/new",
         data=data,
         files={"file": (filename, text.encode("utf-8"), "text/markdown")},
+        follow_redirects=False,
+    )
+
+
+def _new_campaign_many(
+    client: TestClient,
+    files: list[tuple[str, str]],
+    *,
+    label: str = "Multi source",
+):
+    data = {
+        "csrf_token": csrf_token(client, "/campaigns/new"),
+        "label": label,
+        "world_template": WORLD,
+        "rule_set": RULESET,
+    }
+    return client.post(
+        "/campaigns/new",
+        data=data,
+        files=[("file", (name, text.encode("utf-8"), "text/markdown")) for name, text in files],
+        follow_redirects=False,
+    )
+
+
+def _add_sources(
+    client: TestClient,
+    campaign_id: int,
+    files: list[tuple[str, str]],
+):
+    return client.post(
+        f"/campaigns/{campaign_id}/documents",
+        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
+        files=[("file", (name, text.encode("utf-8"), "text/markdown")) for name, text in files],
+        follow_redirects=False,
+    )
+
+
+def _remove_source(client: TestClient, campaign_id: int, document_id: int):
+    return client.post(
+        f"/campaigns/{campaign_id}/documents/{document_id}/remove",
+        data={"csrf_token": csrf_token(client, f"/campaigns/{campaign_id}")},
         follow_redirects=False,
     )
 
@@ -479,3 +520,172 @@ def test_an_export_carries_the_source_and_an_import_restores_it(
     assert len(rows) == 1
     assert rows[0].text == text.strip()
     assert [entry["title"] for entry in json.loads(rows[0].sections)] == ["The Hollow", "The Mill"]
+
+
+def test_a_new_campaign_can_store_multiple_sources(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    adventure = (
+        "# The Hollow\n\nA lantern burns in the mill window and the road is muddy.\n\n"
+        "## The Mill\n\nFlour dust hangs in the air beside the turning wheel."
+    )
+    bestiary = (
+        "# Marsh Creatures\n\nFen hags haunt the reeds with pale lanterns.\n\n"
+        "## Fen Hag\n\nA fen hag speaks in a drowned voice and fears clean iron."
+    )
+    response = _new_campaign_many(
+        client, [("adventure.md", adventure), ("bestiary.md", bestiary)]
+    )
+    campaign_id = _campaign_id(response)
+    rows = _stored_documents(app, campaign_id)
+    assert [row.name for row in rows] == ["adventure.md", "bestiary.md"]
+    assert [row.kind for row in rows] == ["markdown", "markdown"]
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "adventure.md" in page
+    assert "bestiary.md" in page
+
+
+def test_multiple_sources_over_the_balance_are_refused_together(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    _set_price(app, "fake/scripted", 1)
+    user = _account(app)
+    credits.set_balance(app.state.engine, user.id, 2, reason="admin")
+    response = _new_campaign_many(
+        client,
+        [("first.md", _module_text()), ("second.md", _module_text())],
+    )
+    assert response.status_code == 400
+    assert "would cost 6 credits" in response.text
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Campaign)).all() == []
+        assert session.exec(select(CampaignDocument)).all() == []
+    assert _account(app).credit_balance == 2
+
+
+def test_the_owner_can_add_and_remove_source_documents_mid_game(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    client = signed_in_client(client_factory)
+    campaign_id = _campaign_id(_new_campaign(client, text=_module_text(1_000)))
+    bestiary = (
+        "# Marsh Creatures\n\nFen hags haunt the reeds with pale lanterns.\n\n"
+        "## Fen Hag\n\nA fen hag speaks in a drowned voice and fears clean iron."
+    )
+    response = _add_sources(
+        client, campaign_id, [("bestiary.md", bestiary), ("options.md", bestiary)]
+    )
+    assert response.status_code == 303, response.text
+    rows = _stored_documents(app, campaign_id)
+    assert [row.name for row in rows] == ["adventure.md", "bestiary.md", "options.md"]
+    bestiary_id = next(row.id for row in rows if row.name == "bestiary.md")
+    with Session(app.state.engine) as session:
+        added = list(
+            session.exec(
+                select(Event).where(
+                    Event.campaign_id == campaign_id,
+                    Event.kind == "campaign.document_added",
+                )
+            ).all()
+        )
+    assert len(added) == 2
+
+    removed = _remove_source(client, campaign_id, bestiary_id or 0)
+    assert removed.status_code == 303, removed.text
+    rows = _stored_documents(app, campaign_id)
+    assert [row.name for row in rows] == ["adventure.md", "options.md"]
+    with Session(app.state.engine) as session:
+        events = list(
+            session.exec(
+                select(Event).where(
+                    Event.campaign_id == campaign_id,
+                    Event.kind == "campaign.document_removed",
+                )
+            ).all()
+        )
+    assert len(events) == 1
+
+    missing = _remove_source(client, campaign_id, bestiary_id or 0)
+    assert missing.status_code == 400
+    assert "there is no such source document" in missing.text
+
+
+def test_only_the_owner_can_change_source_documents(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    owner = signed_in_client(client_factory, "ada@example.com")
+    campaign_id = _campaign_id(_new_campaign(owner, text=_module_text(1_000)))
+    document_id = _stored_documents(app, campaign_id)[0].id or 0
+    member = signed_in_client(client_factory, "bob@example.com")
+    token = csrf_token(member, "/campaigns")
+    added = member.post(
+        f"/campaigns/{campaign_id}/documents",
+        data={"csrf_token": token},
+        files=[("file", ("extra.md", _module_text(1_000).encode(), "text/markdown"))],
+        follow_redirects=False,
+    )
+    assert added.status_code == 404
+    removed = member.post(
+        f"/campaigns/{campaign_id}/documents/{document_id}/remove",
+        data={"csrf_token": token},
+        follow_redirects=False,
+    )
+    assert removed.status_code == 404
+    assert [row.name for row in _stored_documents(app, campaign_id)] == ["adventure.md"]
+
+
+def test_mid_game_document_changes_reach_the_next_gm_turn(
+    client_factory: Callable[[], TestClient], app: FastAPI, fake
+):
+    client = signed_in_client(client_factory)
+    campaign_id = _campaign_id(_new_campaign(client, text=_module_text(1_000)))
+    create_character_direct(client, campaign_id)
+    close_opening(client, campaign_id)
+    bestiary = (
+        "# Marsh Creatures\n\nFen hags haunt the reeds with pale lanterns.\n\n"
+        "## Fen Hag\n\nA fen hag speaks in a drowned voice and fears clean iron."
+    )
+    assert _add_sources(client, campaign_id, [("bestiary.md", bestiary)]).status_code == 303
+    fake.calls.clear()
+    send_message(client, campaign_id, "We read the bestiary.")
+    systems = [
+        call[0]["content"]
+        for call in fake.calls
+        if not is_journal_messages(call)
+        and not is_review_messages(call)
+        and call[0]["role"] == "system"
+    ]
+    added_notice = next(
+        system
+        for system in systems
+        if "Source documents changed since your previous reply" in system
+    )
+    assert 'Source document "bestiary.md" (markdown' in added_notice
+    assert "was added" in added_notice
+    assert "Treat added documents as canon from now on" in added_notice
+
+    bestiary_id = next(
+        row.id
+        for row in _stored_documents(app, campaign_id)
+        if row.name == "bestiary.md"
+    )
+    assert _remove_source(client, campaign_id, bestiary_id or 0).status_code == 303
+    fake.calls.clear()
+    send_message(client, campaign_id, "We leave the reeds.")
+    systems = [
+        call[0]["content"]
+        for call in fake.calls
+        if not is_journal_messages(call)
+        and not is_review_messages(call)
+        and call[0]["role"] == "system"
+    ]
+    removed_notice = next(
+        system
+        for system in systems
+        if "Source documents changed since your previous reply" in system
+    )
+    assert 'Source document "bestiary.md" was removed.' in removed_notice
+    assert "- bestiary.md" not in removed_notice
+    assert "stop relying on removed documents" in removed_notice

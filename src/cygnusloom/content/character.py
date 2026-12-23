@@ -129,6 +129,9 @@ ITEM_KEYS = frozenset(
         "encumbrance_checks",
         "timer_hours",
         "timer_label",
+        "timer",
+        "use_effects",
+        "triggers",
         "rules",
         "defense_dex_cap",
         "category",
@@ -470,6 +473,9 @@ class Feature:
     imposes: tuple[str, ...] = ()
     # The reactions the feature may take to moves, checks, and reaction rolls. See Reaction.
     reactions: tuple[Reaction, ...] = ()
+    # JSON event triggers the holder gains with this feature. The rule-set loader validates
+    # each entry into a TriggerDefinition.
+    triggers: tuple[Any, ...] = ()
     # A passive defense floor, optionally restricted by equipped armor or shields.
     defense_floor: DefenseFloor | None = None
     # A flat Armor Class bonus this feature gives while it is held, such as a fighting style.
@@ -515,6 +521,12 @@ class ItemTemplate:
     size: str = "normal"
     # How many uses a consumable has. Zero when it is not consumed.
     uses: int = 0
+    # Effect ops that run on the user when one use is spent, validated by the rule-set loader.
+    use_effects: tuple[Mapping[str, Any], ...] = ()
+    # A timer definition id started when a use is spent, or empty.
+    timer: str = ""
+    # Inline JSON event triggers active while the item is carried.
+    triggers: tuple[Any, ...] = ()
     # Hit points a consumable restores, as a dice formula such as "2d4+2", or empty.
     healing: str = ""
     # The ammunition a ranged weapon consumes, such as "Arrows", or empty.
@@ -2292,6 +2304,7 @@ def load_feature(
         effects=_feature_effects(data.get("effects", []), label, stats, skills, counters),
         imposes=_text_list(data.get("imposes", []), "imposes", label),
         reactions=_feature_reactions(data.get("reactions", []), label),
+        triggers=_raw_triggers(data.get("triggers", []), label),
         defense_floor=_defense_floor(data.get("defense_floor"), counters, stats, label),
         defense_bonus=defense_bonus,
         temporary_defense_bonus=temporary_defense_bonus,
@@ -2382,6 +2395,15 @@ def load_item(
     timer_label = data.get("timer_label", "")
     if not isinstance(timer_label, str):
         raise ContentError(f"{label}: 'timer_label' must be text")
+    timer = data.get("timer", "")
+    if not isinstance(timer, str) or (timer and not timer.strip()):
+        raise ContentError(f"{label}: 'timer' must be a timer definition id")
+    use_effects = data.get("use_effects", [])
+    if not isinstance(use_effects, list) or not all(
+        isinstance(op, Mapping) for op in use_effects
+    ):
+        raise ContentError(f"{label}: 'use_effects' must be a list of effect objects")
+    triggers = _raw_triggers(data.get("triggers", []), label)
     category = data.get("category", "")
     if not isinstance(category, str):
         raise ContentError(f"{label}: 'category' must be text")
@@ -2461,6 +2483,9 @@ def load_item(
         encumbrance_checks=encumbrance_checks,
         timer_hours=timer_hours,
         timer_label=timer_label,
+        timer=timer,
+        use_effects=tuple(dict(op) for op in use_effects),
+        triggers=triggers,
         rules=rule_ids(data, label),
         defense_dex_cap=_defense_dex_cap(data.get("defense_dex_cap"), label),
         category=category,
@@ -2797,6 +2822,13 @@ def _feature_effects(
                 raise ContentError(f"{label}: effect op {name!r} names no {name} ({ident!r})")
         checked.append(op)
     return tuple(checked)
+
+
+def _raw_triggers(value: object, label: str) -> tuple[Mapping[str, Any], ...]:
+    """Trigger objects a feature carries raw; the rule-set loader validates their effects."""
+    if not isinstance(value, list) or not all(isinstance(entry, Mapping) for entry in value):
+        raise ContentError(f"{label}: 'triggers' must be a list of trigger objects")
+    return tuple(dict(entry) for entry in value)
 
 
 def _feature_reactions(entries: object, label: str) -> tuple[Reaction, ...]:

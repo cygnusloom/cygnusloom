@@ -29,6 +29,7 @@ from cygnusloom.content.library import (
     ClockRules,
     CombatRules,
     ConditionRules,
+    ContentLibrary,
     CounterRules,
     DiceTable,
     EncounterGrid,
@@ -54,6 +55,7 @@ from cygnusloom.content.library import (
     RelationRules,
     RestLength,
     RoadKind,
+    RuleSet,
     SiteTypeDefinition,
     Species,
     TallyRules,
@@ -428,6 +430,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     species: Sequence[Species] = field(default_factory=tuple)
     # Whether the campaign chose a starting party, so a rolled opening hire stays varied.
     starting_party: bool = False
+    # The campaign's effective rule set (including custom definitions) and library, used by
+    # JSON triggers, named timers, and custom-content tools.
+    rule_set: RuleSet | None = field(default=None, repr=False, compare=False)
+    library: ContentLibrary | None = field(default=None, repr=False, compare=False)
+    # The world's own content, kept so custom content changes can rebuild the merged maps.
+    world_content: Any = field(default=None, repr=False, compare=False)
 
     def roll_tables(self, tables: list[str]) -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -612,6 +620,9 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 days,
                 parts,
                 hours,
+                rule_set=self.rule_set,
+                rng=self.rng,
+                plus=self.plus,
             )
 
     def rest(
@@ -649,6 +660,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 character=character,
                 advance_clock=advance_clock,
                 needs_met_by=needs_met_by,
+                rule_set=self.rule_set,
             )
 
     def rest_history(self) -> dict[str, Any]:
@@ -1033,7 +1045,41 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 ignore_ready=automatic,
                 clock_rules=self.clock_rules,
                 marketplace=self.marketplace,
+                timer_definitions=self.rule_set.timers if self.rule_set is not None else {},
             )
+            used_name = str(result.get("item") or item)
+            template = next(
+                (
+                    entry
+                    for entry in (*self.items.values(), *self.character.items.values())
+                    if same_item_name(entry.name, used_name)
+                ),
+                None,
+            )
+            if template is not None and template.use_effects:
+                run_effects(
+                    db,
+                    self.campaign_id,
+                    found.name,
+                    template.use_effects,
+                    self._effect_context(),
+                    f"using {template.name}",
+                    plus=self.plus,
+                )
+            if self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "item_used",
+                    characters=[found.name],
+                    context={"item": used_name, "target": target or name},
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=f"using {used_name}",
+                )
             db.commit()
             return result
 
@@ -1184,7 +1230,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 f"there is no move named {move!r}; choose one of {sorted(self.moves)}"
             ) from None
         with session_scope(self.engine) as db:
-            return moves_service.make_move(
+            result = moves_service.make_move(
                 db,
                 self.campaign_id,
                 character,
@@ -1208,6 +1254,26 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 clock_definitions=self.campaign_clocks,
                 item_sizes=self.item_sizes,
             )
+            if self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "move_made",
+                    characters=[character],
+                    context={
+                        "move": str(result.get("move") or move),
+                        "total": result.get("total", 0),
+                        "band": str(result.get("band") or ""),
+                    },
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=f"{result.get('move') or move}",
+                )
+                db.commit()
+            return result
 
     def choose_move_option(
         self,
@@ -1268,6 +1334,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             spec=self.character,
             clock_definitions=self.campaign_clocks,
             item_sizes=self.item_sizes,
+            clock_rules=self.clock_rules,
+            timer_definitions=self.rule_set.timers if self.rule_set is not None else {},
         )
 
     def apply_harm(
@@ -1335,6 +1403,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 cx=self._effect_context(),
                 plus=self.plus,
                 set_to=set_to,
+                rule_set=self.rule_set,
             )
 
     def end_clock(self, name: str, reason: str = "") -> dict[str, Any]:
@@ -2129,7 +2198,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         skill_id = checks_service.resolve_skill(self.character, skill)
         stat_id = checks_service.resolve_stat(self.character, stat)
         with session_scope(self.engine) as db:
-            return checks_service.roll_check(
+            result = checks_service.roll_check(
                 db,
                 self.campaign_id,
                 character,
@@ -2152,6 +2221,26 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 roll_mode=roll_mode,
                 secret=secret,
             )
+            if self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "check_made",
+                    characters=[str(result.get("name") or character)],
+                    context={
+                        "check": str(result.get("check") or check),
+                        "total": result.get("total", 0),
+                        "success": bool(result.get("success")),
+                    },
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=str(result.get("check") or check),
+                )
+                db.commit()
+            return result
 
     def optional_check_reactions(
         self, name: str, check: str, skill: str = "", stat: str = "", cause: str = ""
@@ -2709,6 +2798,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 clock_rules=self.clock_rules,
                 hooks=self.hooks,
                 inventory=self.inventory,
+                rule_set=self.rule_set,
             )
 
     def wilderness_action(
@@ -2755,7 +2845,16 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             )
         with session_scope(self.engine) as db:
             result["clock"] = clock_service.advance_time(
-                db, self.campaign_id, clock_rules, self.hooks, self.inventory, days=0, parts=1
+                db,
+                self.campaign_id,
+                clock_rules,
+                self.hooks,
+                self.inventory,
+                days=0,
+                parts=1,
+                rule_set=self.rule_set,
+                rng=self.rng,
+                plus=self.plus,
             )
         return result
 
@@ -4493,13 +4592,29 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             self._guard_effect(db, name, "add a condition to", hazard=hazard, force=force)
-            return add_condition(
+            result = add_condition(
                 db, self.campaign_id, name, condition, cause, self.conditions, self.combat
             )
+            if self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "condition_gained",
+                    characters=[str(result.get("character") or name)],
+                    context={"condition": str(result.get("condition") or condition)},
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=cause,
+                )
+                db.commit()
+            return result
 
     def end_condition(self, name: str, condition: str, how: str) -> dict[str, Any]:
         with session_scope(self.engine) as db:
-            return end_condition(
+            result = end_condition(
                 db,
                 self.campaign_id,
                 name,
@@ -4512,6 +4627,25 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 spec=self.character,
                 condition_ends=self.condition_ends,
             )
+            if self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "condition_ended",
+                    characters=[str(result.get("character") or name)],
+                    context={
+                        "condition": str(result.get("condition") or condition),
+                        "how": str(result.get("ended_by") or how),
+                    },
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=f"{condition} ended",
+                )
+                db.commit()
+            return result
 
     def retreat(self, name: str, safe: bool) -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -4815,7 +4949,23 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 ProjectAdvanced(name=project.name, amount=amount, note=note.strip()),
             )
             db.commit()
-            return self._project_view(db, project.name)
+            result = self._project_view(db, project.name)
+            if result.get("completed") and self.rule_set is not None:
+                from cygnusloom.services.triggers import fire_triggers
+
+                fire_triggers(
+                    db,
+                    self.campaign_id,
+                    self.rule_set,
+                    "project_completed",
+                    characters=[project.owner] if project.owner else None,
+                    context={"project": project.name},
+                    rng=self.rng,
+                    plus=self.plus,
+                    cause=f"{project.name} completed",
+                )
+                db.commit()
+            return result
 
     def abandon_project(self, name: str, reason: str = "") -> dict[str, Any]:
         with session_scope(self.engine) as db:
@@ -5108,6 +5258,170 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         """List a character's invented features."""
         with session_scope(self.engine) as db:
             return custom_features.list_custom_features(db, self.campaign_id, character)
+
+    def list_content_types(self) -> dict[str, Any]:
+        """The data-only content types a campaign may invent, with their one-line summaries."""
+        from cygnusloom.content import custom_guides
+
+        return {
+            "types": custom_guides.kind_list(),
+            "unavailable": sorted(custom_guides.EXCLUDED_TYPES),
+            "next": (
+                "Call describe_content_type with a type name for its fields, notes, and "
+                "JSON example."
+            ),
+        }
+
+    def describe_content_type(self, content_type: str) -> dict[str, Any]:
+        """How to write one kind of campaign custom content, or why it cannot be invented."""
+        from cygnusloom.content import custom_guides
+
+        found = custom_guides.guide(content_type)
+        if found is None:
+            raise InvalidInput(custom_guides.describe_text(content_type))
+        return {
+            "type": found.kind,
+            "summary": found.summary,
+            "fields": [
+                {
+                    "name": field.name,
+                    "type": field.type,
+                    "required": field.required,
+                    "description": field.description,
+                }
+                for field in found.fields
+            ],
+            "notes": list(found.notes),
+            "example": dict(found.example),
+            "text": custom_guides.describe_text(found.kind),
+        }
+
+    def _custom_content_context(self) -> tuple[ContentLibrary, str]:
+        if self.library is None or self.rule_set is None:
+            raise InvalidInput("this campaign has no loaded rule set for custom content")
+        return self.library, self.rule_set.id
+
+    def _refresh_content(self) -> None:
+        """Rebuild this tool's merged content after the campaign's custom JSON changes."""
+        if self.library is None or self.rule_set is None:
+            return
+        from cygnusloom.services import custom_content
+
+        with session_scope(self.engine) as db:
+            state = load_state(db, self.campaign_id)
+        effective = custom_content.rule_set_for(self.library, self.rule_set.id, state)
+        world = self.world_content
+        updates: dict[str, Any] = {
+            "rule_set": effective,
+            "character": effective.character,
+            "rule_data": effective.rule_data,
+            "grid": effective.grid,
+            "terrain": effective.terrain,
+            "encounter_objects": effective.encounter_objects,
+            "encounter_templates": effective.encounter_templates,
+            "combat": effective.combat,
+            "tables": {**effective.tables, **(world.tables if world else {})},
+            "monsters": {**effective.monsters, **(world.monsters if world else {})},
+            "features": dict(world.features) if world else {},
+            "items": dict(world.items) if world else {},
+            "checks": effective.checks,
+            "conditions": effective.conditions,
+            "projects": effective.projects,
+            "faction_assets": effective.faction_assets,
+            "campaign_clocks": effective.campaign_clocks,
+            "threats": effective.threats,
+            "site_types": effective.site_types,
+            "vehicles": effective.vehicles,
+            "vehicle_slots": effective.vehicle_slots,
+            "vehicle_faults": effective.vehicle_faults,
+            "recipes": effective.recipes,
+            "improvements": effective.improvements,
+            "dice_tables": {**effective.dice_tables, **(world.dice_tables if world else {})},
+            "moves": effective.moves,
+            "counters": effective.counters,
+            "advancements": effective.advancements,
+            "level_ups": effective.level_ups,
+            "periods": effective.periods,
+            "tallies": effective.tallies,
+            "relations": effective.relations,
+            "clock_rules": effective.clock,
+            "rests": effective.rests,
+            "interrupted_rest": effective.interrupted_rest,
+            "hooks": effective.hooks,
+            "condition_ends": effective.condition_ends,
+            "inventory": effective.inventory,
+            "item_sizes": effective.item_sizes,
+            "magic": effective.magic,
+            "marketplace": effective.marketplace,
+            "plus": effective.plus,
+            "npc_hp": effective.npc_hp,
+            "npc_hp_stat": effective.npc_hp_stat,
+            "travel_modes": effective.travel,
+            "journey": effective.journey,
+            "wilderness": effective.wilderness,
+            "world_terrain": effective.world_terrain,
+            "roads": effective.roads,
+            "map_style": effective.map_style,
+            "housekeeping": effective.housekeeping,
+        }
+        # A world that declares its own peoples replaces the rule set's list, so only
+        # refresh species when this tool started with the rule set's own list.
+        if tuple(self.species) == tuple(self.rule_set.species):
+            updates["species"] = effective.species
+        for name, value in updates.items():
+            object.__setattr__(self, name, value)
+
+    def create_custom_content(self, definition: dict[str, Any]) -> dict[str, Any]:
+        """Add a new JSON definition the GM invented for this campaign."""
+        from cygnusloom.services import custom_content
+
+        library, rule_set_id = self._custom_content_context()
+        with session_scope(self.engine) as db:
+            result = custom_content.create_custom_content(
+                db, self.campaign_id, library, rule_set_id, definition
+            )
+        self._refresh_content()
+        return result
+
+    def update_custom_content(self, definition: dict[str, Any]) -> dict[str, Any]:
+        """Replace one of the campaign's existing custom definitions."""
+        from cygnusloom.services import custom_content
+
+        library, rule_set_id = self._custom_content_context()
+        with session_scope(self.engine) as db:
+            result = custom_content.update_custom_content(
+                db, self.campaign_id, library, rule_set_id, definition
+            )
+        self._refresh_content()
+        return result
+
+    def delete_custom_content(self, content_type: str, content_id: str) -> dict[str, Any]:
+        """Remove one of the campaign's custom definitions."""
+        from cygnusloom.services import custom_content
+
+        library, rule_set_id = self._custom_content_context()
+        with session_scope(self.engine) as db:
+            result = custom_content.delete_custom_content(
+                db, self.campaign_id, library, rule_set_id, content_type, content_id
+            )
+        self._refresh_content()
+        return result
+
+    def list_custom_content(self, kind: str = "") -> dict[str, Any]:
+        """List the campaign's custom definitions, optionally only one type."""
+        from cygnusloom.services import custom_content
+
+        with session_scope(self.engine) as db:
+            return custom_content.list_custom_content(db, self.campaign_id, kind)
+
+    def grant_custom_feature(self, character: str, feature: str) -> dict[str, Any]:
+        """Teach a character one of the campaign's custom feature definitions."""
+        from cygnusloom.services import custom_content
+
+        with session_scope(self.engine) as db:
+            return custom_content.grant_custom_feature(
+                db, self.campaign_id, character, feature
+            )
 
     def lookup_index(self) -> dict[str, list[dict[str, Any]]]:
         with session_scope(self.engine) as db:

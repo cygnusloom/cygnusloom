@@ -300,6 +300,8 @@ class Timer:
     until_part: int
     until_hour: int
     until_text: str
+    # The rule set's named timer this started, when any; its effects run on expiry.
+    timer_id: str = ""
 
 
 @dataclass
@@ -1154,6 +1156,9 @@ class CampaignState:
     # How many encounter experience pools have been made, so a new pool gets a stable key that
     # survives import.
     encounter_experience_count: int = 0
+    # JSON definitions the GM invented for this campaign, keyed "type:id". They layer over the
+    # campaign's rule set for every turn, view, and lookup.
+    custom_content: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Every entity's stable handle, rebuilt while the log is replayed.
     refs: RefRegistry = field(default_factory=RefRegistry)
     # The handles a creation payload stamped, by name without case, so replay uses them rather

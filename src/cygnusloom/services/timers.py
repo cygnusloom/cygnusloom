@@ -4,11 +4,12 @@ expired timers when the campaign clock passes them."""
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 from sqlmodel import Session
 
-from cygnusloom.content.library import ClockRules
+from cygnusloom.content.library import ClockRules, RuleSet
 from cygnusloom.services.clock import absolute, clock_at
 from cygnusloom.services.common import InvalidInput, bounded_text, whole_number
 from cygnusloom.services.events import TimerEnded, TimerStarted, load_state, name_key, record
@@ -29,6 +30,7 @@ def start_timer(
     label: str = "",
     key: str = "",
     force: bool = False,
+    timer_id: str = "",
 ) -> dict[str, Any]:
     """Start or refresh a timer on a character. The timer ends after `hours` on the campaign
     clock. `key` defaults to the item's name key; a different item on the same key needs
@@ -83,6 +85,7 @@ def start_timer(
             until_part=end.part,
             until_hour=end.hour,
             until_text=until,
+            timer_id=timer_id,
         ),
     )
     return {
@@ -110,6 +113,7 @@ def end_timer(
             if candidate == name_key(wanted)
             or timer.item.casefold() == wanted.casefold()
             or timer.label.casefold() == wanted.casefold()
+            or timer.timer_id.casefold() == wanted.casefold()
         ),
         "",
     )
@@ -130,9 +134,17 @@ def expire_timers(
     db: Session,
     campaign_id: int,
     clock: Any,
+    *,
+    rule_set: RuleSet | None = None,
+    rng: random.Random | None = None,
+    plus: str = "sum",
 ) -> list[dict[str, str]]:
-    """End every timer whose clock time the campaign clock has reached. Returns what ended."""
-    ended: list[dict[str, str]] = []
+    """End every timer whose clock time the campaign clock has reached. Returns what ended.
+
+    When the rule set is supplied, a timer started from a named timer definition runs that
+    definition's effects on its holder, then fires the `timer_expired` triggers.
+    """
+    expired: list[tuple[str, str, str, str, str]] = []
     for character in load_state(db, campaign_id).characters.values():
         for key, timer in list(character.timers.items()):
             if (clock.day, clock.part, clock.hour) < (
@@ -152,5 +164,46 @@ def expire_timers(
                     expired=True,
                 ),
             )
-            ended.append({"character": character.name, "item": timer.item, "label": timer.label})
+            expired.append((character.name, timer.timer_id, timer.item, timer.label, key))
+    ended = [
+        {"character": name, "item": item, "label": label}
+        for name, _timer_id, item, label, _key in expired
+    ]
+    if rule_set is not None:
+        from cygnusloom.services.effects import EffectContext, run_effects
+        from cygnusloom.services.triggers import fire_triggers
+
+        ctx = EffectContext(
+            rng=rng or random.Random(),
+            combat=rule_set.combat,
+            counters=rule_set.counters,
+            conditions=rule_set.conditions,
+            spec=rule_set.character,
+            clock_definitions=rule_set.campaign_clocks,
+            item_sizes=rule_set.item_sizes,
+            clock_rules=rule_set.clock,
+            timer_definitions=rule_set.timers,
+        )
+        for name, timer_id, item, label, _key in expired:
+            definition = rule_set.timers.get(timer_id) if timer_id else None
+            if definition is not None and definition.effects:
+                run_effects(
+                    db,
+                    campaign_id,
+                    name,
+                    definition.effects,
+                    ctx,
+                    f"the {definition.label} timer runs out",
+                    plus=plus,
+                )
+            fire_triggers(
+                db,
+                campaign_id,
+                rule_set,
+                "timer_expired",
+                characters=[name],
+                context={"timer": timer_id, "item": item, "label": label},
+                rng=rng,
+                plus=plus,
+            )
     return ended

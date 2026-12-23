@@ -68,7 +68,7 @@
     {% if sheet_view.traits or sheet_view.conditions %}
     <div class="sheet-traits">
       {% for label, value in sheet_view.traits %}
-      <span class="sheet-trait"><span class="sheet-trait-label">{{ label }}</span><strong>{{ value }}</strong></span>
+      <span class="sheet-trait"><span class="sheet-trait-label">{{ label }}</span><strong>{% if label in ("Role", "Template", "Templates") %}{{ value | compendium_links(sheet_view.sheet_links) }}{% else %}{{ value }}{% endif %}</strong></span>
       {% endfor %}
       {% if sheet_view.conditions %}
       <span class="sheet-conditions">

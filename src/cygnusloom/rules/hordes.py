@@ -1,8 +1,9 @@
-"""Hordes rule hooks. A safe night clears one harm; a full day clears two.
+"""Hordes-specific rules tools.
 
-The city-navigation tool also lives here: it is zombie-survival policy rather than a generic
-engine service. It moves the party, raises the City Alert clock by the route's cost, and rolls
-the street-event table so no crossing is a blank gap between scenes.
+The rest recovery triggers live in the Hordes JSON definitions. The city-navigation tool lives
+here because it is zombie-survival policy rather than a generic engine service. It moves the
+party, raises the City Alert clock by the route's cost, and rolls the street-event table so no
+crossing is a blank gap between scenes.
 """
 
 from __future__ import annotations
@@ -12,11 +13,6 @@ from typing import Any
 from cygnusloom.rules import core
 from cygnusloom.rules.context import ToolContext
 from cygnusloom.services.common import InvalidInput
-from cygnusloom.services.events import CounterChanged, record
-from cygnusloom.services.hooks import HookContext
-from cygnusloom.services.state import PC_KIND
-
-HARM_RECOVERY = {"night": 1, "day": 2}
 
 # What each way across a city costs. The fast roads are seen; the quiet ways take their price in
 # time, dark, and whatever is already in them.
@@ -86,40 +82,4 @@ async def create_site(
         icon=icon,
         summary=summary,
         site_type=site_type,
-    )
-
-
-def after_rest(
-    hc: HookContext,
-    name: str,
-    length: str,
-    start: int,
-    end: int,
-    interrupted: bool,
-) -> None:
-    """Clear harm after a full rest. An interrupted rest clears none."""
-    if interrupted:
-        return
-    amount = HARM_RECOVERY.get(length, 0)
-    if not amount:
-        return
-    character = hc.character(name)
-    if character.kind != PC_KIND:
-        return
-    before = character.counters.get("harm", 0)
-    after = max(0, before - amount)
-    if after == before:
-        return
-    db, campaign_id = hc.session()
-    record(
-        db,
-        campaign_id,
-        CounterChanged(
-            name=character.name,
-            counter="harm",
-            label="Harm",
-            before=before,
-            after=after,
-            cause=f"a {length} rest",
-        ),
     )

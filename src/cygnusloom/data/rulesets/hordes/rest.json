@@ -30,9 +30,37 @@
     }
   },
   {
-    "type": "hooks",
-    "id": "hordes",
-    "python_module": "hordes",
-    "after_rest": "after_rest"
+    "type": "trigger",
+    "id": "hordes-rest-recovery-night",
+    "description": "A safe night clears one harm.",
+    "on": "rest",
+    "when": {
+      "length": "night",
+      "interrupted": false
+    },
+    "effects": [
+      {
+        "op": "counter",
+        "id": "harm",
+        "delta": -1
+      }
+    ]
+  },
+  {
+    "type": "trigger",
+    "id": "hordes-rest-recovery-day",
+    "description": "A safe full day clears two harm.",
+    "on": "rest",
+    "when": {
+      "length": "day",
+      "interrupted": false
+    },
+    "effects": [
+      {
+        "op": "counter",
+        "id": "harm",
+        "delta": -2
+      }
+    ]
   }
 ]

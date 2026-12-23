@@ -292,6 +292,12 @@ label.check input { width: auto; margin: 0; }
 .settings-section form { display: flex; flex-direction: column; gap: 0.75rem; }
 .settings-section form > button { align-self: flex-start; }
 .settings-section .model-options { gap: 0.4rem; }
+.source-document-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.source-document-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.source-document-info { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.source-document-info strong { overflow-wrap: anywhere; }
+.source-document-row form { flex: 0 0 auto; }
+.source-document-upload { margin-top: 0.75rem; }
 .settings-page .danger-zone {
   margin-top: 1.25rem; padding: 1rem 1.15rem; background: var(--panel);
   border: 1px solid var(--danger); border-radius: 8px;

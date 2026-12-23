@@ -39,13 +39,19 @@ def test_the_character_panel_links_its_sheet_to_the_compendium(
     assert created.status_code == 303, created.text
 
     page = client.get(f"/campaigns/{campaign_id}").text
-    sheet = page[page.index('id="panel-character"') : page.index('id="panel-inventory"')]
+    sheet = page[
+        page.index('id="panel-character"') : page.index('id="panel-inventory"')
+    ]
     assert "Steady Nerves" in sheet
     assert (
-        '<a href="#compendium-options-test-role" data-view-link="compendium">Test Role</a>' in sheet
+        '<a href="#compendium-options-test-role" data-view-link="compendium">Test Role</a>'
+        in sheet
     )
     assert (
-        '<a href="#compendium-abilities-steady-nerves" data-view-link="compendium">'
+        'href="#compendium-abilities-steady-nerves" data-view-link="compendium">'
         "Steady Nerves</a>" in sheet
     )
-    assert '<a href="#compendium-advancement-focus" data-view-link="compendium">Focus</a>' in sheet
+    assert (
+        '<a href="#compendium-advancement-focus" data-view-link="compendium">Focus</a>'
+        in sheet
+    )

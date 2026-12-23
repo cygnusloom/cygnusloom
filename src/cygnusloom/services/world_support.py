@@ -48,6 +48,7 @@ from cygnusloom.content.library import (
     Marketplace,
     MonsterTemplate,
     RoadKind,
+    RuleSet,
     Travel,
     Wilderness,
     WorldTemplate,
@@ -2517,6 +2518,9 @@ def move_actor(
     inventory: InventoryRules | None = None,
     encounter_objects: Mapping[str, EncounterObject] | None = None,
     housekeeping: HousekeepingRules | None = None,
+    rule_set: RuleSet | None = None,
+    rng: random.Random | None = None,
+    plus: str = "sum",
 ) -> dict[str, Any]:
     """Move a character to a place. With no place, an NPC goes into the wind: it is nowhere
     in particular until a later move brings it back. A player character's move in a settlement
@@ -2585,7 +2589,19 @@ def move_actor(
             result["map_positions"] = placed
     if minutes is not None and clock_rules is not None:
         result.update(
-            _charge_travel(db, campaign_id, state, minutes, clock_rules, hooks, inventory, speed)
+            _charge_travel(
+                db,
+                campaign_id,
+                state,
+                minutes,
+                clock_rules,
+                hooks,
+                inventory,
+                speed,
+                rule_set=rule_set,
+                rng=rng,
+                plus=plus,
+            )
         )
     db.commit()
     return result
@@ -2660,6 +2676,10 @@ def _charge_travel(
     hooks: Hooks | None,
     inventory: InventoryRules | None,
     mode: str,
+    *,
+    rule_set: RuleSet | None = None,
+    rng: random.Random | None = None,
+    plus: str = "sum",
 ) -> dict[str, Any]:
     total = state.travel_minutes + minutes
     hours, carried = divmod(total, 60)
@@ -2670,7 +2690,15 @@ def _charge_travel(
             state.clock, len(clock_rules.parts), clock_rules.hours_per_part
         )
         clock = clock_service.advance_to(
-            db, campaign_id, clock_rules, start + hours, hooks, inventory
+            db,
+            campaign_id,
+            clock_rules,
+            start + hours,
+            hooks,
+            inventory,
+            rule_set=rule_set,
+            rng=rng,
+            plus=plus,
         )
         result["clock"] = clock
     return result

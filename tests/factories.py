@@ -31,7 +31,7 @@ from cygnusloom.content.character import character_schema
 from cygnusloom.content.library import RuleSet
 from cygnusloom.db.models import User
 from cygnusloom.services import campaigns as campaigns_service
-from cygnusloom.services import world
+from cygnusloom.services import custom_content, world
 from cygnusloom.services.campaigns import NewCharacter
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import CampaignState, Character, ChatGM, Turn, load_state, record
@@ -358,6 +358,12 @@ def tools_for(
     for the tools it builds, or pass that content itself.
     """
     rules = rules_for(rule_set)
+    state = open_campaign(app, campaign_id)
+    library = content_library()
+    if getattr(state, "custom_content", None):
+        rules = library.rule_set_with_definitions(
+            rule_set, custom_content.definitions_from_state(state)
+        )
     return WorldTools(
         engine=app.state.engine,
         campaign_id=campaign_id,
@@ -410,6 +416,8 @@ def tools_for(
         map_style=rules.map_style,
         starting_party=rules.campaign.starting_party() is not None,
         housekeeping=rules.housekeeping,
+        rule_set=rules,
+        library=library,
     )
 
 

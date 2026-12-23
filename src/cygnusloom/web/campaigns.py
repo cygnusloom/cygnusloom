@@ -42,7 +42,7 @@ from cygnusloom.content.library import (
 from cygnusloom.db.models import User
 from cygnusloom.llm.base import LLMError
 from cygnusloom.llm.presets import PRESETS
-from cygnusloom.services import campaign_files
+from cygnusloom.services import campaign_files, custom_content
 from cygnusloom.services import character_fields as character_field_service
 from cygnusloom.services import credits as credit_service
 from cygnusloom.services import documents as documents_service
@@ -246,6 +246,24 @@ def new_campaign_page(request: Request) -> Response:
     return _new_form(request, user)
 
 
+async def _prepare_uploads(
+    form: FormData,
+) -> list[tuple[str, documents_service.DocumentText]]:
+    """Read and extract every uploaded source file before any of them is stored."""
+    uploads = [
+        item
+        for item in form.getlist("file")
+        if hasattr(item, "read") and getattr(item, "filename", "")
+    ]
+    prepared: list[tuple[str, documents_service.DocumentText]] = []
+    for upload in uploads:
+        source_name = documents_service.document_name(str(upload.filename))
+        raw = await upload.read(documents_service.MAX_DOCUMENT_BYTES + 1)
+        document = await run_in_threadpool(documents_service.prepare, source_name, raw)
+        prepared.append((source_name, document))
+    return prepared
+
+
 @router.post("/new")
 async def create(request: Request) -> Response:
     user = page_user(request)
@@ -268,28 +286,22 @@ async def create(request: Request) -> Response:
             status_code=503,
             error="No language model is configured. An administrator must add one under Admin → Models.",
         )
-    # The adventure source is optional and read before the campaign exists, so a bad file never
+    # Source documents are optional and read before the campaign exists, so a bad file never
     # leaves a half-made campaign behind.
-    upload = form.get("file")
-    prepared = None
-    source_name = ""
-    if hasattr(upload, "read") and getattr(upload, "filename", ""):
-        source_name = documents_service.document_name(str(upload.filename))
-        raw = await upload.read(documents_service.MAX_DOCUMENT_BYTES + 1)
-        try:
-            prepared = await run_in_threadpool(documents_service.prepare, source_name, raw)
-        except InvalidInput as exc:
-            return _new_form(
-                request,
-                user,
-                status_code=400,
-                error=str(exc),
-                label=label,
-                world_template=world_template,
-                rule_set=rule_set,
-                model=model,
-                open_source=True,
-            )
+    try:
+        prepared_documents = await _prepare_uploads(form)
+    except InvalidInput as exc:
+        return _new_form(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            label=label,
+            world_template=world_template,
+            rule_set=rule_set,
+            model=model,
+            open_source=True,
+        )
     try:
         campaign = create_campaign(
             request.app.state.engine,
@@ -313,17 +325,16 @@ async def create(request: Request) -> Response:
             model=model,
         )
     note = ""
-    if prepared is not None:
+    if prepared_documents:
         try:
-            _document_id, charged = documents_service.add_document(
+            added = documents_service.add_documents(
                 request.app.state.engine,
                 request.app.state.settings,
                 campaign,
-                prepared,
-                source_name,
+                prepared_documents,
             )
         except InvalidInput as exc:
-            # The campaign was made only for this upload, so a refused one is removed and the
+            # The campaign was made only for these uploads, so a refused one is removed and the
             # form comes back with the same choices.
             delete_campaign_service(request.app.state.engine, user.id, campaign.id)
             return _new_form(
@@ -337,9 +348,15 @@ async def create(request: Request) -> Response:
                 model=model,
                 open_source=True,
             )
+        charged = sum(price for _summary, price in added)
+        characters = sum(summary.characters for summary, _price in added)
+        names = ", ".join(summary.name for summary, _price in added)
         noun = "credit" if charged == 1 else "credits"
         cost = f", {charged} {noun}" if charged else ""
-        note = f" with the adventure source {source_name} ({len(prepared.text):,} characters{cost})"
+        if len(added) == 1:
+            note = f" with the adventure source {names} ({characters:,} characters{cost})"
+        else:
+            note = f" with {len(added)} source documents: {names} ({characters:,} characters{cost})"
     _flash(request, f"Created {campaign.name}{note}.")
     return RedirectResponse(f"/campaigns/{campaign.id}", status_code=303)
 
@@ -572,8 +589,8 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
     creation_form: dict[str, Any] = {}
     try:
         campaign = get_campaign(engine, user.id, campaign_id)
-        rule_set = library.rule_sets.get(campaign.rule_set)
         state = campaign_world(engine, user.id, campaign_id).state
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
         options_pending, character_pending = _creation_pending(state, rule_set, user.id)
         if not options_pending and not character_pending:
             raise InvalidInput("this campaign's options and player character are already set")
@@ -605,7 +622,9 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
                         raise InvalidInput("the starting level must be a whole number") from None
         options = None
         if options_pending:
-            options = campaign_submission_from_form(campaign_spec(library, campaign), form)
+            options = campaign_submission_from_form(
+                campaign_spec(library, campaign, rule_set), form
+            )
         character = None
         if character_pending:
             rolled = request.session.get(key)
@@ -626,7 +645,7 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
                     start_level=start_level,
                     follow_owner_level=follow_owner_level,
                 )
-            spec = character_spec(library, campaign)
+            spec = character_spec(library, campaign, rule_set)
             submitted = submission_from_form(spec, form)
             problem = check_arguments(character_schema(spec), submitted)
             if problem:
@@ -700,7 +719,9 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
             # the player through each level's gains and choices before play begins.
             return RedirectResponse(f"/campaigns/{campaign_id}/advancement", status_code=303)
         if rule_set is not None:
-            world = library.world_content(campaign.world_template, campaign.rule_set)
+            world = custom_content.world_content_for_campaign(
+                library, campaign, state, rule_set=rule_set
+            )
             try:
                 pending = level_up_service.pages_for_player(
                     engine, campaign.id, rule_set, world, user.id
@@ -726,8 +747,9 @@ async def create_party_hireling(request: Request, campaign_id: int) -> Response:
     key = _roll_key(campaign_id)
     try:
         campaign = get_campaign(engine, user.id, campaign_id)
-        spec = character_spec(library, campaign)
-        rule_set = library.rule_sets.get(campaign.rule_set)
+        state = campaign_world(engine, user.id, campaign_id).state
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+        spec = character_spec(library, campaign, rule_set)
         rolled = request.session.get(key)
         if not isinstance(rolled, dict):
             _roll_stats(request, user, campaign_id)
@@ -848,10 +870,11 @@ async def submit_respec(request: Request, campaign_id: int) -> Response:
     starting_level = 1
     try:
         campaign = get_campaign(engine, user.id, campaign_id)
-        rule_set = library.rule_sets.get(campaign.rule_set)
+        state = campaign_world(engine, user.id, campaign.id).state
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
         if rule_set is None:
             raise InvalidInput("that campaign's rule set is no longer available")
-        spec = character_spec(library, campaign)
+        spec = character_spec(library, campaign, rule_set)
         rolled = request.session.get(_respec_roll_key(campaign_id, name))
         rolled_stats = {stat.id for stat in spec.stats.values() if stat.derived is None}
         if not isinstance(rolled, dict) or set(rolled) != rolled_stats:
@@ -916,13 +939,15 @@ async def submit_advancement(request: Request, campaign_id: int) -> Response:
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(engine, user.id, campaign.id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
-    state = campaign_world(engine, user.id, campaign.id).state
-    world = library.world_content(campaign.world_template, campaign.rule_set)
+    world = custom_content.world_content_for_campaign(
+        library, campaign, state, rule_set=rule_set
+    )
     viewer_pc = state.player_character(user.id)
     requested = str(form.get("character", "")).strip()
     target = None
@@ -1307,8 +1332,8 @@ def map_fragment(request: Request, campaign_id: int) -> Response:
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
     world = campaign_world(engine, user.id, campaign.id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, world.state)
     viewer_pc = world.state.player_character(user.id)
     encounter = encounter_view(
         world.state,
@@ -1365,17 +1390,19 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    world = campaign_world(engine, user.id, campaign.id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, world.state)
     if rule_set is None:
         raise NotFound("this campaign's rule set is not available")
-    world = campaign_world(engine, user.id, campaign.id)
     character = world.state.named(name)
     if not isinstance(character, Character):
         threat = _visible_threat(world.state, name)
         if threat is None:
             raise NotFound(f"there is no character named {name!r}")
         return _threat_statblock(request, threat)
-    content = library.world_content(campaign.world_template, campaign.rule_set)
+    content = custom_content.world_content_for_campaign(
+        library, campaign, world.state, rule_set=rule_set
+    )
     # A player character's and a hireling's options are the player's own reading of the sheet.
     # An NPC's fields, like its description, are GM records and stay out of the player's view.
     own_sheet = character.hireling or character.kind == PC_KIND
@@ -1605,10 +1632,10 @@ def inventory_item_fragment(
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    world = campaign_world(engine, user.id, campaign.id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, world.state)
     if rule_set is None or rule_set.inventory is None:
         raise NotFound("this campaign has no inventory")
-    world = campaign_world(engine, user.id, campaign.id)
     found = world.state.named(character)
     if not isinstance(found, Character):
         raise NotFound(f"there is no character named {character!r}")
@@ -1647,7 +1674,8 @@ def character_edit_fragment(request: Request, campaign_id: int, character: str =
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(engine, user.id, campaign.id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         raise NotFound("this campaign's rule set is not available")
     try:
@@ -1676,7 +1704,8 @@ async def change_character_fields(request: Request, campaign_id: int) -> Respons
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(engine, user.id, campaign.id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
@@ -1821,7 +1850,8 @@ async def change_campaign_settings(request: Request, campaign_id: int) -> Respon
     campaign_options: Any = None
     try:
         campaign = get_campaign(engine, user.id, campaign_id)
-        rule_set = library.rule_sets.get(campaign.rule_set)
+        state = campaign_world(engine, user.id, campaign_id).state
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
         if rule_set is not None and level_up_service.start_level_rules(rule_set) is not None:
             raw_follow = [
                 value for value in form.getlist("follow_owner_level") if isinstance(value, str)
@@ -1844,8 +1874,7 @@ async def change_campaign_settings(request: Request, campaign_id: int) -> Respon
         if raw_respec:
             allow_respec = "1" in raw_respec
         if rule_set is not None:
-            campaign_options = campaign_spec(library, campaign)
-            state = campaign_world(engine, user.id, campaign_id).state
+            campaign_options = campaign_spec(library, campaign, rule_set)
             include_starting = not state.opened
             if any(
                 f"campaign-{field.id}" in form
@@ -1890,6 +1919,51 @@ async def change_campaign_settings(request: Request, campaign_id: int) -> Respon
     except Conflict as exc:
         return _campaign_page(request, user, campaign_id, 409, str(exc))
     _flash(request, "Settings saved.")
+    return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+
+
+@router.post("/{campaign_id}/documents")
+async def add_campaign_documents(request: Request, campaign_id: int) -> Response:
+    """Add one or more source documents to a campaign the owner controls."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    engine = request.app.state.engine
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        prepared = await _prepare_uploads(form)
+        if not prepared:
+            raise InvalidInput("choose one or more PDF, Markdown, or text files to add")
+        added = documents_service.add_documents(
+            engine,
+            request.app.state.settings,
+            campaign,
+            prepared,
+        )
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    for summary, _price in added:
+        documents_service.record_added(engine, campaign.id or campaign_id, summary)
+    names = ", ".join(summary.name for summary, _price in added)
+    noun = "document" if len(added) == 1 else "documents"
+    pronoun = "it" if len(added) == 1 else "them"
+    _flash(request, f"Added source {noun}: {names}. The GM will use {pronoun} from the next reply.")
+    return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+
+
+@router.post("/{campaign_id}/documents/{document_id}/remove")
+async def remove_campaign_document(request: Request, campaign_id: int, document_id: int) -> Response:
+    """Remove one source document from a campaign the owner controls."""
+    user = page_user(request)
+    await verify_csrf(request)
+    engine = request.app.state.engine
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        summary = documents_service.remove_document(engine, campaign.id or campaign_id, document_id)
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    documents_service.record_removed(engine, campaign.id or campaign_id, summary)
+    _flash(request, f"Removed source document {summary.name}. The GM will stop using it from the next reply.")
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
@@ -1961,11 +2035,15 @@ async def grant_debug_advancement(request: Request, campaign_id: int) -> Respons
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(engine, user.id, campaign.id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
+    world = custom_content.world_content_for_campaign(
+        library, campaign, state, rule_set=rule_set
+    )
     raw = form_text(form, "amount").strip()
     try:
         amount = int(raw) if raw else 0
@@ -1973,7 +2051,7 @@ async def grant_debug_advancement(request: Request, campaign_id: int) -> Respons
             engine,
             campaign.id,
             rule_set,
-            library.world_content(campaign.world_template, campaign.rule_set),
+            world,
             form_text(form, "kind"),
             form_text(form, "name"),
             amount,
@@ -2021,7 +2099,8 @@ async def change_debug_currency(request: Request, campaign_id: int) -> Response:
     name = form_text(form, "name")
     library = request.app.state.content
     campaign = get_campaign(request.app.state.engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(request.app.state.engine, user.id, campaign_id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None or rule_set.marketplace is None:
         return _campaign_page(request, user, campaign_id, 400, "this rule set has no currency")
     try:
@@ -2074,7 +2153,10 @@ async def change_debug_injection(request: Request, campaign_id: int) -> Response
     try:
         if mode == "tool":
             campaign = get_campaign(request.app.state.engine, user.id, campaign_id)
-            rule_set = request.app.state.content.rule_sets.get(campaign.rule_set)
+            state = campaign_world(request.app.state.engine, user.id, campaign_id).state
+            rule_set = custom_content.rule_set_for_campaign(
+                request.app.state.content, campaign, state
+            )
             if rule_set is None:
                 raise InvalidInput("that campaign's rule set is no longer available")
             name = form_text(form, "tool")
@@ -2540,12 +2622,15 @@ def _advancement_page(
     engine = request.app.state.engine
     library = request.app.state.content
     campaign = get_campaign(engine, user.id, campaign_id)
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    state = campaign_world(engine, user.id, campaign.id).state
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
-    world = library.world_content(campaign.world_template, campaign.rule_set)
+    world = custom_content.world_content_for_campaign(
+        library, campaign, state, rule_set=rule_set
+    )
     try:
         pages = level_up_service.pages_for_player(engine, campaign.id, rule_set, world, user.id)
     except InvalidInput as exc:
@@ -2627,7 +2712,8 @@ def _campaign_page(
             current_major=CAMPAIGN_MAJOR_VERSION,
             can_upgrade=_upgrade_adapter(campaign.major_version) is not None,
         )
-    rule_set = library.rule_sets.get(campaign.rule_set)
+    world = campaign_world(engine, user.id, campaign.id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, world.state)
     debug_tools = (
         sorted(
             tool.name
@@ -2665,7 +2751,6 @@ def _campaign_page(
     # up instead of believing it is current.
     with session_scope(engine) as db:
         newest = last_event_id(db, campaign.id)
-    world = campaign_world(engine, user.id, campaign.id)
     world_template = library.setting_template(campaign.world_template)
     compendium = compendium_view(
         library,
@@ -2750,7 +2835,9 @@ def _campaign_page(
                     rolled = _roll_stats(request, user, campaign.id)
             creation_picks = None
             if rule_set is not None and level_up_service.has_creation_picks(rule_set):
-                pick_world = library.world_content(campaign.world_template, campaign.rule_set)
+                pick_world = custom_content.world_content_for_campaign(
+                    library, campaign, world.state, rule_set=rule_set
+                )
                 ctx = level_up_service.tool_context(engine, campaign.id, rule_set, pick_world)
                 creation_picks = level_up_service.creation_pick_views(rule_set, ctx)
             character = creation_view(
@@ -2765,7 +2852,7 @@ def _campaign_page(
         # The opening brings the campaign's starting companions in as hirelings the GM rolls
         # and writes into the story, so the party page says how many are still to come.
         starting_companions = 0
-        campaign_options = campaign_spec(library, campaign)
+        campaign_options = campaign_spec(library, campaign, rule_set)
         party_option = campaign_options.starting_party()
         if party_option is not None:
             wanted = starting_party_size(campaign_options, world.state.options)
@@ -2870,7 +2957,13 @@ def _campaign_page(
         )
     messages = list_messages(engine, campaign.id)
     transcript = campaign_transcript(engine, user.id, campaign.id)
-    world_content = library.world_content_for(world_template, campaign.rule_set)
+    world_content = (
+        custom_content.world_content_for_campaign(
+            library, campaign, world.state, rule_set=rule_set
+        )
+        if rule_set is not None
+        else library.world_content_for(world_template, campaign.rule_set)
+    )
     pending = pending_turn(engine, user.id, campaign.id)
     advancement_due = (
         level_up_service.advancement_due_for_player(world.state, rule_set, user.id)
@@ -3044,6 +3137,7 @@ def _campaign_page(
             key=lambda project: (project.completed, project.name.casefold()),
         ),
         "models": request.app.state.catalog.specs(),
+        "source_documents": source_documents,
         "credit_price": credit_price,
         "credit_balance": credit_balance,
         "credits_exempt": credits_exempt,

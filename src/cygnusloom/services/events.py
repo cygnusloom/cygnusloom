@@ -12,6 +12,7 @@ characters by name, which is unique within a campaign and never changes."""
 
 from __future__ import annotations
 
+import copy
 import json
 import pickle
 import threading
@@ -5393,6 +5394,76 @@ class CustomFeatureRemoved(GameEvent):
 
 
 @dataclass(frozen=True)
+class CustomContentSaved(GameEvent):
+    """The GM invented or revised one JSON content definition for this campaign."""
+
+    kind: ClassVar[str] = "campaign.custom_content_saved"
+
+    definition: dict[str, Any]
+    created: bool = False
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        data = copy.deepcopy(self.definition)
+        state.custom_content[f"{data['type']}:{data['id']}"] = data
+
+    def render(self) -> str:
+        data = self.definition
+        verb = "defines" if self.created else "revises"
+        return f"The GM {verb} custom {data['type']} {data['id']}."
+
+
+@dataclass(frozen=True)
+class CustomContentRemoved(GameEvent):
+    """The GM removed one custom content definition from this campaign."""
+
+    kind: ClassVar[str] = "campaign.custom_content_removed"
+
+    content_type: str
+    content_id: str
+
+    def apply(self, state: CampaignState, event_id: int) -> None:
+        state.custom_content.pop(f"{self.content_type}:{self.content_id}", None)
+
+    def render(self) -> str:
+        return f"The GM removes custom {self.content_type} {self.content_id}."
+
+
+@dataclass(frozen=True)
+class SourceDocumentAdded(GameEvent):
+    """The owner added a source document to the campaign. Hidden from the player transcript
+    because a source's name can spoil an adventure; the next GM turn reads it as a change."""
+
+    kind: ClassVar[str] = "campaign.document_added"
+    hidden: ClassVar[bool] = True
+    channel: ClassVar[Channel] = Channel.INTERNAL
+
+    name: str
+    document_kind: str = "text"
+    characters: int = 0
+
+    def render(self) -> str:
+        return (
+            f'Source document "{self.name}" ({self.document_kind}, '
+            f"{self.characters:,} characters) was added."
+        )
+
+
+@dataclass(frozen=True)
+class SourceDocumentRemoved(GameEvent):
+    """The owner removed a source document from the campaign. Hidden like the addition."""
+
+    kind: ClassVar[str] = "campaign.document_removed"
+    hidden: ClassVar[bool] = True
+    channel: ClassVar[Channel] = Channel.INTERNAL
+
+    name: str
+    document_kind: str = "text"
+
+    def render(self) -> str:
+        return f'Source document "{self.name}" was removed.'
+
+
+@dataclass(frozen=True)
 class StartingItemsTransferred(GameEvent):
     """Move starting item features out of the sheet before adding their inventory items."""
 
@@ -5806,6 +5877,7 @@ class TimerStarted(GameEvent):
     until_part: int
     until_hour: int
     until_text: str
+    timer_id: str = ""
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)].timers[self.key] = Timer(
@@ -5815,6 +5887,7 @@ class TimerStarted(GameEvent):
             until_part=self.until_part,
             until_hour=self.until_hour,
             until_text=self.until_text,
+            timer_id=self.timer_id,
         )
 
     def render(self) -> str:

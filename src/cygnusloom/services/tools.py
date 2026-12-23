@@ -177,6 +177,21 @@ TOOL_GROUPS: dict[str, frozenset[str]] = {
     # The record lookups are here so the first tool list stays small; a message about
     # something that already happened loads them, and load_tool can always fetch them.
     "record": frozenset({"search_log", "list_log_types", "rename"}),
+    # Source document lookups are loaded automatically when a campaign has documents.
+    "documents": frozenset({"list_documents", "read_document", "search_documents"}),
+    # Campaign JSON content tools stay out of the default list until the GM invents or
+    # manages custom rules content.
+    "content": frozenset(
+        {
+            "list_content_types",
+            "describe_content_type",
+            "create_custom_content",
+            "update_custom_content",
+            "delete_custom_content",
+            "list_custom_content",
+            "grant_custom_feature",
+        }
+    ),
 }
 _CHARACTER_OPTIONS_SCHEMA = {
     "type": "object",
@@ -316,6 +331,28 @@ def state_tool_groups(
     `load_tool`; keeping the default small is what makes a long tool round cheaper."""
     groups: set[str] = set()
     lower = text.casefold()
+    if getattr(state, "custom_content", None) or _mentions(
+        lower,
+        (
+            "invent",
+            "custom",
+            "homebrew",
+            "houserule",
+            "expansion",
+            "new rule",
+            "new item",
+            "new monster",
+            "new spell",
+            "new species",
+            "new vehicle",
+            "new condition",
+            "spelljammer",
+            "define a",
+            "define an",
+            "describe_content",
+        ),
+    ):
+        groups.add("content")
     if getattr(state, "encounter", None) is not None or _mentions(
         lower,
         (

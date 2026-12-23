@@ -237,8 +237,9 @@ class Campaign(SQLModel, table=True):
 
 
 class CampaignDocument(SQLModel, table=True):
-    """A source document the owner uploaded when the campaign was created, such as a published
-    adventure. It holds the extracted text, never the original file, so the GM reads it as plain
+    """A source document the owner uploaded, such as a published adventure, character options,
+    setting details, or a bestiary. A campaign may have several, added at creation or later in
+    Settings. It holds the extracted text, never the original file, so the GM reads it as plain
     text with the document tools. `sections` is a JSON list of `{title, offset, page}` entries
     that indexes the text. `credits` is what the upload cost; it is 0 for an exempt account or a
     free model."""

@@ -2454,6 +2454,130 @@
   },
   {
     "type": "tool_call",
+    "id": "list_content_types",
+    "lookup": true,
+    "description": "List the kinds of JSON content the GM can invent for this campaign, such as feature, item, condition, move, monster, vehicle, vehicle_slot, species, rule, prompt, table, dice_table, creative_table, campaign_clock, threat, site_type, recipe, improvement, project, faction_asset, check, counter, trigger, and timer. Use this before inventing a rule, item, monster, ability, or other content; then call describe_content_type for the fields and a working example."
+  },
+  {
+    "type": "tool_call",
+    "id": "describe_content_type",
+    "lookup": true,
+    "rename": {
+      "type": "content_type"
+    },
+    "description": "Read how to write one kind of campaign custom content: its fields, notes, a valid JSON example, and the effect ops it may use. Call this after list_content_types and before create_custom_content or update_custom_content.",
+    "parameters": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The content type id, such as item, feature, condition, move, vehicle, trigger, or timer."
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "create_custom_content",
+    "description": "Define one new piece of campaign JSON content, such as a spell, item, monster, condition, move, vehicle, species, rule, trigger, or timer. Call list_content_types and describe_content_type first so the definition has the right shape. The definition object includes type, id, and the fields describe_content_type lists; use a new id that does not collide with standard content. The campaign sees it at once in every GM lookup, sheet, and compendium entry.",
+    "parameters": {
+      "properties": {
+        "definition": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The complete JSON definition, including type and id, matching describe_content_type's example."
+        }
+      },
+      "required": [
+        "definition"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "update_custom_content",
+    "description": "Replace an existing campaign custom definition the GM created earlier, using the same type and id. Call describe_content_type when changing its shape; supply the complete revised definition, not just the changed fields.",
+    "parameters": {
+      "properties": {
+        "definition": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The complete revised JSON definition, including the same type and id."
+        }
+      },
+      "required": [
+        "definition"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "delete_custom_content",
+    "rename": {
+      "type": "content_type",
+      "id": "content_id"
+    },
+    "description": "Remove a campaign custom definition the GM created earlier. Standard rule-set content cannot be deleted, and deletion is refused if another custom definition still needs it.",
+    "parameters": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The custom content type, such as item or condition."
+        },
+        "id": {
+          "type": "string",
+          "description": "The custom definition's id."
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "grant_custom_feature",
+    "description": "Teach a character one of the campaign's custom feature definitions created with create_custom_content. Use for a custom trait, feat, spell, or other feature the story grants; it appears on the character's sheet, lookups, and triggers.",
+    "parameters": {
+      "properties": {
+        "character": {
+          "type": "string",
+          "description": "Its ref, from find or the world state.",
+          "ref_kind": "character"
+        },
+        "feature": {
+          "type": "string",
+          "description": "The custom feature's id or name from list_custom_content."
+        }
+      },
+      "required": [
+        "character",
+        "feature"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
+    "id": "list_custom_content",
+    "lookup": true,
+    "rename": {
+      "type": "kind"
+    },
+    "description": "List the JSON content definitions this campaign has invented, with their full contents. Optionally give a type to narrow the list. Use it to see what already exists before creating, updating, or deleting custom content.",
+    "parameters": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Optional content type to list, such as feature or vehicle."
+        }
+      }
+    }
+  },
+  {
+    "type": "tool_call",
     "id": "create_faction",
     "enabled_by": {
       "social": [
@@ -3060,7 +3184,7 @@
     "type": "tool_call",
     "id": "list_documents",
     "lookup": true,
-    "description": "List the source documents the campaign was created from, such as an uploaded adventure. Each document gives its kind, character count, and section index: section titles, the character offset where each starts, and a page number for a PDF. Use it to see what the campaign is based on and where to read next.",
+    "description": "List the campaign's current source documents, such as uploaded adventures, character options, setting details, bestiaries, or other reference material. Each document gives its id, kind, character count, and section index: section titles, the character offset where each starts, and a page number for a PDF. Documents may be added or removed between turns; this list is current. Use it to see what the campaign is based on and where to read next.",
     "parameters": {
       "properties": {}
     }
@@ -3069,7 +3193,7 @@
     "type": "tool_call",
     "id": "read_document",
     "lookup": true,
-    "description": "Read a passage of a source document. Pass the document's id or name and a character offset, which the section index gives; the result returns the text, the section it starts in, and the next offset to continue from. Read the relevant passage before playing a scene the source covers rather than inventing what it settles.",
+    "description": "Read a passage of one source document. Pass the document's id or name and a character offset, which list_documents gives; the result returns the text, the section it starts in, and the next offset to continue from. Read each relevant document before playing a scene or using an option it covers rather than inventing what it settles.",
     "parameters": {
       "properties": {
         "document": {
@@ -3095,9 +3219,29 @@
   },
   {
     "type": "tool_call",
+    "id": "search_documents",
+    "lookup": true,
+    "description": "Search the campaign's source documents for words or a phrase. A passage that contains more of the query's words ranks first. Leave document empty to search every current source, or name one document by its id or name to narrow the search. Use it to find a name, place, option, monster, or topic across multiple source documents.",
+    "parameters": {
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words or a phrase to find in the source documents."
+        },
+        "document": {
+          "type": "string",
+          "description": "Optional document id or name to search only that source; leave empty to search all."
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "type": "tool_call",
     "id": "rename",
-    "python_module": "core",
-    "function": "rename",
+    "world_method": "rename",
     "description": "Rename a character or place; its ref and earlier calls stay valid.",
     "parameters": {
       "properties": {

@@ -4,6 +4,7 @@ and their words live in the rule set's JSON, so nothing here names a particular 
 
 from __future__ import annotations
 
+import copy
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -16,9 +17,11 @@ from cygnusloom.content.library import (
     ALL_CONDITIONS,
     PICKED,
     CampaignClockDefinition,
+    ClockRules,
     CombatRules,
     ConditionRules,
     CounterRules,
+    TimerDefinition,
 )
 from cygnusloom.rules.dice import roll_total
 from cygnusloom.services.death import begin_dying
@@ -32,6 +35,7 @@ from cygnusloom.services.events import (
     ItemAmmoChanged,
     ItemConditionChanged,
     ItemRemoved,
+    MarkSet,
     MaxChanged,
     SkillPracticed,
     VehicleUpdated,
@@ -68,6 +72,9 @@ class EffectContext:
     clock_definitions: Mapping[str, CampaignClockDefinition] = field(default_factory=dict)
     # Item size to inventory slots, for granting items from effects.
     item_sizes: Mapping[str, int] = field(default_factory=dict)
+    # The campaign's time rules and named timers, for `timer` effects.
+    clock_rules: ClockRules | None = None
+    timer_definitions: Mapping[str, TimerDefinition] = field(default_factory=dict)
 
 
 def _refresh_defense(db: Session, campaign_id: int, name: str, cx: EffectContext) -> None:
@@ -91,6 +98,95 @@ def _run_note(
     plus: str,
 ) -> None:
     record(db, campaign_id, EffectNoted(name=name, text=op["text"]))
+
+
+def _run_mark(
+    db: Session,
+    campaign_id: int,
+    name: str,
+    op: Mapping[str, Any],
+    cx: EffectContext,
+    cause: str,
+    plus: str,
+) -> None:
+    key = str(op["key"])
+    value = copy.deepcopy(op.get("value"))
+    text = op.get("text")
+    if not isinstance(text, str) or not text.strip():
+        text = (
+            f"{name}'s {key} mark is set ({value})."
+            if value is not None
+            else f"{name}'s {key} mark ends."
+        )
+    record(db, campaign_id, MarkSet(name=name, key=key, value=value, text=text))
+
+
+def _run_heal(
+    db: Session,
+    campaign_id: int,
+    name: str,
+    op: Mapping[str, Any],
+    cx: EffectContext,
+    cause: str,
+    plus: str,
+) -> None:
+    stat = str(op.get("stat") or (cx.combat.healing_stat if cx.combat else "") or "hp")
+    if "dice" in op:
+        amount = roll_total(str(op["dice"]), cx.rng, plus=plus)
+    else:
+        amount = int(op["amount"])
+    # Combat imports effects, so load the healing service locally.
+    from cygnusloom.services.combat.damage import heal_character
+
+    heal_character(
+        db,
+        campaign_id,
+        name,
+        stat,
+        amount,
+        cause or f"an effect of {stat}",
+        cx.combat,
+    )
+
+
+def _run_timer(
+    db: Session,
+    campaign_id: int,
+    name: str,
+    op: Mapping[str, Any],
+    cx: EffectContext,
+    cause: str,
+    plus: str,
+) -> None:
+    from cygnusloom.services.timers import end_timer, start_timer
+
+    timer_id = str(op["id"])
+    if op.get("mode", "start") == "end":
+        definition = cx.timer_definitions.get(timer_id)
+        end_timer(
+            db,
+            campaign_id,
+            name,
+            definition.label if definition is not None else timer_id,
+            force=True,
+        )
+        return
+    if cx.clock_rules is None:
+        raise ValueError("a timer effect needs the campaign's clock rules")
+    definition = cx.timer_definitions.get(timer_id)
+    if definition is None:
+        raise ValueError(f"there is no timer named {timer_id!r}")
+    start_timer(
+        db,
+        campaign_id,
+        cx.clock_rules,
+        name,
+        definition.label,
+        hours=int(op.get("hours") or definition.hours),
+        label=definition.label,
+        key=f"timer-{timer_id}",
+        timer_id=timer_id,
+    )
 
 
 def _run_set_max(
@@ -493,6 +589,9 @@ EFFECT_EXECUTORS: Mapping[str, EffectExecutor] = {
     "set_max": EffectExecutor(_run_set_max, refresh_defense=True),
     "condition": EffectExecutor(_run_condition),
     "save": EffectExecutor(_run_save),
+    "mark": EffectExecutor(_run_mark),
+    "heal": EffectExecutor(_run_heal),
+    "timer": EffectExecutor(_run_timer),
     "pick_stat": EffectExecutor(_run_pick_stat),
     "counter": EffectExecutor(_run_counter),
     "end_condition": EffectExecutor(_run_end_condition),
@@ -525,6 +624,29 @@ def run_effects(
         executor.run(db, campaign_id, name, op, cx, cause, plus)
         if executor.refresh_defense:
             _refresh_defense(db, campaign_id, name, cx)
+        db.commit()
+
+
+CAMPAIGN_EFFECT_EXECUTORS = frozenset({"note", "clock", "noise", "vehicle"})
+
+
+def run_campaign_effects(
+    db: Session,
+    campaign_id: int,
+    ops: Sequence[Mapping[str, Any]],
+    cx: EffectContext,
+    cause: str,
+    *,
+    plus: str,
+) -> None:
+    """Run campaign-scoped effect ops, such as a clock threshold's note or clock advance."""
+    for op in ops:
+        name = str(op["op"])
+        if name not in CAMPAIGN_EFFECT_EXECUTORS:
+            raise ValueError(
+                f"effect op {name!r} needs a character; use a character-targeted trigger"
+            )
+        EFFECT_EXECUTORS[name].run(db, campaign_id, "Campaign", op, cx, cause, plus)
         db.commit()
 
 

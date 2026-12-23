@@ -2249,6 +2249,20 @@ def world_state_text(
     if state.settings:
         lines.append("Setting:")
         lines.extend(f"  {topic}: {detail}" for topic, detail in state.settings.items())
+    if getattr(state, "custom_content", None):
+        entries = []
+        for key in sorted(state.custom_content):
+            data = state.custom_content[key]
+            if not isinstance(data, Mapping):
+                continue
+            name = data.get("name") or data.get("label") or data.get("id") or key
+            entries.append(f"{data.get('type')} {data.get('id')} ({str(name)[:80]})")
+        if entries:
+            lines.append(
+                "Campaign custom content: "
+                + "; ".join(entries)
+                + ". Use list_custom_content for full definitions."
+            )
     if species:
         lines.append(
             "Peoples of this world: "

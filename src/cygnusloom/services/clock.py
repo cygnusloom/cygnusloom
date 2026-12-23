@@ -5,11 +5,12 @@ out."""
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 from sqlmodel import Session
 
-from cygnusloom.content.library import ClockRules, Hooks, InventoryRules, RestLength
+from cygnusloom.content.library import ClockRules, Hooks, InventoryRules, RestLength, RuleSet
 from cygnusloom.services import reactions
 from cygnusloom.services.campaign_switches import survival_needs_enabled
 from cygnusloom.services.common import InvalidInput
@@ -80,6 +81,10 @@ def advance_to(
     hooks: Hooks | None,
     inventory: InventoryRules | None,
     passed: str | None = None,
+    *,
+    rule_set: RuleSet | None = None,
+    rng: random.Random | None = None,
+    plus: str = "sum",
 ) -> dict[str, Any]:
     """Move the clock forward to `target`, which counts hours from day 1. It records the change,
     calls the new_day hook once for each newly started day, reports places that have gone
@@ -128,7 +133,7 @@ def advance_to(
     # Timers are generic: a torch's light, a poison, or any other clock-bound effect.
     from cygnusloom.services.timers import expire_timers
 
-    expired = expire_timers(db, campaign_id, new)
+    expired = expire_timers(db, campaign_id, new, rule_set=rule_set, rng=rng, plus=plus)
     if expired:
         result["timers_ended"] = expired
     if clock_rules.wage_currency:
@@ -139,6 +144,19 @@ def advance_to(
         hc.survival_needs = survival_needs_enabled(db, campaign_id)
         for day in range(before.day + 1, new.day + 1):
             call_hook(hooks, "new_day", hc, day, default=None)
+    if rule_set is not None and new.day > before.day:
+        from cygnusloom.services.triggers import fire_triggers
+
+        for day in range(before.day + 1, new.day + 1):
+            fire_triggers(
+                db,
+                campaign_id,
+                rule_set,
+                "day_start",
+                context={"day": day},
+                rng=rng,
+                plus=plus,
+            )
     if new.day > before.day or (passed is not None and target > start):
         if passed is None:
             passed = _passed_text(target - start, parts_per_day * hours_per_part)
@@ -168,6 +186,10 @@ def advance_time(
     days: int,
     parts: int,
     hours: int = 0,
+    *,
+    rule_set: RuleSet | None = None,
+    rng: random.Random | None = None,
+    plus: str = "sum",
 ) -> dict[str, Any]:
     parts_per_day = len(clock_rules.parts)
     if days == 0 and parts == 0 and hours == 0:
@@ -179,6 +201,16 @@ def advance_time(
         raise InvalidInput("advance the clock by at most a year at a time")
     if hours > parts_per_day * hours_per_part * MAX_ADVANCE_DAYS:
         raise InvalidInput("advance the clock by at most a year at a time")
-    result = advance_to(db, campaign_id, clock_rules, target, hooks, inventory)
+    result = advance_to(
+        db,
+        campaign_id,
+        clock_rules,
+        target,
+        hooks,
+        inventory,
+        rule_set=rule_set,
+        rng=rng,
+        plus=plus,
+    )
     db.commit()
     return result
