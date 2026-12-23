@@ -335,6 +335,7 @@ class PeopleMixin:
         force: bool = False,
         detachment: bool | None = None,
         rules: Sequence[str] | None = None,
+        attacks_per_action: int | None = None,
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             return create_monster(
@@ -353,6 +354,7 @@ class PeopleMixin:
                 force=force,
                 detachment=detachment,
                 rules=rules,
+                attacks_per_action=attacks_per_action,
             )
 
     def search_monster(self, query: str) -> dict[str, list[dict[str, Any]]]:

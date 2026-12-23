@@ -1811,6 +1811,7 @@ def create_monster(
     force: bool = False,
     detachment: bool | None = None,
     rules: Sequence[str] | None = None,
+    attacks_per_action: int | None = None,
 ) -> dict[str, Any]:
     """An NPC built from a statblock. A template gives the starting values, and any value given
     replaces it. Without a template, a name that matches a statblock uses it and takes no values
@@ -1858,6 +1859,11 @@ def create_monster(
         armor_max or combat.UNCAPPED_ARMOR,
     )
     attack_map, flag_map, shock_map, reach_map, ranges_map = _attack_table(attacks, base)
+    action_count = (
+        whole_number(attacks_per_action, "attacks per action", 1, 20)
+        if attacks_per_action is not None
+        else 0
+    )
     event = NpcAdded(
         name=name,
         location=where.name,
@@ -1872,6 +1878,7 @@ def create_monster(
         attack_shock=shock_map,
         attack_reach=reach_map,
         attack_ranges=ranges_map,
+        attacks_per_action=action_count,
         creature=base.name if base else "",
         rules=list(rules) if rules is not None else (list(base.rules) if base else []),
         skills=dict(base.skills) if base else {},
@@ -1893,6 +1900,7 @@ def create_monster(
         "attack_shock": shock_map,
         "attack_reach": reach_map,
         "attack_ranges": ranges_map,
+        "attacks_per_action": action_count or (base.attacks_per_action if base else 1),
         "detachment": event.large_group,
     }
 

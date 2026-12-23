@@ -1006,6 +1006,7 @@ class NpcAdded(GameEvent):
     attack_shock: dict[str, list[int]] = field(default_factory=dict)
     attack_reach: dict[str, int] = field(default_factory=dict)
     attack_ranges: dict[str, dict[str, int | None]] = field(default_factory=dict)
+    attacks_per_action: int = 0
     creature: str = ""
     large_group: bool = False
     story_only: bool = False
@@ -1046,6 +1047,7 @@ class NpcAdded(GameEvent):
             attack_shock={name: list(pair) for name, pair in self.attack_shock.items()},
             attack_reach=dict(self.attack_reach),
             attack_ranges={name: dict(bands) for name, bands in self.attack_ranges.items()},
+            attacks_per_action=self.attacks_per_action,
             creature=self.creature,
             large_group=self.large_group,
             story_only=self.story_only,

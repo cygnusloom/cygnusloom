@@ -707,6 +707,64 @@ def test_a_level_five_fighter_can_use_extra_attack(
     assert rules_for("dnd-srd-2024").combat.attacks_per_turn_for(fighter) == 2
 
 
+def test_create_monster_accepts_a_document_statblock_and_multiattack(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    """A statblock read from an uploaded book can be imported with its printed numbers."""
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools = tools_for(client.app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Hollow", "A mossy hollow.")
+    rules = rules_for("dnd-srd-2024")
+    schema = rules.tool_calls["create_monster"].parameters
+    assert {"stats", "attacks", "attacks_per_action"} <= set(schema["properties"])
+    request = ToolRequest(
+        id="call-doc-monster",
+        name="create_monster",
+        arguments=json.dumps(
+            {
+                "name": "Nothic",
+                "location": handle_of(client.app, campaign_id, "Hollow"),
+                "description": (
+                    "A gaunt one-eyed aberration. Rotting Gaze: DC 13 Constitution save."
+                ),
+                "stats": {
+                    "str": 14,
+                    "dex": 16,
+                    "con": 16,
+                    "int": 13,
+                    "wis": 10,
+                    "cha": 8,
+                    "hp": 45,
+                    "attack_bonus": 5,
+                    "save_str": 13,
+                    "save_dex": 14,
+                    "save_con": 14,
+                    "save_int": 12,
+                    "save_wis": 11,
+                    "save_cha": 10,
+                },
+                "armor": 15,
+                "attacks": [{"name": "Claw", "dice": "1d10+3", "reach": 5}],
+                "attacks_per_action": 2,
+            }
+        ),
+    )
+    run = asyncio.run(run_tool(rules.tool_calls, request, None, ctx))
+    assert isinstance(run, ToolRun), run
+    result = json.loads(run.output)
+    assert result["stats"]["hp"] == 45
+    assert result["armor"] == 15
+    assert result["attacks"] == {"Claw": "1d10+3"}
+    assert result["attack_reach"] == {"Claw": 5}
+    assert result["attacks_per_action"] == 2
+    nothic = character_named(app, campaign_id, "Nothic")
+    assert nothic.stats["hp"] == 45
+    assert nothic.armor == 15
+    assert nothic.attacks_per_action == 2
+    assert tools.attacks_per_action("Nothic") == 2
+    assert "Attacks per action: 2" in tools.get_statblock("Nothic")["statblock"]
+
+
 def test_a_natural_twenty_is_a_critical_hit_and_doubles_dice(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:

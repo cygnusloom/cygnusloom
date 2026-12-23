@@ -368,6 +368,9 @@ class Character:
     attack_reach: dict[str, int] = field(default_factory=dict)
     # Each attack's ranged bands and their farthest distance in feet, by band name.
     attack_ranges: dict[str, dict[str, int | None]] = field(default_factory=dict)
+    # Attacks in one Attack action for an NPC built without a bestiary template; 0 uses the
+    # template's count when there is one, otherwise 1.
+    attacks_per_action: int = 0
     # The name of the bestiary statblock a monster was built from, such as "Wolf". Empty if none.
     creature: str = ""
     # A story-only NPC has no stats yet. It cannot fight, make saves, or be attacked until given stats.

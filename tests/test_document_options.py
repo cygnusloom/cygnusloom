@@ -186,6 +186,84 @@ def test_a_document_scan_adds_character_options_for_creation_and_level_up(
     assert any(option["id"] == "doc-feat-tested-talent" for option in options)
 
 
+def test_a_scan_keeps_ai_extracted_background_mechanics_and_feat_links(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    options = [
+        {
+            "type": "template",
+            "id": "doc-background-guard",
+            "kind": "background",
+            "name": "Guard",
+            "description": "You kept watch on a tower wall.",
+            "features": [
+                "doc-background-guard-asi",
+                "feat-alert",
+                "doc-feat-tested-talent",
+            ],
+            "skills": {"athletics": 1, "perception": 1},
+            "grant": {
+                "options": [
+                    {"id": "a", "label": "A: guard kit", "items": ["Spear"], "silver": 120},
+                    {"id": "b", "label": "B: coin", "silver": 500},
+                ]
+            },
+        },
+        {
+            "type": "feature",
+            "id": "doc-background-guard-asi",
+            "name": "Guard: Ability Scores",
+            "feature_type": "trait",
+            "tag": "background",
+            "rank": 0,
+            "description": "Increase Strength, Intelligence, and Wisdom by 1 each, or +2 and +1.",
+            "picks": [
+                {
+                    "id": "scores",
+                    "kind": "stat",
+                    "label": "Abilities",
+                    "grant": "score",
+                    "amount": 1,
+                    "count": 3,
+                    "max_value": 20,
+                    "choices": ["str", "int", "wis"],
+                    "patterns": [[1, 1, 1], [2, 1]],
+                }
+            ],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-tested-talent",
+            "name": "Tested Talent",
+            "feature_type": "feat",
+            "tag": "general",
+            "rank": 4,
+            "description": "Choose one skill or tool and add your Proficiency Bonus to checks.",
+        },
+    ]
+    document_id = _add_document(client, campaign_id, _document_with_options(options))
+    status, page = _scan(client, campaign_id, document_id)
+    assert status == 200
+    assert "added 3" in page
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+        campaign = session.get(Campaign, campaign_id)
+        assert campaign is not None
+        rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+    template = rules.character.templates["doc-background-guard"]
+    granted = {entry.feature for entry in template.features}
+    assert {"doc-background-guard-asi", "feat-alert"} <= granted
+    asi = rules.character.features["doc-background-guard-asi"]
+    assert asi.picks[0].patterns == ((1, 1, 1), (2, 1))
+    assert asi.picks[0].grant == "score"
+    assert rules.character.features["doc-feat-tested-talent"].rank == 4
+    creation = client.get(f"/campaigns/{campaign_id}").text
+    assert 'value="doc-background-guard"' in creation
+    assert "feature-choice-doc-background-guard-asi-scores-mode" in creation
+
+
 def test_a_document_without_option_sections_costs_nothing_and_does_not_scan(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ):

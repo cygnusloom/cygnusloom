@@ -3232,6 +3232,8 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             character = load_state(db, self.campaign_id).characters.get(name_key(name))
             if character is None:
                 return 1
+            if character.attacks_per_action > 0:
+                return character.attacks_per_action
             template = next(
                 (
                     monster

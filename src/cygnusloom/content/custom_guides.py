@@ -450,7 +450,13 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "picks",
                 "object[]",
                 "Structured choices the feature asks the player to make; each has `id`, "
-                "`kind` (stat, skill, text, feature, spell, option), and `label`.",
+                "`kind` (stat, skill, text, feature, spell, option), and `label`, plus optional "
+                "`choices`, `exclude`, `count`, `grant` (`score`, `modifier`, `skill`, "
+                "`trained`, `proficiency`, `expertise`, `learn`, `resistance`, `check_best`), "
+                "`amount`, `max_value`, `patterns`, `feature_type`, `tags`, `min_rank`, "
+                "`max_rank`, `groups`, and `table`. An ability-score choice uses kind `stat`, "
+                "grant `score`, amount 1, count 3, max_value 20, the allowed stat ids in "
+                "`choices`, and patterns `[[1, 1, 1], [2, 1]]`.",
             ),
             _opt(
                 "reactions",
@@ -489,6 +495,11 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "effects": [{"op": "armor", "delta": 1}],
         },
         [
+            "An ability-score choice such as D&D's background +2/+1 or +1/+1/+1 is a "
+            "supporting trait feature with `picks`: `[{\"id\": \"scores\", \"kind\": \"stat\", "
+            "\"label\": \"Abilities\", \"grant\": \"score\", \"amount\": 1, \"count\": 3, "
+            "\"max_value\": 20, \"choices\": [stat ids], \"patterns\": [[1, 1, 1], [2, 1]]}]`; "
+            "reference that feature from the template.",
             "`effects` are creation-time ops, not the generic effect ops: `stat` (`id`, "
             "`delta`, optional integer `cap`), `skill` (`id`, `delta`), `counter` (`id`, "
             "`delta`), `armor` (`delta`), and `note` (`text`). They run once when the "

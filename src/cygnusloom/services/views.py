@@ -1207,8 +1207,11 @@ def _combat_lines(
             for name, formula in character.attacks.items()
         )
         lines.append(f"Attacks: {attacks}")
-        if template is not None and template.attacks_per_action > 1:
-            lines.append(f"Attacks per action: {template.attacks_per_action}")
+        action_count = character.attacks_per_action or (
+            template.attacks_per_action if template is not None else 1
+        )
+        if action_count > 1:
+            lines.append(f"Attacks per action: {action_count}")
     if template is not None and template.abilities:
         lines.append(
             "Abilities: "

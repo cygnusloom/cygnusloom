@@ -484,6 +484,7 @@ class World(CoreWorld, Protocol):
         attacks: Sequence[Mapping[str, Any]] | None = None,
         force: bool = False,
         detachment: bool | None = None,
+        attacks_per_action: int | None = None,
     ) -> dict[str, Any]: ...
 
     def wilderness_action(

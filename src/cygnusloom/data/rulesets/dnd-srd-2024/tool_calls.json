@@ -1152,5 +1152,81 @@
         "target"
       ]
     }
+  },
+  {
+    "type": "tool_call",
+    "id": "create_monster",
+    "extends": "core:tool_call/create_monster",
+    "description": "Create a monster NPC from a bestiary statblock or a statblock read from an uploaded source document: pass a bestiary id as template, or give stats, armor, attacks, and attacks_per_action copied from the document when search_monster has no match. A creature named exactly like a statblock uses that statblock unless force is set. Any value you give replaces the template's value. Attacks replace the template's attacks when given; attacks_per_action replaces its multiattack count.",
+    "parameters": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "The statblock prose and special behavior, including any abilities the statblock gives."
+        },
+        "stats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Its complete stat sheet by stat id, required when no template is given: str, dex, con, int, wis, cha, hp, attack_bonus (the printed attack bonus), and save_str through save_cha (11 plus each save bonus; a +2 save is 13). Values you give replace the template's."
+        },
+        "armor": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its Armor Class, copied from the statblock."
+        },
+        "attacks": {
+          "type": "array",
+          "description": "Its attacks copied from the statblock. Each has the statblock's attack name and damage dice, including the flat damage modifier, plus optional reach, ranges, and flags. Replaces the template's attacks when given.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The attack's name from the statblock, such as 'Claw'."
+              },
+              "dice": {
+                "type": "string",
+                "description": "The damage dice, such as '1d10+3' or '1d6+1d6'."
+              },
+              "flags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Leave out for a plain attack. The flags the rule set defines for attacks."
+              },
+              "reach": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Optional. The attack's melee reach in feet when it is longer than 5, such as 10."
+              },
+              "ranges": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Optional. The band names and farthest distance in feet of a ranged attack, such as {\"short\": 30, \"long\": 60}. A distance of 0 means anywhere on the map."
+              }
+            },
+            "required": [
+              "name",
+              "dice"
+            ]
+          }
+        },
+        "attacks_per_action": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many attacks the creature makes in one Attack action, such as 2 for a Multiattack. Omit to use the template's count (or 1)."
+        }
+      },
+      "required": [
+        "name",
+        "location"
+      ]
+    }
   }
 ]
