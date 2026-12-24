@@ -837,3 +837,175 @@ def test_library_page_edits_a_compiled_variant_json(
         follow_redirects=False,
     )
     assert bad.status_code == 400
+
+
+def test_library_reading_room_selects_documents_and_json_assets(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+) -> None:
+    client = signed_in_client(client_factory)
+    uploaded = client.post(
+        "/library/documents",
+        data={"csrf_token": csrf_token(client, "/library")},
+        files={"file": ("plain-source.md", _source_text().encode("utf-8"), "text/markdown")},
+        follow_redirects=False,
+    )
+    assert uploaded.status_code == 303, uploaded.text
+    with Session(app.state.engine) as session:
+        document = session.exec(select(UserLibraryItem)).one()
+    assert uploaded.headers["location"] == f"/library?item=doc:{document.id}"
+
+    detail = client.get(uploaded.headers["location"])
+    assert detail.status_code == 200
+    assert "library-room is-detail" in detail.text
+    assert "Stored only." in detail.text
+    assert "Compile for another rule set" in detail.text
+    assert f'href="/library?item=doc:{document.id}" aria-current="true"' in detail.text
+
+    definition = {
+        "type": "feature",
+        "id": "reading-room-feature",
+        "name": "Reading Room Feature",
+        "feature_type": "trait",
+        "tag": "",
+        "rank": 0,
+        "description": "A feature stored as a JSON asset.",
+    }
+    added = client.post(
+        "/library/json",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "name": "Reading room pack",
+            "json_text": json.dumps(definition),
+        },
+        follow_redirects=False,
+    )
+    assert added.status_code == 303, added.text
+    with Session(app.state.engine) as session:
+        pack = session.exec(select(UserLibraryItem).where(UserLibraryItem.id != document.id)).one()
+    assert added.headers["location"] == f"/library?item=json:{pack.id}"
+
+    json_detail = client.get(added.headers["location"])
+    assert json_detail.status_code == 200
+    assert "library-room is-detail" in json_detail.text
+    assert "Contents preview" in json_detail.text
+    assert "Reading Room Feature" in json_detail.text
+    assert f'data-dialog-open="dialog-json-{pack.id}"' in json_detail.text
+    assert f'href="/library?item=json:{pack.id}" aria-current="true"' in json_detail.text
+
+    # A bare visit shows the list and details on desktop, and stays on the list on mobile.
+    default = client.get("/library")
+    assert default.status_code == 200
+    assert '<div class="library-room">' in default.text
+    assert "Stored only." in default.text
+    assert "Reading room pack" in default.text
+    unknown = client.get("/library?item=missing")
+    assert unknown.status_code == 200
+    assert '<div class="library-room">' in unknown.text
+    assert "Stored only." in unknown.text
+
+
+def test_library_reading_room_reopens_dialogs_on_errors(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+) -> None:
+    _set_price(app, "fake/scripted", 0)
+    client = signed_in_client(client_factory)
+    _script_extract(fake, _feature_definition())
+    uploaded = client.post(
+        "/library/documents",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "rule_set": RULESET,
+            "model": "fake/scripted",
+            "confirm_upload": "1",
+        },
+        files={"file": ("editable.md", _source_text().encode("utf-8"), "text/markdown")},
+        follow_redirects=False,
+    )
+    assert uploaded.status_code == 303, uploaded.text
+    with Session(app.state.engine) as session:
+        document = session.exec(select(UserLibraryItem)).one()
+    variant = _wait_variant(app, document.id or 0, RULESET)
+
+    bad_variant = client.post(
+        f"/library/items/{document.id}/variants/{variant.id}",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "definitions_text": "not json at all",
+        },
+        follow_redirects=False,
+    )
+    assert bad_variant.status_code == 400
+    assert "library-room is-detail" in bad_variant.text
+    variant_dialog = f"dialog-variant-{variant.id}"
+    assert f'id="{variant_dialog}"' in bad_variant.text
+    assert f'id="{variant_dialog}" class="app-dialog library-dialog" data-auto-open' in (
+        bad_variant.text
+    )
+    assert "not json at all" in bad_variant.text
+
+    saved = client.post(
+        f"/library/items/{document.id}/variants/{variant.id}",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "definitions_text": json.dumps([{**_feature_definition(), "name": "Saved Keel"}]),
+        },
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303, saved.text
+    assert saved.headers["location"] == f"/library?item=doc:{document.id}"
+
+    bad_add = client.post(
+        "/library/json",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "name": "Broken pack",
+            "json_text": "{not valid json",
+        },
+        follow_redirects=False,
+    )
+    assert bad_add.status_code == 400
+    assert 'id="dialog-add-json" class="app-dialog library-dialog" data-auto-open' in (bad_add.text)
+    assert 'value="Broken pack"' in bad_add.text
+    assert "{not valid json" in bad_add.text
+
+    added = client.post(
+        "/library/json",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "name": "Editable pack",
+            "json_text": json.dumps(
+                {
+                    "type": "feature",
+                    "id": "dialog-feature",
+                    "name": "Dialog Feature",
+                    "feature_type": "trait",
+                    "tag": "",
+                    "rank": 0,
+                    "description": "A feature edited from the JSON dialog.",
+                }
+            ),
+        },
+        follow_redirects=False,
+    )
+    assert added.status_code == 303, added.text
+    with Session(app.state.engine) as session:
+        pack = session.exec(select(UserLibraryItem).where(UserLibraryItem.id != document.id)).one()
+    bad_edit = client.post(
+        f"/library/json/{pack.id}",
+        data={
+            "csrf_token": csrf_token(client, "/library"),
+            "name": "Edited broken",
+            "json_text": "{broken again",
+        },
+        follow_redirects=False,
+    )
+    assert bad_edit.status_code == 400
+    assert "library-room is-detail" in bad_edit.text
+    assert f'id="dialog-json-{pack.id}" class="app-dialog library-dialog" data-auto-open' in (
+        bad_edit.text
+    )
+    assert 'value="Edited broken"' in bad_edit.text
+    assert "{broken again" in bad_edit.text

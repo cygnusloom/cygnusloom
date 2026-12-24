@@ -1,210 +1,414 @@
 {% extends "base.html" %}
 {% from "macros.html" import document_upload_status %}
 {% block title %}Library{% endblock %}
+{% block body_class %}library-page{% endblock %}
+{% macro lib_icon(name) -%}
+  <svg class="library-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {%- if name == "upload" -%}
+      <path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>
+    {%- elif name == "plus" -%}
+      <path d="M12 5v14M5 12h14"/>
+    {%- elif name == "search" -%}
+      <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+    {%- elif name == "arrow-left" -%}
+      <path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>
+    {%- elif name == "file" -%}
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>
+    {%- elif name == "file-text" -%}
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>
+    {%- elif name == "braces" -%}
+      <path d="M8 4c-2 0-3 1-3 3v2c0 1.5-.7 2.5-2 3 1.3.5 2 1.5 2 3v2c0 2 1 3 3 3"/><path d="M16 4c2 0 3 1 3 3v2c0 1.5.7 2.5 2 3-1.3.5-2 1.5-2 3v2c0 2-1 3-3 3"/>
+    {%- elif name == "book" -%}
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+    {%- elif name == "globe" -%}
+      <circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>
+    {%- elif name == "check" -%}
+      <path d="m5 12 5 5L20 7"/>
+    {%- elif name == "alert" -%}
+      <circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.4" r=".7" fill="currentColor"/>
+    {%- elif name == "refresh" -%}
+      <path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>
+    {%- elif name == "clock" -%}
+      <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
+    {%- elif name == "pencil" -%}
+      <path d="M4 20h4L19 9l-4-4L4 16z"/>
+    {%- elif name == "trash" -%}
+      <path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>
+    {%- endif -%}
+  </svg>
+{%- endmacro %}
 {% block content %}
-  <section class="card">
-    <h1>Your library</h1>
-    <p class="muted">
-      Your private collection of reusable JSON definitions, custom rule sets and worlds, and
-      source documents compiled for a rule set. Only your account sees it. You can add library
-      items to a campaign when you create it or later in Settings.
-    </p>
-    {% if library_active %}
-    <div class="document-index-progress" data-library-compile-status data-status-url="/library/status" role="status" aria-live="polite">
-      <div class="document-index-head">
-        <span class="spinner" aria-hidden="true"></span>
-        <strong data-library-compile-title>Compiling library documents…</strong>
-      </div>
-      <ul class="document-index-list" data-library-compile-list></ul>
+  <div class="library-watch" data-library-watch data-library-status-url="/library/status" data-library-active="{{ '1' if library_active else '0' }}" hidden></div>
+  <header class="heading library-head">
+    <div class="library-head-copy">
+      <h1>Your library</h1>
+      <p class="muted">
+        Your private collection of documents and JSON assets. Pick an item to see its compiled
+        rule sets, edit its JSON, or compile it for another rule set. Only your account sees it.
+      </p>
     </div>
-    {% endif %}
-  </section>
+    <div class="library-head-actions">
+      <button type="button" data-dialog-open="dialog-add-documents">{{ lib_icon("upload") }} Add documents</button>
+      <button type="button" class="secondary" data-dialog-open="dialog-add-json">{{ lib_icon("braces") }} Add JSON</button>
+    </div>
+  </header>
 
-  <section class="card">
-    <h2>Add to your library</h2>
-    <details class="optional-options">
-      <summary>Add JSON</summary>
-      <p class="muted">
-        Paste one definition, a JSON list of definitions, or an object with a
-        <code>definitions</code> list. A bundle with a <code>rule_set</code> head becomes a
-        custom rule set; one with a <code>world</code> head becomes a custom world; anything
-        else becomes a definition pack you can import into campaigns. You can edit stored JSON
-        later.
-      </p>
-      <form method="post" action="/library/json" enctype="multipart/form-data" class="library-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label>Name (optional) <input type="text" name="name" value="{{ json_name }}" maxlength="200"></label>
-        <label>Upload a JSON file (optional) <input type="file" name="json_file" accept=".json,application/json"></label>
-        <label>JSON <textarea name="json_text" rows="10" spellcheck="false">{{ json_text }}</textarea></label>
-        <label>
-          Validate a definition pack for rule set (optional)
-          <select name="rule_set">
-            <option value="">Basic validation only</option>
-            {% for rule_set in rule_sets %}
-              <option value="{{ rule_set.id }}"{% if rule_set.id == json_rule_set %} selected{% endif %}>{{ rule_set.name }}</option>
-            {% endfor %}
-          </select>
+  {% if entries %}
+  <div class="library-room{% if detail_open %} is-detail{% endif %}">
+    <aside class="library-side" aria-label="Library items">
+      <div class="library-side-head">
+        <label class="library-search">
+          {{ lib_icon("search") }}
+          <input type="search" placeholder="Filter library…" aria-label="Filter library" data-library-filter autocomplete="off">
         </label>
-        <button type="submit">Add JSON</button>
-      </form>
-    </details>
-
-    <details class="optional-options">
-      <summary>Add documents</summary>
-      <p class="muted">
-        Upload PDF, Markdown, or plain-text documents. Choose a rule set to compile the document
-        once into reusable JSON definitions; you can add more ruleset variants later. Leave the
-        rule set blank to keep only the document text, which can be compiled or added to a
-        campaign later. Compiling charges the chosen model's normal document price.
-      </p>
-      <form method="post" action="/library/documents" enctype="multipart/form-data" class="source-document-upload" data-document-upload data-document-quote-url="/library/documents/quote" data-show-credits="{{ '1' if not single_player else '0' }}" data-busy-label="Adding documents…">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="upload_token" value="" data-upload-token>
-        <input type="hidden" name="confirm_upload" value="" data-upload-confirm>
-        <label>Documents <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf"></label>
-        <label>
-          Compile for rule set (optional)
-          <select name="rule_set" data-quote-field>
-            <option value="">Store document only (no JSON compiled)</option>
-            {% for rule_set in rule_sets %}
-              <option value="{{ rule_set.id }}"{% if rule_set.id == selected_upload_rule_set %} selected{% endif %}>{{ rule_set.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        {% if models %}
-        <label>
-          Compilation model
-          <select name="model" data-quote-field>
-            {% for spec in models %}
-              <option value="{{ spec.model_id }}"{% if spec.model_id == selected_upload_model %} selected{% endif %}>{{ spec.model_id }}{% if not single_player %} · {% if spec.credits_per_turn %}{{ spec.credits_per_turn }} credits per reply{% else %}free{% endif %}{% endif %}</option>
-            {% endfor %}
-          </select>
-        </label>
-        {% endif %}
-        {{ document_upload_status() }}
-        <button type="submit">Add to library</button>
-      </form>
-    </details>
-  </section>
-
-  <section class="card">
-    <h2>Library contents</h2>
-    {% if items %}
-      <ul class="source-document-list">
-        {% for item in items %}
-        <li class="source-document-row library-item">
-          <div class="source-document-info">
-            <strong>{{ item.name }}</strong>
-            <span class="muted">
-              {% if item.kind == "document" %}Document · {{ item.document_kind or "text" }} · {{ "{:,}".format(item.characters) }} characters
-              {% elif item.kind == "definitions" %}JSON definition pack · {{ item.definitions|length }} definition{{ "" if item.definitions|length == 1 else "s" }}{% if item.rule_set_id %} · validated for {{ item.rule_set_id }}{% endif %}
-              {% elif item.kind == "rule_set" %}Custom rule set · id {{ item.content_id }}
-              {% elif item.kind == "world" %}Custom world · id {{ item.content_id }}
-              {% endif %}
+      </div>
+      <div class="library-list">
+        {% if document_entries %}
+        <div class="library-group" data-library-group>
+          <div class="library-group-label"><span>Documents</span><span>{{ document_entries|length }}</span></div>
+          {% for entry in document_entries %}
+          <a class="library-item" href="/library?item={{ entry.key }}"{% if selected_key == entry.key %} aria-current="true"{% endif %}>
+            <span class="library-tile small">{{ lib_icon(entry.icon) }}</span>
+            <span class="library-item-copy">
+              <span class="library-item-name">{{ entry.item.name }}</span>
+              <span class="library-item-meta muted">{{ entry.status_label }}</span>
             </span>
-            {% if item.is_document %}
-              {% if item.variants %}
-              <ul class="library-variants">
-                {% for variant in item.variants %}
-                {% set job = variant_jobs.get(variant.id) %}
-                {% set status = job.status if job else variant.status %}
-                {% set stage = job.stage if job else "" %}
-                {% set error = job.error if job else variant.error %}
-                <li class="library-variant">
-                  <strong>{{ variant.rule_set_name or variant.rule_set_id }}</strong>
-                  <span class="muted">· {{ variant.model or "model unknown" }}</span>
-                  {% if status in ("queued", "pending", "working") %}
-                    <p class="source-document-stage"><span class="spinner" aria-hidden="true"></span> {{ stage or "Waiting to start" }}{% if job and job.detail %} · {{ job.detail }}{% endif %}</p>
-                  {% elif status == "failed" %}
-                    <p class="source-document-error"><strong>Compilation failed.</strong> {{ error }}</p>
-                    <form method="post" action="/library/items/{{ item.id }}/variants/{{ variant.id }}/retry">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                      <button type="submit" class="secondary">Retry compilation</button>
-                    </form>
-                  {% else %}
-                    <p class="muted">
-                      Compiled · {{ variant.topics }} topic{{ "" if variant.topics == 1 else "s" }} ·
-                      {{ variant.options }} option{{ "" if variant.options == 1 else "s" }} ·
-                      {{ variant.definition_count }} JSON definition{{ "" if variant.definition_count == 1 else "s" }}
-                      {% if variant.index.summary %} · {{ variant.index.summary }}{% endif %}
-                    </p>
-                    <details>
-                      <summary>Edit compiled JSON</summary>
-                      <form method="post" action="/library/items/{{ item.id }}/variants/{{ variant.id }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <label>Compiled definitions <textarea name="definitions_text" rows="12" spellcheck="false">{{ variant.definitions_json }}</textarea></label>
-                        <button type="submit" class="secondary">Save compiled JSON</button>
-                      </form>
-                    </details>
-                  {% endif %}
-                </li>
-                {% endfor %}
-              </ul>
-              {% else %}
-                <p class="muted">No compiled ruleset variants yet.</p>
-              {% endif %}
-              <details>
-                <summary>Compile for a rule set</summary>
-                <form method="post" action="/library/items/{{ item.id }}/compile" class="library-form">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <label>
-                    Rule set
-                    <select name="rule_set" required>
-                      {% for rule_set in rule_sets %}
-                        <option value="{{ rule_set.id }}">{{ rule_set.name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  {% if models %}
-                  <label>
-                    Model
-                    <select name="model">
-                      {% for spec in models %}
-                        <option value="{{ spec.model_id }}"{% if spec.model_id == default_model %} selected{% endif %}>{{ spec.model_id }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  {% endif %}
-                  <button type="submit" class="secondary">Compile JSON</button>
-                </form>
-              </details>
+            {% if entry.status_key == "compiling" %}
+            <span class="spinner library-item-spinner" aria-hidden="true"></span>
             {% else %}
-              <details>
-                <summary>View / edit JSON</summary>
-                <form method="post" action="/library/json/{{ item.id }}" enctype="multipart/form-data" class="library-form">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <label>Name <input type="text" name="name" value="{{ item.name }}" maxlength="200"></label>
-                  <label>Replace from a JSON file (optional) <input type="file" name="json_file" accept=".json,application/json"></label>
-                  <label>JSON <textarea name="json_text" rows="12" spellcheck="false">{{ item.json_data }}</textarea></label>
-                  {% if item.kind == "definitions" %}
-                  <label>
-                    Validate for rule set (optional)
-                    <select name="rule_set">
-                      <option value="">Basic validation only</option>
-                      {% for rule_set in rule_sets %}
-                        <option value="{{ rule_set.id }}"{% if rule_set.id == item.rule_set_id %} selected{% endif %}>{{ rule_set.name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  {% endif %}
-                  <button type="submit" class="secondary">Save JSON</button>
-                </form>
-              </details>
+            <span class="library-dot {{ entry.status_key }}" aria-hidden="true"></span>
+            {% endif %}
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% if json_entries %}
+        <div class="library-group" data-library-group>
+          <div class="library-group-label"><span>JSON assets</span><span>{{ json_entries|length }}</span></div>
+          {% for entry in json_entries %}
+          <a class="library-item" href="/library?item={{ entry.key }}"{% if selected_key == entry.key %} aria-current="true"{% endif %}>
+            <span class="library-tile small json">{{ lib_icon(entry.icon) }}</span>
+            <span class="library-item-copy">
+              <span class="library-item-name">{{ entry.item.name }}</span>
+              <span class="library-item-meta muted">{{ entry.kind_label }} · {{ entry.definition_count }} definition{{ "" if entry.definition_count == 1 else "s" }}</span>
+            </span>
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <p class="muted small library-filter-empty" data-library-filter-empty hidden>No items match that filter.</p>
+      </div>
+    </aside>
+
+    <section class="library-detail" aria-label="Selected library item">
+      <a class="button secondary library-back" href="/library">{{ lib_icon("arrow-left") }} Library</a>
+      {% set item = selected_entry.item %}
+      {% if selected_entry.is_document %}
+      <div class="library-detail-head">
+        <span class="library-tile">{{ lib_icon(selected_entry.icon) }}</span>
+        <div class="library-detail-title">
+          <h2>{{ item.name }}</h2>
+          <p class="muted">
+            {{ selected_entry.kind_label }} · {{ "{:,}".format(item.characters) }} characters ·
+            {{ selected_entry.section_count }} section{{ "" if selected_entry.section_count == 1 else "s" }}{% if selected_entry.added %} · Added {{ selected_entry.added }}{% endif %}
+          </p>
+        </div>
+      </div>
+      <div class="library-block">
+        <div class="library-block-title">
+          <h3>Compiled rule sets ({{ selected_entry.variants|length }})</h3>
+          <span class="muted small">{{ selected_entry.status_label }}</span>
+        </div>
+        {% if selected_entry.variants %}
+        <div class="library-variant-list">
+          {% for selected_variant in selected_entry.variants %}
+          {% set variant = selected_variant.view %}
+          {% set state = selected_variant.state %}
+          {% set variant_dialog = "dialog-variant-" ~ variant.id %}
+          <div class="library-variant-card {{ state.key }}" data-library-variant-card="{{ variant.id }}">
+            <div class="library-variant-head">
+              {% if state.key == "ready" %}
+              <span class="tag library-pill ready">{{ lib_icon("check") }} Compiled</span>
+              {% elif state.key == "failed" %}
+              <span class="tag library-pill failed">{{ lib_icon("alert") }} Failed</span>
+              {% else %}
+              <span class="tag library-pill {{ state.key }}" data-library-variant-pill="{{ variant.id }}">
+                {% if state.key == "queued" %}<span data-library-variant-clock="{{ variant.id }}">{{ lib_icon("clock") }}</span>{% endif %}
+                <span class="spinner" data-library-variant-spinner="{{ variant.id }}" aria-hidden="true"{% if state.key == "queued" %} hidden{% endif %}></span>
+                <span data-library-variant-label="{{ variant.id }}">{{ "Queued" if state.key == "queued" else "Compiling" }}</span>
+                <span data-library-variant-percent="{{ variant.id }}"{% if state.key == "queued" or state.percent is none %} hidden{% endif %}>{{ state.percent ~ "%" if state.percent is not none else "…" }}</span>
+              </span>
+              {% endif %}
+              <strong>{{ variant.rule_set_name or variant.rule_set_id }}</strong>
+              <span class="muted library-model">{{ variant.model or "model unknown" }}</span>
+            </div>
+            {% if state.key == "ready" %}
+            <div class="library-variant-stats">
+              <span>{{ variant.topics }} topic{{ "" if variant.topics == 1 else "s" }}</span>
+              <span>{{ variant.options }} option{{ "" if variant.options == 1 else "s" }}</span>
+              <span>{{ variant.definition_count }} JSON definition{{ "" if variant.definition_count == 1 else "s" }}</span>
+            </div>
+            {% if variant.index.summary %}
+            <p class="library-variant-summary">{{ variant.index.summary }}</p>
+            {% endif %}
+            <div class="library-variant-actions">
+              <button type="button" class="secondary" data-dialog-open="{{ variant_dialog }}">{{ lib_icon("pencil") }} Edit compiled JSON</button>
+            </div>
+            <dialog id="{{ variant_dialog }}" class="app-dialog library-dialog"{% if dialog == variant_dialog %} data-auto-open{% endif %} aria-labelledby="{{ variant_dialog }}-title">
+              <div class="library-dialog-head">
+                <div>
+                  <h2 id="{{ variant_dialog }}-title">Edit compiled JSON</h2>
+                  <p class="muted">{{ variant.rule_set_name or variant.rule_set_id }} · {{ variant.model or "model unknown" }} · {{ variant.topics }} topics · {{ variant.options }} options · {{ variant.definition_count }} definitions</p>
+                </div>
+                <button type="button" class="secondary" data-dialog-close>Close</button>
+              </div>
+              <p class="muted small">Changes apply to this rule set variant only. Campaigns that already copied it keep their own copy.</p>
+              <form method="post" action="/library/items/{{ item.id }}/variants/{{ variant.id }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                {% if dialog == variant_dialog and error %}
+                <p class="library-dialog-error" role="alert">{{ error }}</p>
+                {% endif %}
+                <label>Compiled definitions
+                  <textarea name="definitions_text" rows="16" spellcheck="false">{% if dialog == variant_dialog and edit_text is not none %}{{ edit_text }}{% else %}{{ variant.definitions_json }}{% endif %}</textarea>
+                </label>
+                <div class="dialog-actions">
+                  <button type="button" class="secondary" data-dialog-close>Cancel</button>
+                  <button type="submit">Save compiled JSON</button>
+                </div>
+              </form>
+            </dialog>
+            {% elif state.key == "failed" %}
+            <p class="library-variant-error"><strong>Compilation failed.</strong> {{ state.error }}</p>
+            <div class="library-variant-actions">
+              <form method="post" action="/library/items/{{ item.id }}/variants/{{ variant.id }}/retry">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="secondary">{{ lib_icon("refresh") }} Retry compilation</button>
+              </form>
+            </div>
+            {% elif state.key == "queued" or state.key == "compiling" %}
+            <p class="library-variant-stage">
+              <span class="spinner" data-library-variant-stage-spinner="{{ variant.id }}" aria-hidden="true"{% if state.key == "queued" %} hidden{% endif %}></span>
+              <span data-library-variant-stage="{{ variant.id }}">{{ state.stage or ("Waiting to start" if state.key == "queued" else "Compiling") }}</span>
+              <span class="muted" data-library-variant-detail="{{ variant.id }}">{% if state.detail %}· {{ state.detail }}{% endif %}</span>
+            </p>
+            <progress class="library-progress" max="100" data-library-variant-progress="{{ variant.id }}"{% if state.key == "queued" %} hidden{% elif state.percent is not none %} value="{{ state.percent }}"{% endif %}></progress>
             {% endif %}
           </div>
-          <div class="source-document-actions">
-            <form method="post" action="/library/items/{{ item.id }}/delete" data-confirm="Remove {{ item.name }} from your library? Campaigns that copied it keep their own copy.">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="secondary">Remove</button>
-            </form>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="library-stored-box">
+          {{ lib_icon("file-text") }}
+          <p><strong>Stored only.</strong> This document is kept as text. Compile it for a rule set to extract definitions you can reuse in a campaign.</p>
+        </div>
+        {% endif %}
+      </div>
+      <form class="library-compile" method="post" action="/library/items/{{ item.id }}/compile">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="library-block-title"><h3>Compile for another rule set</h3></div>
+        <div class="library-compile-fields">
+          <label>Rule set
+            <select name="rule_set" required>
+              {% for rule_set in rule_sets %}
+              <option value="{{ rule_set.id }}"{% if rule_set.id == selected_entry.compile_rule %} selected{% endif %}>{{ rule_set.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% if models %}
+          <label>Model
+            <select name="model">
+              {% for spec in models %}
+              <option value="{{ spec.model_id }}"{% if spec.model_id == default_model %} selected{% endif %}>{{ spec.model_id }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+        </div>
+        <div class="library-compile-foot">
+          <p class="muted small">Charged once for this document. Compilation runs in the background and the result can be reused in any campaign.</p>
+          <button type="submit" class="secondary">{{ lib_icon("plus") }} Compile JSON</button>
+        </div>
+      </form>
+      <div class="library-danger">
+        <form method="post" action="/library/items/{{ item.id }}/delete" data-confirm="Remove {{ item.name }} from your library? Campaigns that copied it keep their own copy.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary">{{ lib_icon("trash") }} Remove</button>
+        </form>
+        <p class="muted small">Campaigns that already copied this document keep their own copy.</p>
+      </div>
+      {% else %}
+      {% set json_dialog = "dialog-json-" ~ item.id %}
+      <div class="library-detail-head">
+        <span class="library-tile json">{{ lib_icon(selected_entry.icon) }}</span>
+        <div class="library-detail-title">
+          <h2>{{ item.name }}</h2>
+          <p class="muted">{{ selected_entry.kind_label }} · {{ selected_entry.meta }}</p>
+        </div>
+      </div>
+      <div class="library-block">
+        <div class="library-block-title">
+          <h3>Contents preview</h3>
+          {% if selected_entry.preview %}
+          <span class="muted small">First {{ selected_entry.preview|length }} of {{ selected_entry.definition_count }} definition{{ "" if selected_entry.definition_count == 1 else "s" }}</span>
+          {% endif %}
+        </div>
+        <div class="library-json-preview">
+          {% if selected_entry.preview %}
+          <ul class="library-definition-list">
+            {% for definition in selected_entry.preview %}
+            <li><span class="library-definition-type">{{ definition.type }}</span><span>{{ definition.name }}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <p class="muted small">Stored JSON can be edited here, imported into a compatible campaign, or copied when you create one.</p>
+        </div>
+        <div class="library-actions">
+          <button type="button" class="secondary" data-dialog-open="{{ json_dialog }}">{{ lib_icon("pencil") }} Edit JSON</button>
+        </div>
+      </div>
+      <dialog id="{{ json_dialog }}" class="app-dialog library-dialog"{% if dialog == json_dialog %} data-auto-open{% endif %} aria-labelledby="{{ json_dialog }}-title">
+        <div class="library-dialog-head">
+          <div>
+            <h2 id="{{ json_dialog }}-title">Edit JSON</h2>
+            <p class="muted">{{ selected_entry.kind_label }} · {{ selected_entry.meta }}</p>
           </div>
-        </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p class="muted">Your library is empty.</p>
-    {% endif %}
+          <button type="button" class="secondary" data-dialog-close>Close</button>
+        </div>
+        <form method="post" action="/library/json/{{ item.id }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if dialog == json_dialog and error %}
+          <p class="library-dialog-error" role="alert">{{ error }}</p>
+          {% endif %}
+          <label>Name <input type="text" name="name" value="{% if dialog == json_dialog and edit_name %}{{ edit_name }}{% else %}{{ item.name }}{% endif %}" maxlength="200"></label>
+          <label>Replace from a JSON file (optional) <input type="file" name="json_file" accept=".json,application/json"></label>
+          <label>JSON <textarea name="json_text" rows="15" spellcheck="false">{% if dialog == json_dialog and edit_text is not none %}{{ edit_text }}{% else %}{{ item.json_data }}{% endif %}</textarea></label>
+          {% if item.kind == "definitions" %}
+          <label>Validate for rule set (optional)
+            <select name="rule_set">
+              <option value="">Basic validation only</option>
+              {% for rule_set in rule_sets %}
+              <option value="{{ rule_set.id }}"{% if rule_set.id == (edit_rule_set if dialog == json_dialog else item.rule_set_id) %} selected{% endif %}>{{ rule_set.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <div class="dialog-actions">
+            <button type="button" class="secondary" data-dialog-close>Cancel</button>
+            <button type="submit">Save JSON</button>
+          </div>
+        </form>
+      </dialog>
+      <div class="library-danger">
+        <form method="post" action="/library/items/{{ item.id }}/delete" data-confirm="Remove {{ item.name }} from your library? Campaigns that copied it keep their own copy.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary">{{ lib_icon("trash") }} Remove</button>
+        </form>
+        <p class="muted small">Campaigns that already copied it keep their own copy.</p>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+  {% else %}
+  <section class="card library-empty">
+    <div class="library-empty-body">
+      <span class="library-tile">{{ lib_icon("book") }}</span>
+      <h2>Your library is empty</h2>
+      <p class="muted">Add a rule book, setting guide, or JSON asset. Compile a document once for a rule set and reuse it in any campaign.</p>
+      <div class="library-head-actions">
+        <button type="button" data-dialog-open="dialog-add-documents">{{ lib_icon("upload") }} Add documents</button>
+        <button type="button" class="secondary" data-dialog-open="dialog-add-json">{{ lib_icon("braces") }} Add JSON</button>
+      </div>
+    </div>
   </section>
+  {% endif %}
+
+  <dialog id="dialog-add-documents" class="app-dialog library-dialog"{% if dialog == "dialog-add-documents" %} data-auto-open{% endif %} aria-labelledby="dialog-add-documents-title">
+    <div class="library-dialog-head">
+      <div>
+        <h2 id="dialog-add-documents-title">Add documents</h2>
+        <p class="muted">Upload PDF, Markdown, or text files to your private library.</p>
+      </div>
+      <button type="button" class="secondary" data-dialog-close>Close</button>
+    </div>
+    <p class="muted small">
+      Upload PDF, Markdown, or plain-text documents. Choose a rule set to compile the document
+      once into reusable JSON definitions; you can add more ruleset variants later. Leave the
+      rule set blank to keep only the document text, which can be compiled or added to a
+      campaign later. Compiling charges the chosen model's normal document price.
+    </p>
+    <form method="post" action="/library/documents" enctype="multipart/form-data" class="source-document-upload" data-document-upload data-document-quote-url="/library/documents/quote" data-show-credits="{{ '1' if not single_player else '0' }}" data-busy-label="Adding documents…">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_token" value="" data-upload-token>
+      <input type="hidden" name="confirm_upload" value="" data-upload-confirm>
+      {% if dialog == "dialog-add-documents" and error %}
+      <p class="library-dialog-error" role="alert">{{ error }}</p>
+      {% endif %}
+      <label>Documents <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf"></label>
+      <label>
+        Compile for rule set (optional)
+        <select name="rule_set" data-quote-field>
+          <option value="">Store document only (no JSON compiled)</option>
+          {% for rule_set in rule_sets %}
+            <option value="{{ rule_set.id }}"{% if rule_set.id == selected_upload_rule_set %} selected{% endif %}>{{ rule_set.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if models %}
+      <label>
+        Compilation model
+        <select name="model" data-quote-field>
+          {% for spec in models %}
+            <option value="{{ spec.model_id }}"{% if spec.model_id == selected_upload_model %} selected{% endif %}>{{ spec.model_id }}{% if not single_player %} · {% if spec.credits_per_turn %}{{ spec.credits_per_turn }} credits per reply{% else %}free{% endif %}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      {{ document_upload_status() }}
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-dialog-close>Cancel</button>
+        <button type="submit">Add to library</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-add-json" class="app-dialog library-dialog"{% if dialog == "dialog-add-json" %} data-auto-open{% endif %} aria-labelledby="dialog-add-json-title">
+    <div class="library-dialog-head">
+      <div>
+        <h2 id="dialog-add-json-title">Add JSON</h2>
+        <p class="muted">Store reusable definitions, a custom rule set, or a custom world.</p>
+      </div>
+      <button type="button" class="secondary" data-dialog-close>Close</button>
+    </div>
+    <p class="muted small">
+      Paste one definition, a JSON list of definitions, or an object with a
+      <code>definitions</code> list. A bundle with a <code>rule_set</code> head becomes a
+      custom rule set; one with a <code>world</code> head becomes a custom world; anything
+      else becomes a definition pack you can import into campaigns. You can edit stored JSON
+      later.
+    </p>
+    <form method="post" action="/library/json" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if dialog == "dialog-add-json" and error %}
+      <p class="library-dialog-error" role="alert">{{ error }}</p>
+      {% endif %}
+      <label>Name (optional) <input type="text" name="name" value="{{ json_name }}" maxlength="200"></label>
+      <label>Upload a JSON file (optional) <input type="file" name="json_file" accept=".json,application/json"></label>
+      <label>JSON <textarea name="json_text" rows="10" spellcheck="false">{{ json_text }}</textarea></label>
+      <label>
+        Validate a definition pack for rule set (optional)
+        <select name="rule_set">
+          <option value="">Basic validation only</option>
+          {% for rule_set in rule_sets %}
+            <option value="{{ rule_set.id }}"{% if rule_set.id == json_rule_set %} selected{% endif %}>{{ rule_set.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-dialog-close>Cancel</button>
+        <button type="submit">Add JSON</button>
+      </div>
+    </form>
+  </dialog>
 {% endblock %}
 {% block scripts %}
   {{ super() }}
