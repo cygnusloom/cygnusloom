@@ -2,7 +2,8 @@
   const transcript = document.querySelector("[data-transcript]");
 
   // The transcript follows new content only while the reader is at the bottom. Scrolling up
-  // leaves their place alone and reveals the jump button.
+  // leaves their place alone and reveals the jump button; sending a message pins the bottom
+  // again, since the new message and its reply are what the reader is waiting to see.
   const jumpButton = document.querySelector("[data-jump-to-bottom]");
   const NEAR_BOTTOM_PX = 32;
   let followBottom = true;
@@ -121,6 +122,7 @@
       bubble.append(status);
     }
     transcript.append(bubble);
+    scrollDown();
     return { bubble, content, status, statusText, text: "", frame: 0 };
   };
 
@@ -737,9 +739,13 @@
     // Disabling the Send button drops focus, so move it back to the message box.
     textarea.focus();
 
+    // Sending is an explicit request to see the reply, so pin the newest messages even when
+    // the reader had scrolled up to re-read something first. The first streamed event can be
+    // a moment away, and the transcript must not sit above the new bubbles.
     const player = addBubble("user", `${composer.dataset.playerName} (you)`);
     player.content.textContent = text;
     const reply = addBubble("assistant", "Cygnus");
+    pinBottom();
     const attempt = { started: false };
 
     try {
@@ -795,6 +801,7 @@
     setGmState("busy");
     watchTurn();
     const reply = addBubble("assistant", "Cygnus");
+    pinBottom();
     const attempt = { started: false };
     try {
       await playTurn(form.action, data, reply, attempt);
