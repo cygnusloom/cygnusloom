@@ -721,6 +721,7 @@ def _tool_context(
     speak_handler: Callable[[str, str, str, bool], Awaitable[None]] | None = None,
     species: Sequence[Species] = (),
     library: ContentLibrary | None = None,
+    base_rule_set: RuleSet | None = None,
 ) -> ToolContext:
     async def speak(speaker: str, profile: str, intent: str, replace: bool) -> None:
         if speak_handler is not None:
@@ -807,6 +808,7 @@ def _tool_context(
         housekeeping=rule_set.housekeeping,
         starting_party=rule_set.campaign.starting_party() is not None,
         rule_set=rule_set,
+        base_rule_set=base_rule_set,
         library=library,
         world_content=world,
     )
@@ -849,8 +851,9 @@ def _start_run(
     credits = CreditPolicy.for_campaign(engine, settings, campaign)
     meter = UsageMeter(engine, campaign.id or 0, campaign.owner_id, campaign.model)
     metered = MeteredProvider(provider, meter)
-    schema = library.setting_template(campaign.world_template)
+    schema = campaign_content.setting_template_for_campaign(library, campaign)
     state = _state(engine, campaign.id or 0)
+    base_rule_set = campaign_content.campaign_rule_set_base(library, campaign)
     world = campaign_content.effective_world_content(library, campaign, state, rule_set)
     speech: _SpeechJobs | None = None
 
@@ -882,6 +885,7 @@ def _start_run(
             speak_handler=queue_speech,
             species=schema.species or rule_set.species,
             library=library,
+            base_rule_set=base_rule_set,
         ),
         cursor=_newest(engine, campaign.id),
         opening=opening_prompt(schema),

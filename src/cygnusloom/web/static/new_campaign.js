@@ -76,4 +76,30 @@
   });
   refreshWorlds();
   showCredits(ruleSetSelect, "rule_set");
+
+  // Library items compiled or validated for another rule set stay folded out of the way.
+  const libraryChoices = document.querySelector("[data-library-choices]");
+  if (libraryChoices) {
+    const choices = [...libraryChoices.querySelectorAll("[data-library-choice]")];
+    const compatibleList = libraryChoices.querySelector("[data-library-compatible]");
+    const otherDetails = libraryChoices.querySelector("[data-library-other]");
+    const otherList = libraryChoices.querySelector("[data-library-other-list]");
+    const refreshLibraryChoices = () => {
+      if (!compatibleList || !otherList) return;
+      let otherCount = 0;
+      for (const choice of choices) {
+        const ruleSets = (choice.dataset.ruleSets || "").split(/\s+/).filter(Boolean);
+        const compatible = !ruleSets.length || ruleSets.includes(ruleSetSelect.value);
+        if (compatible) {
+          compatibleList.append(choice);
+        } else {
+          otherList.append(choice);
+          otherCount += 1;
+        }
+      }
+      if (otherDetails) otherDetails.hidden = otherCount === 0;
+    };
+    ruleSetSelect.addEventListener("change", refreshLibraryChoices);
+    refreshLibraryChoices();
+  }
 })();

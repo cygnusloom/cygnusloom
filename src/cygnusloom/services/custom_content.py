@@ -110,14 +110,123 @@ def definitions_from_state(state: Any) -> list[Definition]:
     return definitions
 
 
+def encode_rule_set_snapshot(rule_set: RuleSet) -> str:
+    """A campaign-column JSON snapshot of a library rule set's resolved definitions."""
+    return json.dumps(
+        {
+            "definitions": [dict(definition.data) for definition in rule_set.definitions],
+            "lineage": list(rule_set.family()),
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def encode_world_snapshot(definitions: Sequence[Definition]) -> str:
+    """A campaign-column JSON snapshot of a library world's definitions."""
+    return json.dumps(
+        {"definitions": [dict(definition.data) for definition in definitions]},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def _decode_snapshot(raw: str) -> tuple[list[Definition], tuple[str, ...]]:
+    """Parse a campaign snapshot column into definitions and a rule-set lineage."""
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise ContentError(f"the snapshot is not valid JSON: {exc}") from exc
+    lineage: tuple[str, ...] = ()
+    if isinstance(data, Mapping):
+        raw_definitions = data.get("definitions", [])
+        raw_lineage = data.get("lineage", [])
+        if isinstance(raw_lineage, list):
+            lineage = tuple(str(item) for item in raw_lineage if str(item).strip())
+    else:
+        raw_definitions = data
+    if not isinstance(raw_definitions, list):
+        raise ContentError("a snapshot must hold a definitions list")
+    definitions: list[Definition] = []
+    for item in raw_definitions:
+        if not isinstance(item, Mapping):
+            raise ContentError("a snapshot definition must be an object")
+        kind, ident = item.get("type"), item.get("id")
+        if not isinstance(kind, str) or not isinstance(ident, str) or not kind or not ident:
+            raise ContentError("a snapshot definition needs string type and id")
+        definitions.append(Definition(type=kind, id=ident, data=dict(item)))
+    return definitions, lineage
+
+
+def rule_set_from_snapshot(library: ContentLibrary, rule_set_id: str, raw: str) -> RuleSet:
+    """Build a campaign's copied rule set from its snapshot column."""
+    definitions, lineage = _decode_snapshot(raw)
+    return library.rule_set_snapshot(rule_set_id, definitions, lineage)
+
+
+def world_template_from_snapshot(library: ContentLibrary, world_id: str, raw: str) -> Any:
+    """Build a campaign's copied world template from its snapshot column."""
+    definitions, _lineage = _decode_snapshot(raw)
+    return library.world_template_snapshot(world_id, definitions)
+
+
+def campaign_rule_set_base(library: ContentLibrary, campaign: Any) -> RuleSet | None:
+    """The campaign's base rule set: its copied snapshot, or the bundled rule set by id."""
+    raw = getattr(campaign, "rule_set_bundle", "") or ""
+    if raw:
+        try:
+            return rule_set_from_snapshot(library, campaign.rule_set, raw)
+        except ContentError:
+            return None
+    return library.rule_sets.get(campaign.rule_set)
+
+
+def setting_template_for_campaign(library: ContentLibrary, campaign: Any) -> Any:
+    """The campaign's world or module template, using its copied snapshot when present."""
+    raw = getattr(campaign, "world_bundle", "") or ""
+    if raw:
+        return world_template_from_snapshot(library, campaign.world_template, raw)
+    return library.setting_template(campaign.world_template)
+
+
 def effective_rule_set(library: ContentLibrary, campaign: Any, state: Any) -> RuleSet:
     """The campaign's rule set with its custom definitions layered over it."""
-    return rule_set_for(library, campaign.rule_set, state)
+    resolved = rule_set_for_campaign(library, campaign, state)
+    if resolved is None:
+        raise InvalidInput("that campaign's rule set is no longer available")
+    return resolved
 
 
-def rule_set_for(library: ContentLibrary, rule_set_id: str, state: Any) -> RuleSet:
-    """A rule set id with a campaign state's custom definitions layered over it."""
-    return library.rule_set_with_definitions(rule_set_id, definitions_from_state(state))
+def rule_set_for(
+    library: ContentLibrary,
+    rule_set_id: str,
+    state: Any,
+    *,
+    base_rule_set: RuleSet | None = None,
+) -> RuleSet:
+    """A base rule set with a campaign state's custom definitions layered over it."""
+    base = base_rule_set if base_rule_set is not None else library.rule_sets[rule_set_id]
+    return library.rule_set_with_base(base, definitions_from_state(state))
+
+
+def rule_set_without_custom(
+    library: ContentLibrary, effective: RuleSet, state: Any
+) -> RuleSet:
+    """Recover the base rule set from an effective one by dropping state custom definitions."""
+    custom_keys = {(item.type, item.id) for item in definitions_from_state(state)}
+    if not custom_keys:
+        return effective
+    remaining = tuple(
+        definition
+        for definition in effective.definitions
+        if (definition.type, definition.id) not in custom_keys
+    )
+    if not remaining:
+        return effective
+    try:
+        return library.rule_set_snapshot(effective.id, remaining, effective.family())
+    except ContentError:
+        return effective
 
 
 def effective_world_content(
@@ -127,10 +236,12 @@ def effective_world_content(
     rule_set: RuleSet | None = None,
 ) -> WorldContent:
     """The campaign's world content checked against its effective rule set."""
-    template = library.setting_template(campaign.world_template)
-    return library.world_content_with_definitions(
-        template, campaign.rule_set, definitions_from_state(state)
-    )
+    template = setting_template_for_campaign(library, campaign)
+    if rule_set is None:
+        rule_set = rule_set_for_campaign(library, campaign, state)
+    if rule_set is None:
+        raise InvalidInput("that campaign's rule set is no longer available")
+    return library.world_content_for_rule_set(template, rule_set)
 
 
 def rule_set_for_campaign(
@@ -140,14 +251,15 @@ def rule_set_for_campaign(
     *,
     db: Session | None = None,
 ) -> RuleSet | None:
-    """A campaign's effective rule set, or None when the base rule set is gone."""
-    if campaign.rule_set not in library.rule_sets:
+    """A campaign's effective rule set, or None when its base rule set is gone."""
+    base = campaign_rule_set_base(library, campaign)
+    if base is None:
         return None
     if state is None:
         if db is None:
             raise InvalidInput("a campaign state or database session is required")
         state = load_state(db, campaign.id)
-    return effective_rule_set(library, campaign, state)
+    return rule_set_for(library, campaign.rule_set, state, base_rule_set=base)
 
 
 def world_content_for_campaign(
@@ -164,17 +276,26 @@ def world_content_for_campaign(
             raise InvalidInput("a campaign state or database session is required")
         state = load_state(db, campaign.id)
     if rule_set is None:
-        rule_set = effective_rule_set(library, campaign, state)
+        rule_set = rule_set_for_campaign(library, campaign, state)
+    if rule_set is None:
+        raise InvalidInput("that campaign's rule set is no longer available")
     return library.world_content_for_rule_set(
-        library.setting_template(campaign.world_template), rule_set
+        setting_template_for_campaign(library, campaign), rule_set
     )
 
 
-def _standard_keys(library: ContentLibrary, rule_set_id: str) -> set[tuple[str, str]]:
-    return {
-        (definition.type, definition.id)
-        for definition in library.rule_sets[rule_set_id].definitions
-    }
+def _standard_keys_for(rule_set: RuleSet) -> set[tuple[str, str]]:
+    return {(definition.type, definition.id) for definition in rule_set.definitions}
+
+
+def _standard_keys(
+    library: ContentLibrary,
+    rule_set_id: str,
+    *,
+    base_rule_set: RuleSet | None = None,
+) -> set[tuple[str, str]]:
+    base = base_rule_set if base_rule_set is not None else library.rule_sets[rule_set_id]
+    return _standard_keys_for(base)
 
 
 def _validate_effective(
@@ -182,9 +303,12 @@ def _validate_effective(
     rule_set_id: str,
     definitions: Sequence[Definition],
     label: str,
+    *,
+    base_rule_set: RuleSet | None = None,
 ) -> RuleSet:
+    base = base_rule_set if base_rule_set is not None else library.rule_sets[rule_set_id]
     try:
-        return library.rule_set_with_definitions(rule_set_id, definitions)
+        return library.rule_set_with_base(base, definitions)
     except ContentError as exc:
         raise InvalidInput(f"{label}: {exc}") from exc
 
@@ -210,6 +334,8 @@ def create_custom_content(
     library: ContentLibrary,
     rule_set_id: str,
     definition: object,
+    *,
+    base_rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Add one new custom definition for the campaign."""
     kind, ident, data = normalize_definition(definition)
@@ -220,13 +346,19 @@ def create_custom_content(
             f"this campaign already has custom {kind} {ident!r}; use update_custom_content "
             "to change it"
         )
-    if (kind, ident) in _standard_keys(library, rule_set_id):
+    if (kind, ident) in _standard_keys(library, rule_set_id, base_rule_set=base_rule_set):
         raise InvalidInput(
             f"a standard {kind} named {ident!r} already exists in the rule set; choose a new "
             "id so the custom definition does not collide with standard content"
         )
     definitions = [*definitions_from_state(state), Definition(type=kind, id=ident, data=data)]
-    _validate_effective(library, rule_set_id, definitions, f"custom {kind} {ident!r}")
+    _validate_effective(
+        library,
+        rule_set_id,
+        definitions,
+        f"custom {kind} {ident!r}",
+        base_rule_set=base_rule_set,
+    )
     record(db, campaign_id, CustomContentSaved(definition=data, created=True))
     db.commit()
     return _saved_view(kind, ident, data, True)
@@ -238,13 +370,15 @@ def update_custom_content(
     library: ContentLibrary,
     rule_set_id: str,
     definition: object,
+    *,
+    base_rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Replace an existing campaign custom definition with a revised one."""
     kind, ident, data = normalize_definition(definition)
     key = _definition_key(kind, ident)
     state = load_state(db, campaign_id)
     if key not in state.custom_content:
-        if (kind, ident) in _standard_keys(library, rule_set_id):
+        if (kind, ident) in _standard_keys(library, rule_set_id, base_rule_set=base_rule_set):
             raise InvalidInput(
                 f"{kind} {ident!r} is standard content, not a campaign custom definition; "
                 "create a new definition with a new id instead"
@@ -258,7 +392,13 @@ def update_custom_content(
         if (item.type, item.id) != (kind, ident)
     ]
     definitions.append(Definition(type=kind, id=ident, data=data))
-    _validate_effective(library, rule_set_id, definitions, f"custom {kind} {ident!r}")
+    _validate_effective(
+        library,
+        rule_set_id,
+        definitions,
+        f"custom {kind} {ident!r}",
+        base_rule_set=base_rule_set,
+    )
     record(db, campaign_id, CustomContentSaved(definition=data, created=False))
     db.commit()
     return _saved_view(kind, ident, data, False)
@@ -271,6 +411,8 @@ def delete_custom_content(
     rule_set_id: str,
     kind: str,
     ident: str,
+    *,
+    base_rule_set: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Remove one campaign custom definition."""
     canonical = _kind(kind)
@@ -305,7 +447,13 @@ def delete_custom_content(
         for item in definitions_from_state(state)
         if (item.type, item.id) != (canonical, ident)
     ]
-    _validate_effective(library, rule_set_id, remaining, f"removing custom {canonical} {ident!r}")
+    _validate_effective(
+        library,
+        rule_set_id,
+        remaining,
+        f"removing custom {canonical} {ident!r}",
+        base_rule_set=base_rule_set,
+    )
     record(
         db,
         campaign_id,
@@ -321,26 +469,22 @@ def delete_custom_content(
     }
 
 
-def import_custom_definitions(
-    db: Session,
-    campaign_id: int,
+def resolve_import_batch(
     library: ContentLibrary,
-    rule_set_id: str,
+    base_rule_set: RuleSet,
+    existing: Sequence[Definition],
     definitions: Sequence[object],
-) -> dict[str, Any]:
-    """Add many custom definitions in one atomic batch, skipping duplicates and collecting
-    validation errors instead of failing the whole batch.
+) -> tuple[
+    list[tuple[str, str, dict[str, Any]]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
+    """Normalize and validate a batch of custom definitions against a base rule set.
 
-    Each definition is validated against the campaign's effective rule set together with the
-    others, so a template can reference features imported in the same batch. Invalid
-    definitions are left out and reported; accepted definitions are recorded as one commit of
-    ``CustomContentSaved`` events. Existing standard and custom definitions are never replaced.
-    Returns ``added``, ``skipped``, and ``failed`` lists of compact result objects."""
-    state = load_state(db, campaign_id)
-    existing = definitions_from_state(state)
+    Returns the accepted ``(type, id, data)`` definitions, skipped entries, and failed entries.
+    This is the shared validation used by campaign event imports and library compilation."""
     existing_custom = {(item.type, item.id) for item in existing}
-    standard = _standard_keys(library, rule_set_id)
-    added: list[tuple[str, str, dict[str, Any]]] = []
+    standard = _standard_keys_for(base_rule_set)
     skipped: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     pending: list[tuple[str, str, dict[str, Any]]] = []
@@ -375,10 +519,10 @@ def import_custom_definitions(
             *(Definition(type=kind, id=ident, data=data) for kind, ident, data in remaining),
         ]
         try:
-            _validate_effective(library, rule_set_id, combined, "batch custom content")
+            library.rule_set_with_base(base_rule_set, combined)
             accepted = list(remaining)
             remaining = []
-        except InvalidInput:
+        except ContentError:
             remaining = list(remaining)
     last_errors: dict[tuple[str, str], str] = {}
     accepted_defs = list(existing)
@@ -388,7 +532,7 @@ def import_custom_definitions(
         for kind, ident, data in remaining:
             trial = [*accepted_defs, Definition(type=kind, id=ident, data=data)]
             try:
-                library.rule_set_with_definitions(rule_set_id, trial)
+                library.rule_set_with_base(base_rule_set, trial)
             except ContentError as exc:
                 last_errors[(kind, ident)] = str(exc)
                 deferred.append((kind, ident, data))
@@ -407,7 +551,30 @@ def import_custom_definitions(
                 )
             break
         remaining = deferred
+    return accepted, skipped, failed
 
+
+def import_custom_definitions(
+    db: Session,
+    campaign_id: int,
+    library: ContentLibrary,
+    rule_set_id: str,
+    definitions: Sequence[object],
+    *,
+    base_rule_set: RuleSet | None = None,
+) -> dict[str, Any]:
+    """Add many custom definitions in one atomic batch, skipping duplicates and collecting
+    validation errors instead of failing the whole batch.
+
+    Each definition is validated against the campaign's effective rule set together with the
+    others, so a template can reference features imported in the same batch. Invalid
+    definitions are left out and reported; accepted definitions are recorded as one commit of
+    ``CustomContentSaved`` events. Existing standard and custom definitions are never replaced.
+    Returns ``added``, ``skipped``, and ``failed`` lists of compact result objects."""
+    state = load_state(db, campaign_id)
+    existing = definitions_from_state(state)
+    base = base_rule_set if base_rule_set is not None else library.rule_sets[rule_set_id]
+    accepted, skipped, failed = resolve_import_batch(library, base, existing, definitions)
     for kind, ident, data in accepted:
         record(db, campaign_id, CustomContentSaved(definition=data, created=True))
     if accepted:

@@ -110,6 +110,61 @@ def _apply_file_defaults(item: Mapping[str, Any], defaults: list[_FileDefaults])
     return merged
 
 
+def _parse_definition_entries(raw: object, label: str) -> list[Definition]:
+    """Read one JSON list of definitions, applying any `defaults` entries it contains."""
+    if not isinstance(raw, list):
+        raise ContentError(f"{label}: top level must be a list of objects")
+    defaults: list[_FileDefaults] = []
+    for index, item in enumerate(raw):
+        item_label = f"{label}[{index}]"
+        if not isinstance(item, dict):
+            raise ContentError(f"{item_label}: must be an object")
+        kind = required_text(item, "type", item_label)
+        if kind == DEFAULTS_TYPE:
+            defaults.append(_file_defaults(item, item_label))
+    definitions: list[Definition] = []
+    seen: dict[tuple[str, str], str] = {}
+    for index, item in enumerate(raw):
+        item_label = f"{label}[{index}]"
+        kind = required_text(item, "type", item_label)
+        if kind == DEFAULTS_TYPE:
+            continue
+        ident = required_text(item, "id", item_label)
+        key = (kind, ident)
+        if key in seen:
+            raise ContentError(
+                f"{item_label}: duplicate {kind} id {ident!r} (first defined in {seen[key]})"
+            )
+        seen[key] = label
+        definitions.append(
+            Definition(type=kind, id=ident, data=_apply_file_defaults(item, defaults))
+        )
+    return definitions
+
+
+def read_bundle(raw: object, label: str = "bundle") -> list[Definition]:
+    """Read one pasted or uploaded library JSON blob into definitions.
+
+    A blob may be one definition object, a JSON list of definitions, or an object carrying a
+    `definitions` list. List entries may include `defaults` entries exactly like a content file."""
+    if isinstance(raw, list):
+        entries: object = raw
+    elif isinstance(raw, dict):
+        if "definitions" in raw:
+            entries = raw["definitions"]
+        elif "type" in raw:
+            entries = [raw]
+        else:
+            raise ContentError(
+                f"{label}: expected one definition, a list, or an object with a 'definitions' list"
+            )
+    else:
+        raise ContentError(
+            f"{label}: expected one definition, a list, or an object with a 'definitions' list"
+        )
+    return _parse_definition_entries(entries, label)
+
+
 def read_definitions(directory: Path) -> list[Definition]:
     """Read every `*.json` file under `directory`, in path order.
 
@@ -133,31 +188,16 @@ def read_definitions(directory: Path) -> list[Definition]:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ContentError(f"{where}: {exc}") from exc
-        if not isinstance(raw, list):
-            raise ContentError(f"{where}: top level must be a list of objects")
-        defaults: list[_FileDefaults] = []
-        for index, item in enumerate(raw):
-            label = f"{where}[{index}]"
-            if not isinstance(item, dict):
-                raise ContentError(f"{label}: must be an object")
-            kind = required_text(item, "type", label)
-            if kind == DEFAULTS_TYPE:
-                defaults.append(_file_defaults(item, label))
-        for index, item in enumerate(raw):
-            label = f"{where}[{index}]"
-            kind = required_text(item, "type", label)
-            if kind == DEFAULTS_TYPE:
-                continue
-            ident = required_text(item, "id", label)
-            key = (kind, ident)
+        entries = _parse_definition_entries(raw, where)
+        for definition in entries:
+            key = (definition.type, definition.id)
             if key in seen:
                 raise ContentError(
-                    f"{label}: duplicate {kind} id {ident!r} (first defined in {seen[key]})"
+                    f"{where}: duplicate {definition.type} id {definition.id!r} "
+                    f"(first defined in {seen[key]})"
                 )
             seen[key] = where
-            definitions.append(
-                Definition(type=kind, id=ident, data=_apply_file_defaults(item, defaults))
-            )
+            definitions.append(definition)
     return definitions
 
 

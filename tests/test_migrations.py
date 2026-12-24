@@ -29,10 +29,19 @@ def test_migrations_create_the_full_schema(tmp_path, monkeypatch):
         "llm_model",
         "llm_usage",
         "credit_entry",
+        "user_library_item",
+        "user_library_variant",
     } <= tables
     campaign_columns = {
         column["name"] for column in inspect(make_engine(url)).get_columns("campaign")
     }
+    assert "rule_set_bundle" in campaign_columns
+    assert "world_bundle" in campaign_columns
+    document_columns = {
+        column["name"]
+        for column in inspect(make_engine(url)).get_columns("campaign_document")
+    }
+    assert "library_item_id" in document_columns
     assert "setting" in campaign_columns
     assert "table_genres" in campaign_columns
     assert "game_version" not in campaign_columns
@@ -287,11 +296,14 @@ def test_a_legacy_long_revision_id_is_rewritten(tmp_path, monkeypatch):
         version = connection.execute(
             sa.text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-    assert version == "0026_campaign_document_index"
+    assert version == "0027_user_library"
     campaign_columns = {
         column["name"] for column in inspect(make_engine(url)).get_columns("campaign")
     }
     assert "game_version" not in campaign_columns
+    assert "rule_set_bundle" in campaign_columns
+    assert "world_bundle" in campaign_columns
+    assert "user_library_item" in inspect(make_engine(url)).get_table_names()
     assert "gm_plays_hirelings" in campaign_columns
     user_columns = {column["name"] for column in inspect(make_engine(url)).get_columns("user")}
     assert "show_internal_thinking" in user_columns

@@ -57,6 +57,50 @@
           later in Settings.{% if not single_player %} Each document is charged once at the
           campaign model's source-document price, and is free for credit-exempt accounts.{% endif %}
         </p>
+        <label>
+          <input type="checkbox" name="save_to_library" value="1"{% if save_to_library_selected %} checked{% endif %}>
+          Save uploaded documents to my library for later campaigns
+        </label>
+      {% endcall %}
+      {% call optional_panel("library-panel", "From your library (optional)", false) %}
+        {% if library_choices %}
+        <div data-library-choices data-selected-rule-set="{{ selected_rule_set }}">
+          <p class="muted">
+            Pick reusable documents and JSON definition packs from your private library. Assets
+            compiled for the selected rule set copy for free; documents without a compiled variant
+            are compiled at the campaign's normal document price and saved back to your library.
+            Other-rule-set assets are folded away below.
+          </p>
+          <ul class="library-choice-list" data-library-compatible>
+            {% for choice in library_choices if choice.compatible %}
+            <li class="library-choice" data-library-choice data-rule-sets="{{ choice.rule_sets }}">
+              <label>
+                <input type="checkbox" name="library_items" value="{{ choice.id }}"{% if choice.id in selected_library %} checked{% endif %}{% if not choice.available %} disabled{% endif %}>
+                <strong>{{ choice.name }}</strong>
+                <span class="muted">{{ choice.kind_label }} · {{ choice.note }}</span>
+              </label>
+            </li>
+            {% endfor %}
+          </ul>
+          <details data-library-other{% if library_choices|selectattr("compatible")|list|length == library_choices|length %} hidden{% endif %}>
+            <summary>Items for other rule sets</summary>
+            <p class="muted">Using these recompiles documents or validates definition packs for this campaign's rule set.</p>
+            <ul class="library-choice-list" data-library-other-list>
+              {% for choice in library_choices if not choice.compatible %}
+              <li class="library-choice" data-library-choice data-rule-sets="{{ choice.rule_sets }}">
+                <label>
+                  <input type="checkbox" name="library_items" value="{{ choice.id }}"{% if choice.id in selected_library %} checked{% endif %}{% if not choice.available %} disabled{% endif %}>
+                  <strong>{{ choice.name }}</strong>
+                  <span class="muted">{{ choice.kind_label }} · {{ choice.note }}</span>
+                </label>
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
+        </div>
+        {% else %}
+        <p class="muted">Your library has no documents or JSON packs yet. Add some on the <a href="/library">Library</a> page.</p>
+        {% endif %}
       {% endcall %}
       {# The model is optional, so it stays folded away until someone wants it. #}
       {% if models %}

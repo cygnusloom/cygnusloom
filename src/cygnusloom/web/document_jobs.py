@@ -169,6 +169,16 @@ class DocumentJob:
                 topics=len(result.index.entries),
                 options=len(result.index.options),
             )
+            try:
+                from cygnusloom.services import library_documents
+
+                library_documents.cache_campaign_document(
+                    engine, library, campaign, self.document_id, result
+                )
+            except Exception:
+                logger.exception(
+                    "could not save document %s to the owner's library", self.document_id
+                )
 
     def _fail(self, engine: Engine, message: str) -> None:
         self._set(status="failed", stage="Could not index", progress=None, error=message)

@@ -268,6 +268,8 @@ def compendium_view(
     state: CampaignState | None = None,
     *,
     table_genres: Sequence[str] | None = None,
+    rule_set: RuleSet | None = None,
+    world: WorldTemplate | None = None,
 ) -> Compendium:
     """Build the compendium for a rule set and world, plus the discovered parts of a campaign.
 
@@ -275,17 +277,19 @@ def compendium_view(
     or a handbook page with no world still renders. A creative genre selection hides creative
     tables that selection would not offer; all other compendium content is unchanged.
     """
-    if rule_set_id not in library.rule_sets:
-        return Compendium(world=None, rule_set=None, sections=())
-    rule_set = (
-        custom_content.rule_set_for(library, rule_set_id, state)
-        if state is not None and getattr(state, "custom_content", None)
-        else library.rule_sets[rule_set_id]
-    )
-    try:
-        world = library.setting_template(world_id)
-    except KeyError:
-        world = None
+    if rule_set is None:
+        if rule_set_id not in library.rule_sets:
+            return Compendium(world=None, rule_set=None, sections=())
+        rule_set = (
+            custom_content.rule_set_for(library, rule_set_id, state)
+            if state is not None and getattr(state, "custom_content", None)
+            else library.rule_sets[rule_set_id]
+        )
+    if world is None:
+        try:
+            world = library.setting_template(world_id)
+        except KeyError:
+            world = None
     if world is None:
         return Compendium(world=None, rule_set=None, sections=())
     return _build(library, rule_set, world, state, table_genres=table_genres)

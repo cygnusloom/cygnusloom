@@ -30,6 +30,7 @@ from cygnusloom.content.library import (
     effective_table_tones,
 )
 from cygnusloom.db.models import Campaign, CampaignDocument, Event, utcnow
+from cygnusloom.services import custom_content
 from cygnusloom.services import documents as documents_service
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.campaigns import (
@@ -156,6 +157,8 @@ def export_campaign(engine: Engine, owner_id: int, campaign_id: int) -> tuple[st
             "name": campaign.name,
             "world_template": campaign.world_template,
             "rule_set": campaign.rule_set,
+            "rule_set_bundle": _snapshot_export(campaign.rule_set_bundle),
+            "world_bundle": _snapshot_export(campaign.world_bundle),
             "major_version": campaign.major_version,
             "model": campaign.model,
             "setting": campaign.setting,
@@ -228,6 +231,8 @@ def import_campaign(
             name=_unique_name(name, existing),
             world_template=config["world_template"],
             rule_set=config["rule_set"],
+            rule_set_bundle=config["rule_set_bundle"],
+            world_bundle=config["world_bundle"],
             major_version=major_version,
             model=model,
             setting=config["setting"],
@@ -306,11 +311,11 @@ def import_campaign(
             if campaign.follow_owner_level:
                 # The imported account owns every character now, so its own character is the
                 # level later joiners follow.
-                level = level_up_service.owner_pc_level(
-                    state, library.rule_sets[config["rule_set"]]
-                )
-                if level is not None:
-                    campaign.start_level = level
+                effective = custom_content.rule_set_for_campaign(library, campaign, state)
+                if effective is not None:
+                    level = level_up_service.owner_pc_level(state, effective)
+                    if level is not None:
+                        campaign.start_level = level
         db.commit()
         db.refresh(campaign)
     return ImportResult(
@@ -544,34 +549,78 @@ def _text(data: dict[str, Any], key: str, limit: int) -> str:
     return value
 
 
+def _snapshot_export(raw: str) -> Any:
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def _read_snapshot(data: dict[str, Any], key: str) -> str:
+    value = data.get(key)
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError as exc:
+            raise InvalidInput(f"{key} must be valid JSON") from exc
+        value = parsed
+    if not isinstance(value, (dict, list)):
+        raise InvalidInput(f"{key} must be a snapshot object")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 def _read_campaign(data: dict[str, Any], library: ContentLibrary) -> dict[str, Any]:
     world_template = _text(data, "world_template", MAX_COLUMN)
     rule_set = _text(data, "rule_set", MAX_COLUMN)
-    if rule_set not in library.rule_sets:
-        raise InvalidInput("that rule set is not available on this server")
-    family = set(library.rule_set_family(rule_set))
-    module = library.modules.get(world_template)
-    if module is not None:
-        if module.kind != "campaign" or module.world_template is None:
-            raise InvalidInput("that file names a mini module as its campaign")
-        if module.rule_set is not None and module.rule_set not in family:
-            raise InvalidInput("that campaign module is built for another rule set")
-        if module.recommended_rule_sets and family.isdisjoint(module.recommended_rule_sets):
-            raise InvalidInput("that campaign module is not built for that rule set")
-        template = module.world_template
+    rule_set_bundle = _read_snapshot(data, "rule_set_bundle")
+    world_bundle = _read_snapshot(data, "world_bundle")
+    if rule_set_bundle:
+        try:
+            rules = custom_content.rule_set_from_snapshot(library, rule_set, rule_set_bundle)
+        except ContentError as error:
+            raise InvalidInput(f"the campaign's copied rule set is not valid: {error}") from error
+    elif rule_set in library.rule_sets:
+        rules = library.rule_sets[rule_set]
     else:
-        if world_template not in library.world_templates:
-            raise InvalidInput("that world template is not available on this server")
-        template = library.world_templates[world_template]
+        raise InvalidInput("that rule set is not available on this server")
+    family = set(rules.family())
+    if world_bundle:
+        try:
+            template = custom_content.world_template_from_snapshot(
+                library, world_template, world_bundle
+            )
+        except ContentError as error:
+            raise InvalidInput(f"the campaign's copied world is not valid: {error}") from error
+    else:
+        module = library.modules.get(world_template)
+        if module is not None:
+            if module.kind != "campaign" or module.world_template is None:
+                raise InvalidInput("that file names a mini module as its campaign")
+            if module.rule_set is not None and module.rule_set not in family:
+                raise InvalidInput("that campaign module is built for another rule set")
+            if module.recommended_rule_sets and family.isdisjoint(module.recommended_rule_sets):
+                raise InvalidInput("that campaign module is not built for that rule set")
+            template = module.world_template
+        else:
+            if world_template not in library.world_templates:
+                raise InvalidInput("that world template is not available on this server")
+            template = library.world_templates[world_template]
     if template.rule_set is not None and template.rule_set not in family:
-        raise InvalidInput(
-            f"that world only works with the {library.rule_sets[template.rule_set].name} rule set"
+        required = library.rule_sets.get(template.rule_set)
+        required_name = (
+            required.name
+            if required is not None
+            else (rules.name if template.rule_set == rules.id else template.rule_set)
         )
+        raise InvalidInput(f"that world only works with the {required_name} rule set")
     try:
-        library.world_content_for(template, rule_set)
+        library.world_content_for_rule_set(template, rules)
     except ContentError as error:
         raise InvalidInput(f"that world does not work with that rule set: {error}") from error
-    rules = library.rule_sets[rule_set]
     if "table_genres" in data:
         raw_genres = data.get("table_genres")
         if raw_genres is None:
@@ -639,6 +688,8 @@ def _read_campaign(data: dict[str, Any], library: ContentLibrary) -> dict[str, A
         "name": _text(data, "name", MAX_NAME),
         "world_template": world_template,
         "rule_set": rule_set,
+        "rule_set_bundle": rule_set_bundle,
+        "world_bundle": world_bundle,
         "model": _text(data, "model", MAX_MODEL),
         "setting": _text(data, "setting", MAX_SETTING),
         "table_genres": genres,

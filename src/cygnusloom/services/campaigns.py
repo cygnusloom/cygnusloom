@@ -181,39 +181,61 @@ def create_campaign(
     table_genres: Sequence[str] | None = None,
     table_tones: Sequence[str] | None = None,
     rng: random.Random | None = None,
+    *,
+    rule_set_bundle: str = "",
+    world_bundle: str = "",
 ) -> Campaign:
     name = (name or "").strip()
     if len(name) > MAX_NAME:
         raise InvalidInput(f"label must be 1 to {MAX_NAME} characters")
-    if rule_set not in library.rule_sets:
+    if rule_set_bundle:
+        try:
+            rules = custom_content.rule_set_from_snapshot(library, rule_set, rule_set_bundle)
+        except ContentError as error:
+            raise InvalidInput(f"that rule set snapshot is not valid: {error}") from error
+    elif rule_set in library.rule_sets:
+        rules = library.rule_sets[rule_set]
+    else:
         raise InvalidInput("that rule set is not available")
     if model not in allowed_models:
         raise InvalidInput("that model is not available")
-    family = set(library.rule_set_family(rule_set))
-    module = library.modules.get(world_template)
-    if module is not None:
-        if module.kind != "campaign" or module.world_template is None:
-            raise InvalidInput("that is a mini module, not a campaign module")
-        if module.rule_set is not None and module.rule_set not in family:
-            raise InvalidInput(
-                f"that module only works with the "
-                f"{library.rule_sets[module.rule_set].name} rule set"
+    family = set(rules.family())
+    if world_bundle:
+        try:
+            template = custom_content.world_template_from_snapshot(
+                library, world_template, world_bundle
             )
-        if module.recommended_rule_sets and family.isdisjoint(module.recommended_rule_sets):
-            raise InvalidInput("that module is not built for that rule set")
-        template = module.world_template
+        except ContentError as error:
+            raise InvalidInput(f"that world snapshot is not valid: {error}") from error
     else:
-        if world_template not in library.world_templates:
-            raise InvalidInput("that world template is not available")
-        template = library.world_templates[world_template]
+        module = library.modules.get(world_template)
+        if module is not None:
+            if module.kind != "campaign" or module.world_template is None:
+                raise InvalidInput("that is a mini module, not a campaign module")
+            if module.rule_set is not None and module.rule_set not in family:
+                raise InvalidInput(
+                    f"that module only works with the "
+                    f"{library.rule_sets[module.rule_set].name} rule set"
+                )
+            if module.recommended_rule_sets and family.isdisjoint(module.recommended_rule_sets):
+                raise InvalidInput("that module is not built for that rule set")
+            template = module.world_template
+        else:
+            if world_template not in library.world_templates:
+                raise InvalidInput("that world template is not available")
+            template = library.world_templates[world_template]
     if template.rule_set is not None and template.rule_set not in family:
-        raise InvalidInput(
-            f"that world only works with the {library.rule_sets[template.rule_set].name} rule set"
+        required = library.rule_sets.get(template.rule_set)
+        required_name = (
+            required.name
+            if required is not None
+            else (rules.name if template.rule_set == rules.id else template.rule_set)
         )
-    genres = _campaign_table_genres(table_genres, library.rule_sets[rule_set])
-    tones = _campaign_table_tones(table_tones, library.rule_sets[rule_set])
+        raise InvalidInput(f"that world only works with the {required_name} rule set")
+    genres = _campaign_table_genres(table_genres, rules)
+    tones = _campaign_table_tones(table_tones, rules)
     try:
-        content = library.world_content_for(template, rule_set)
+        content = library.world_content_for_rule_set(template, rules)
     except ContentError as error:
         raise InvalidInput(f"that world does not work with that rule set: {error}") from error
     with session_scope(engine) as db:
@@ -231,6 +253,8 @@ def create_campaign(
             name=name,
             world_template=world_template,
             rule_set=rule_set,
+            rule_set_bundle=rule_set_bundle,
+            world_bundle=world_bundle,
             major_version=CAMPAIGN_MAJOR_VERSION,
             model=model,
             table_genres=json.dumps(list(genres)),
@@ -238,7 +262,7 @@ def create_campaign(
         )
         db.add(campaign)
         db.flush()
-        marketplace = library.rule_sets[rule_set].marketplace
+        marketplace = rules.marketplace
         # Seeding commits the campaign's world with it. If it fails, nothing is kept.
         seed_campaign(
             db,
@@ -246,20 +270,20 @@ def create_campaign(
             template,
             library.core.tables,
             rng if rng is not None else random.Random(),
-            library.rule_sets[rule_set].character,
-            monsters={**library.rule_sets[rule_set].monsters, **content.monsters},
-            plus=library.rule_sets[rule_set].plus,
-            npc_hp=library.rule_sets[rule_set].npc_hp,
-            npc_hp_stat=library.rule_sets[rule_set].npc_hp_stat,
-            combat_rules=library.rule_sets[rule_set].combat,
-            inventory=library.rule_sets[rule_set].inventory,
-            item_sizes=library.rule_sets[rule_set].item_sizes,
-            magic=library.rule_sets[rule_set].magic,
+            rules.character,
+            monsters={**rules.monsters, **content.monsters},
+            plus=rules.plus,
+            npc_hp=rules.npc_hp,
+            npc_hp_stat=rules.npc_hp_stat,
+            combat_rules=rules.combat,
+            inventory=rules.inventory,
+            item_sizes=rules.item_sizes,
+            magic=rules.magic,
             currency=marketplace.currency if marketplace is not None else "",
-            wilderness=library.rule_sets[rule_set].wilderness,
+            wilderness=rules.wilderness,
         )
-        _seed_local_maps(db, campaign.id, template, library.rule_sets[rule_set])
-        set_world_map_style(db, campaign.id, library.rule_sets[rule_set].map_style)
+        _seed_local_maps(db, campaign.id, template, rules)
+        set_world_map_style(db, campaign.id, rules.map_style)
         db.commit()
         db.refresh(campaign)
         return campaign
@@ -342,11 +366,16 @@ def roll_player_stats(
     """Roll the stats a new player character starts from. The page keeps the roll until the
     player submits; the roll is not stored in the campaign."""
     campaign = get_campaign(engine, owner_id, campaign_id)
-    spec = character_spec(library, campaign)
+    with session_scope(engine) as db:
+        state = load_state(db, campaign_id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+    if rule_set is None:
+        raise InvalidInput("that campaign's rule set is no longer available")
+    spec = character_spec(library, campaign, rule_set)
     return roll_stats(
         spec,
         rng if rng is not None else random.Random(),
-        plus=library.rule_sets[campaign.rule_set].plus,
+        plus=rule_set.plus,
     )
 
 

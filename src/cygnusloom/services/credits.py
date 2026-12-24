@@ -232,7 +232,7 @@ def charge_document(
     user_id: int,
     price: int,
     *,
-    campaign_id: int,
+    campaign_id: int | None = None,
     note: str,
     reason: str = DOCUMENT_REASON,
 ) -> int:

@@ -135,6 +135,10 @@
           {{ document_index_state(document, campaign, csrf_token) }}
         </div>
         <div class="source-document-actions">
+          <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/save-to-library">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary">Save to library</button>
+          </form>
           <form method="post" action="/campaigns/{{ campaign.id }}/documents/{{ document.id }}/remove">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="secondary">Remove</button>
@@ -152,9 +156,59 @@
       <input type="hidden" name="confirm_upload" value="" data-upload-confirm>
       <label>Add source documents <input type="file" name="file" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf"></label>
       {{ document_upload_status() }}
+      <label>
+        <input type="checkbox" name="save_to_library" value="1">
+        Save uploaded documents to my library after indexing
+      </label>
       <p class="muted">Choose one or more PDF, Markdown, or plain-text files.{% if not single_player %} This campaign's model charges {{ document_pricing_label }} per document.{% endif %}</p>
       <button type="submit">Upload</button>
     </form>
+    {% if library_choices is defined and library_choices %}
+    <div class="source-library-additions">
+      <h4>From your library</h4>
+      <p class="muted">
+        Copy reusable JSON definition packs and documents from your private library. A document
+        already compiled for this campaign's rule set is free; one without that variant is
+        compiled at this campaign's normal document price and saved back to your library.
+      </p>
+      <form method="post" action="/campaigns/{{ campaign.id }}/library">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% set compatible_choices = library_choices | selectattr("compatible") | list %}
+        {% set other_choices = library_choices | rejectattr("compatible") | list %}
+        {% if compatible_choices %}
+        <ul class="library-choice-list">
+          {% for choice in compatible_choices %}
+          <li class="library-choice">
+            <label>
+              <input type="checkbox" name="library_items" value="{{ choice.id }}"{% if not choice.available %} disabled{% endif %}>
+              <strong>{{ choice.name }}</strong>
+              <span class="muted">{{ choice.kind_label }} · {{ choice.note }}</span>
+            </label>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if other_choices %}
+        <details>
+          <summary>Items for other rule sets</summary>
+          <p class="muted">Adding these recompiles documents for this campaign at the normal document price or validates definition packs when imported.</p>
+          <ul class="library-choice-list">
+            {% for choice in other_choices %}
+            <li class="library-choice">
+              <label>
+                <input type="checkbox" name="library_items" value="{{ choice.id }}"{% if not choice.available %} disabled{% endif %}>
+                <strong>{{ choice.name }}</strong>
+                <span class="muted">{{ choice.kind_label }} · {{ choice.note }}</span>
+              </label>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+        <button type="submit" class="secondary">Add from library</button>
+      </form>
+    </div>
+    {% endif %}
     {% if custom_options %}
     <details class="source-custom-options">
       <summary>Campaign custom character options ({{ custom_options|length }})</summary>

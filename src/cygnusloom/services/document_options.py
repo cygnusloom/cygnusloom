@@ -19,6 +19,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from itertools import pairwise
 from typing import Any
 
@@ -30,8 +31,10 @@ from cygnusloom.db.models import Campaign, CampaignDocument
 from cygnusloom.llm.base import ChatReply, Provider, with_options
 from cygnusloom.services.common import InvalidInput, session_scope
 from cygnusloom.services.custom_content import (
-    definitions_from_state,
+    campaign_rule_set_base,
     import_custom_definitions,
+    normalize_definition,
+    rule_set_for_campaign,
 )
 from cygnusloom.services.documents import (
     DOCUMENT_INDEX_KINDS,
@@ -228,7 +231,30 @@ class IndexResult:
     skipped: int
     failed: tuple[dict[str, str], ...]
     repaired: tuple[dict[str, str], ...] = ()
+    definitions: tuple[dict[str, Any], ...] = ()
     note: str = ""
+
+
+@dataclass
+class ExtractionTarget:
+    """The document text, rule set, and import/storage callbacks for one indexing pass.
+
+    Campaign indexing writes into the campaign event log and document row; library compilation
+    keeps accepted definitions in memory and stores them on a variant row."""
+
+    document_name: str
+    text: str
+    sections: Sequence[DocumentSection]
+    effective: RuleSet
+    existing_custom_keys: set[tuple[str, str]]
+    standard_keys: set[tuple[str, str]]
+    model: str
+    import_batch: Callable[[Sequence[Mapping[str, Any]]], Mapping[str, Any]]
+    load_effective: Callable[[], RuleSet]
+    existing_keys_now: Callable[[], set[tuple[str, str]]]
+    store_index: Callable[[DocumentIndex], None]
+    accepted: list[dict[str, Any]] = dataclass_field(default_factory=list)
+    label: str = "document"
 
 
 def _parse_sections(raw: str) -> list[DocumentSection]:
@@ -2527,17 +2553,23 @@ async def index_document(
     """Glance over one campaign source document, store its index, and import options."""
     campaign_id = campaign.id or 0
     _report(progress, "Reading the document", 0.02)
+    accepted: list[dict[str, Any]] = []
 
-    def _load_document() -> tuple[str, str, list[DocumentSection], RuleSet, set[tuple[str, str]]]:
+    def _load_document() -> (
+        tuple[str, str, list[DocumentSection], RuleSet, RuleSet, set[tuple[str, str]]]
+    ):
         with session_scope(engine) as db:
             row = db.get(CampaignDocument, document_id)
             if row is None or row.campaign_id != campaign_id:
                 raise InvalidInput("there is no such source document")
             loaded_sections = _parse_sections(row.sections)
             loaded_state = load_state(db, campaign_id)
-            loaded_rule_set = library.rule_set_with_definitions(
-                campaign.rule_set, definitions_from_state(loaded_state)
-            )
+            base = campaign_rule_set_base(library, campaign)
+            if base is None:
+                raise InvalidInput("that campaign's rule set is no longer available")
+            loaded_rule_set = rule_set_for_campaign(library, campaign, loaded_state)
+            if loaded_rule_set is None:
+                raise InvalidInput("that campaign's rule set is no longer available")
             loaded_custom_keys = {
                 (str(item.get("type", "")), str(item.get("id", "")))
                 for item in getattr(loaded_state, "custom_content", {}).values()
@@ -2548,6 +2580,7 @@ async def index_document(
                 row.text,
                 loaded_sections,
                 loaded_rule_set,
+                base,
                 loaded_custom_keys,
             )
 
@@ -2556,12 +2589,100 @@ async def index_document(
         text,
         sections,
         effective,
+        base_rule_set,
         existing_custom_keys,
     ) = await _with_db_retry(_load_document)
+    standard_keys = {(item.type, item.id) for item in base_rule_set.definitions}
+
+    def _import_batch(batch: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
+        with session_scope(engine) as db:
+            imported = import_custom_definitions(
+                db,
+                campaign_id,
+                library,
+                campaign.rule_set,
+                batch,
+                base_rule_set=base_rule_set,
+            )
+        added_keys = {
+            (str(item.get("type", "")), str(item.get("id", "")))
+            for item in imported["added"]
+        }
+        seen_keys = {
+            (str(item.get("type", "")), str(item.get("id", ""))) for item in accepted
+        }
+        for item in batch:
+            if not isinstance(item, Mapping):
+                continue
+            try:
+                kind, ident, data = normalize_definition(item)
+            except InvalidInput:
+                continue
+            key = (kind, ident)
+            if key in added_keys and key not in seen_keys:
+                accepted.append(data)
+                seen_keys.add(key)
+        return imported
+
+    def _load_effective() -> RuleSet:
+        with session_scope(engine) as db:
+            state = load_state(db, campaign_id)
+            loaded = rule_set_for_campaign(library, campaign, state)
+            if loaded is None:
+                raise InvalidInput("that campaign's rule set is no longer available")
+            return loaded
+
+    def _existing_keys_now() -> set[tuple[str, str]]:
+        with session_scope(engine) as db:
+            state = load_state(db, campaign_id)
+            current = {
+                (str(item.get("type", "")), str(item.get("id", "")))
+                for item in getattr(state, "custom_content", {}).values()
+                if isinstance(item, Mapping)
+            }
+        return standard_keys | current
+
+    def _store_index(index: DocumentIndex) -> None:
+        store_document_index(engine, document_id, index)
+
+    target = ExtractionTarget(
+        document_name=document_name,
+        text=text,
+        sections=sections,
+        effective=effective,
+        existing_custom_keys=existing_custom_keys,
+        standard_keys=standard_keys,
+        model=campaign.model,
+        import_batch=_import_batch,
+        load_effective=_load_effective,
+        existing_keys_now=_existing_keys_now,
+        store_index=_store_index,
+        accepted=accepted,
+        label=f"document {document_id}",
+    )
+    return await index_target(target, providers, progress=progress)
+
+
+async def index_target(
+    target: ExtractionTarget,
+    providers: Callable[[str], tuple[Provider, str]],
+    *,
+    progress: ProgressCallback | None = None,
+) -> IndexResult:
+    """Run the glance, extraction, repair, and import pipeline for one document target."""
+    document_name = target.document_name
+    text = target.text
+    sections = list(target.sections)
+    effective = target.effective
+    standard_keys = target.standard_keys
+    existing_custom_keys = target.existing_custom_keys
+    _import_batch = target.import_batch
+    _load_effective = target.load_effective
+    _existing_keys_now = target.existing_keys_now
     passages = split_passages(text, sections)
     if not passages:
         index = DocumentIndex(summary="This document has no readable text to index.")
-        await _with_db_retry(lambda: store_document_index(engine, document_id, index))
+        await _with_db_retry(lambda: target.store_index(index))
         _report(progress, "Done", 1.0)
         return IndexResult(
             document_name=document_name,
@@ -2577,7 +2698,7 @@ async def index_document(
                 "The GM can still search and read it during play."
             ),
         )
-    provider, model_name = providers(campaign.model)
+    provider, model_name = providers(target.model)
     provider = with_options(provider, reasoning_effort="low")
     rule_set_context = _existing_summary(effective)
     _report(
@@ -2710,10 +2831,7 @@ async def index_document(
         0.92,
         f"{len(raw_candidates)} candidates",
     )
-    existing_keys = {
-        (definition.type, definition.id)
-        for definition in library.rule_sets[campaign.rule_set].definitions
-    } | existing_custom_keys
+    existing_keys = set(standard_keys) | existing_custom_keys
     structural_issues: list[dict[str, Any]] = []
     prepared, skipped, failed = _prepare_candidates(
         raw_candidates, effective, existing_keys, issues=structural_issues
@@ -2791,40 +2909,8 @@ async def index_document(
                 structural_failures = list(candidate_failed)
             else:
                 logger.warning(
-                    "document %s option repair returned no changed definitions", document_id
+                    "%s option repair returned no changed definitions", target.label
                 )
-
-    def _import_batch(batch: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
-        with session_scope(engine) as db:
-            return import_custom_definitions(
-                db,
-                campaign_id,
-                library,
-                campaign.rule_set,
-                batch,
-            )
-
-    def _load_effective() -> RuleSet:
-        with session_scope(engine) as db:
-            state = load_state(db, campaign_id)
-            return library.rule_set_with_definitions(
-                campaign.rule_set, definitions_from_state(state)
-            )
-
-    standard_keys = {
-        (definition.type, definition.id)
-        for definition in library.rule_sets[campaign.rule_set].definitions
-    }
-
-    def _existing_keys_now() -> set[tuple[str, str]]:
-        with session_scope(engine) as db:
-            state = load_state(db, campaign_id)
-            current = {
-                (str(item.get("type", "")), str(item.get("id", "")))
-                for item in getattr(state, "custom_content", {}).values()
-                if isinstance(item, Mapping)
-            }
-        return standard_keys | current
 
     imported = await _with_db_retry(lambda: _import_batch(prepared))
     added = list(imported["added"])
@@ -2893,7 +2979,7 @@ async def index_document(
         repair_payloads = {_definition_payload(definition) for definition in repair_prepared}
         if not repair_prepared or not (repair_payloads - known_payloads):
             logger.warning(
-                "document %s option repair returned no changed candidates", document_id
+                "%s option repair returned no changed candidates", target.label
             )
             break
         repair_imported = await _with_db_retry(
@@ -2975,8 +3061,8 @@ async def index_document(
                 break
             for failure in remaining_failures:
                 logger.warning(
-                    "document %s option %s %s failed import%s: %s",
-                    document_id,
+                    "%s option %s %s failed import%s: %s",
+                    target.label,
                     failure.get("type", ""),
                     failure.get("id", ""),
                     " (retrying minimal)" if minimal else "",
@@ -3049,7 +3135,7 @@ async def index_document(
         repaired=len(repaired_entries),
         failed=len(failed),
     )
-    await _with_db_retry(lambda: store_document_index(engine, document_id, index))
+    await _with_db_retry(lambda: target.store_index(index))
     _report(progress, "Done", 1.0)
     return IndexResult(
         document_name=document_name,
@@ -3061,6 +3147,7 @@ async def index_document(
         skipped=len(skipped),
         failed=tuple(failed),
         repaired=tuple(repaired_entries),
+        definitions=tuple(target.accepted),
         note=(
             "No excerpt was likely to contain playable character options; the document is "
             "indexed for search and reading."
@@ -3080,9 +3167,11 @@ __all__ = [
     "PREVIEW_CHARS",
     "SCAN_CHUNK_CHARS",
     "DocumentGlance",
+    "ExtractionTarget",
     "IndexResult",
     "ScanChunk",
     "ScanPassage",
     "index_document",
+    "index_target",
     "split_passages",
 ]

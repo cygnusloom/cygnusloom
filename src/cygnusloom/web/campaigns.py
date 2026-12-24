@@ -42,7 +42,7 @@ from cygnusloom.content.library import (
 from cygnusloom.db.models import User
 from cygnusloom.llm.base import LLMError
 from cygnusloom.llm.presets import PRESETS
-from cygnusloom.services import campaign_files, custom_content
+from cygnusloom.services import campaign_files, custom_content, library_documents, user_library
 from cygnusloom.services import character_fields as character_field_service
 from cygnusloom.services import credits as credit_service
 from cygnusloom.services import documents as documents_service
@@ -381,34 +381,84 @@ async def create(request: Request) -> Response:
         )
     # Source documents are optional and read before the campaign exists, so a bad file never
     # leaves a half-made campaign behind. A paid upload is priced exactly and confirmed before
-    # the campaign is created or charged.
+    # the campaign is created or charged. Selected library assets join the same plan.
+    selected_library = _selected_library_ids(form)
+    save_to_library = form_text(form, "save_to_library").strip() == "1"
+    engine = request.app.state.engine
+    settings = request.app.state.settings
     try:
         prepared_documents, upload_token = await _upload_entries(
             form, owner_id=user.id, campaign_id=None
         )
-        if prepared_documents:
+        user_items = {item.id: item for item in user_library.list_items(engine, user.id)}
+        try:
+            user_view = user_library.library_for_user(engine, request.app.state.content, user.id)
+        except InvalidInput as exc:
+            raise InvalidInput(str(exc)) from exc
+        rule_set_item = next(
+            (
+                item
+                for item in user_items.values()
+                if item.kind == user_library.ITEM_RULE_SET and item.content_id == rule_set
+            ),
+            None,
+        )
+        rule_set_bundle = (
+            user_library.rule_set_snapshot_for_item(user_view, rule_set_item)
+            if rule_set_item is not None
+            else ""
+        )
+        world_item = next(
+            (
+                item
+                for item in user_items.values()
+                if item.kind == user_library.ITEM_WORLD and item.content_id == world_template
+            ),
+            None,
+        )
+        world_bundle = (
+            user_library.world_snapshot_for_item(world_item) if world_item is not None else ""
+        )
+        plan = library_documents.plan_campaign_additions(
+            engine, user.id, selected_library, rule_set
+        )
+        processing_entries = library_documents.processing_entries(plan)
+        quote_entries = [*prepared_documents, *processing_entries]
+        if quote_entries:
             chosen_model = model or catalog.default_model_id()
             if chosen_model not in models:
                 raise InvalidInput("that model is not available")
             quote = documents_service.quote_documents(
-                request.app.state.engine,
-                request.app.state.settings,
+                engine,
+                settings,
                 user.id,
                 chosen_model,
-                prepared_documents,
+                quote_entries,
             )
             if quote.total > 0:
                 if not quote.affordable:
                     raise InvalidInput(
                         documents_service.shortfall_message(
-                            quote.total, quote.balance, len(prepared_documents)
+                            quote.total, quote.balance, len(quote_entries)
                         )
                     )
                 if form_text(form, "confirm_upload").strip() != "1":
-                    if not upload_token:
+                    if prepared_documents and not upload_token:
                         upload_token = documents_service.hold_upload(
                             user.id, None, prepared_documents
                         ).token
+                    confirm_fields: dict[str, str] = {
+                        "label": label,
+                        "world_template": world_template,
+                        "rule_set": rule_set,
+                        "model": model,
+                    }
+                    if selected_library:
+                        confirm_fields["library_items"] = ",".join(
+                            str(item_id) for item_id in selected_library
+                        )
+                    if save_to_library:
+                        confirm_fields["save_to_library"] = "1"
                     credits_text = "1 credit" if quote.total == 1 else f"{quote.total} credits"
                     return _upload_confirm_page(
                         request,
@@ -417,12 +467,7 @@ async def create(request: Request) -> Response:
                         cancel_url="/campaigns/new",
                         token=upload_token,
                         quote=quote,
-                        fields={
-                            "label": label,
-                            "world_template": world_template,
-                            "rule_set": rule_set,
-                            "model": model,
-                        },
+                        fields=confirm_fields,
                         submit_label=f"Create campaign · {credits_text}",
                         busy_label="Creating campaign…",
                     )
@@ -437,10 +482,12 @@ async def create(request: Request) -> Response:
             rule_set=rule_set,
             model=model,
             open_source=True,
+            selected_library=selected_library,
+            save_to_library_selected=save_to_library,
         )
     try:
         campaign = create_campaign(
-            request.app.state.engine,
+            engine,
             request.app.state.content,
             models,
             user.id,
@@ -448,6 +495,8 @@ async def create(request: Request) -> Response:
             world_template,
             rule_set,
             model or catalog.default_model_id(),
+            rule_set_bundle=rule_set_bundle,
+            world_bundle=world_bundle,
         )
     except InvalidInput as exc:
         return _new_form(
@@ -459,42 +508,62 @@ async def create(request: Request) -> Response:
             world_template=world_template,
             rule_set=rule_set,
             model=model,
+            selected_library=selected_library,
+            save_to_library_selected=save_to_library,
         )
+    try:
+        added, charged = library_documents.add_processing_documents(
+            engine,
+            settings,
+            campaign,
+            prepared_documents,
+            list(plan.processing_documents),
+            save_uploads_to_library=save_to_library,
+            record_events=False,
+        )
+        applied = library_documents.apply_ready_and_packs(
+            engine,
+            request.app.state.content,
+            campaign,
+            plan,
+            record_events=False,
+        )
+    except InvalidInput as exc:
+        # The campaign was made only for these uploads, so a refused one is removed and the
+        # form comes back with the same choices.
+        delete_campaign_service(engine, user.id, campaign.id)
+        return _new_form(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            label=label,
+            world_template=world_template,
+            rule_set=rule_set,
+            model=model,
+            open_source=True,
+            selected_library=selected_library,
+            save_to_library_selected=save_to_library,
+        )
+    documents_service.discard_upload(upload_token)
+    if added:
+        _start_document_indexing(request, campaign, added)
     note = ""
-    if prepared_documents:
-        try:
-            added = documents_service.add_documents(
-                request.app.state.engine,
-                request.app.state.settings,
-                campaign,
-                prepared_documents,
-            )
-        except InvalidInput as exc:
-            # The campaign was made only for these uploads, so a refused one is removed and the
-            # form comes back with the same choices.
-            delete_campaign_service(request.app.state.engine, user.id, campaign.id)
-            return _new_form(
-                request,
-                user,
-                status_code=400,
-                error=str(exc),
-                label=label,
-                world_template=world_template,
-                rule_set=rule_set,
-                model=model,
-                open_source=True,
-            )
-        documents_service.discard_upload(upload_token)
-        _start_document_indexing(request, campaign, [summary for summary, _price in added])
-        charged = sum(price for _summary, price in added)
-        characters = sum(summary.characters for summary, _price in added)
-        names = ", ".join(summary.name for summary, _price in added)
+    if added:
+        characters = sum(summary.characters for summary in added)
+        names = ", ".join(summary.name for summary in added)
         noun = "credit" if charged == 1 else "credits"
         cost = f", {charged} {noun}" if charged else ""
         if len(added) == 1:
             note = f" with the adventure source {names} ({characters:,} characters{cost})"
         else:
             note = f" with {len(added)} source documents: {names} ({characters:,} characters{cost})"
+    library_documents_added = len(applied["documents"])
+    library_definitions_added = len(applied["added"])
+    if library_documents_added:
+        note += f" with {library_documents_added} library source document{'' if library_documents_added == 1 else 's'}"
+    if library_definitions_added:
+        note += f" and {library_definitions_added} custom definition{'' if library_definitions_added == 1 else 's'}"
     _flash(request, f"Created {campaign.name}{note}.")
     return RedirectResponse(f"/campaigns/{campaign.id}", status_code=303)
 
@@ -1597,6 +1666,8 @@ def compendium_fragment(request: Request, campaign_id: int) -> Response:
             if rule_set is not None
             else None
         ),
+        rule_set=rule_set,
+        world=custom_content.setting_template_for_campaign(library, campaign),
     )
     return render_fragment(
         request,
@@ -1667,7 +1738,14 @@ def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Re
         kind = "NPC"
         known = world.state.known.get(name_key(character.name))
         description = known.description if known is not None else ""
-    compendium = compendium_view(library, campaign.rule_set, campaign.world_template, world.state)
+    compendium = compendium_view(
+        library,
+        campaign.rule_set,
+        campaign.world_template,
+        world.state,
+        rule_set=rule_set,
+        world=custom_content.setting_template_for_campaign(library, campaign),
+    )
     entry = (
         compendium.creature_links.get(character.name)
         or compendium.creature_links.get(name_key(character.name))
@@ -1872,7 +1950,14 @@ def inventory_item_fragment(
         raise NotFound(f"there is no character named {character!r}")
     if not _owns_pack(world.state, found, user.id):
         raise NotFound("this character's pack is not yours")
-    compendium = compendium_view(library, campaign.rule_set, campaign.world_template, world.state)
+    compendium = compendium_view(
+        library,
+        campaign.rule_set,
+        campaign.world_template,
+        world.state,
+        rule_set=rule_set,
+        world=custom_content.setting_template_for_campaign(library, campaign),
+    )
     detail = inventory_item_detail(
         rule_set.character,
         found,
@@ -2164,6 +2249,7 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     form = await request.form()
     engine = request.app.state.engine
     settings = request.app.state.settings
+    save_to_library = form_text(form, "save_to_library").strip() == "1"
     try:
         campaign = get_owned_campaign(engine, user.id, campaign_id)
         prepared, upload_token = await _upload_entries(
@@ -2198,7 +2284,7 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
                     cancel_url=f"/campaigns/{campaign_id}#view-settings",
                     token=upload_token,
                     quote=quote,
-                    fields={},
+                    fields={"save_to_library": "1"} if save_to_library else {},
                     submit_label=f"Upload · {credits_text}",
                     busy_label="Uploading documents…",
                 )
@@ -2212,6 +2298,8 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
         return _campaign_page(request, user, campaign_id, 400, str(exc))
     documents_service.discard_upload(upload_token)
     for summary, _price in added:
+        if save_to_library:
+            documents_service.set_library_item_id(engine, summary.id, -1)
         documents_service.record_added(engine, campaign.id or campaign_id, summary)
     _start_document_indexing(request, campaign, [summary for summary, _price in added])
     names = ", ".join(summary.name for summary, _price in added)
@@ -2226,6 +2314,108 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
         request,
         f"Added source {noun}: {names}. The GM will use {pronoun} from the next reply.{cost}",
     )
+    return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+
+
+@router.post("/{campaign_id}/library")
+async def add_campaign_library(request: Request, campaign_id: int) -> Response:
+    """Add reusable documents and JSON definition packs from the owner's own library."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    engine = request.app.state.engine
+    settings = request.app.state.settings
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        selected = _selected_library_ids(form)
+        if not selected:
+            raise InvalidInput("choose one or more library items to add")
+        plan = library_documents.plan_campaign_additions(
+            engine, user.id, selected, campaign.rule_set
+        )
+        processing = list(plan.processing_documents)
+        quote = None
+        if processing:
+            entries = library_documents.processing_entries(plan)
+            quote = documents_service.quote_documents(
+                engine,
+                settings,
+                campaign.owner_id,
+                campaign.model,
+                entries,
+                force_charges=campaign.force_credit_charges,
+            )
+            if quote.total > 0:
+                if not quote.affordable:
+                    raise InvalidInput(
+                        documents_service.shortfall_message(
+                            quote.total, quote.balance, len(entries)
+                        )
+                    )
+                if form_text(form, "confirm_upload").strip() != "1":
+                    credits_text = (
+                        "1 credit" if quote.total == 1 else f"{quote.total} credits"
+                    )
+                    return _upload_confirm_page(
+                        request,
+                        heading="Confirm library documents",
+                        action=f"/campaigns/{campaign_id}/library",
+                        cancel_url=f"/campaigns/{campaign_id}#view-settings",
+                        token="",
+                        quote=quote,
+                        fields={
+                            "library_items": ",".join(str(item) for item in selected)
+                        },
+                        submit_label=f"Add from library · {credits_text}",
+                        busy_label="Adding library content…",
+                    )
+        added, charged = library_documents.add_processing_documents(
+            engine, settings, campaign, [], processing
+        )
+        applied = library_documents.apply_ready_and_packs(
+            engine, request.app.state.content, campaign, plan
+        )
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    if added:
+        _start_document_indexing(request, campaign, added)
+    document_count = len(added) + len(applied["documents"])
+    definition_count = len(applied["added"])
+    parts: list[str] = []
+    if document_count:
+        parts.append(f"{document_count} source document{'' if document_count == 1 else 's'}")
+    if definition_count:
+        parts.append(f"{definition_count} custom definition{'' if definition_count == 1 else 's'}")
+    summary = " and ".join(parts) or "no new content"
+    cost = ""
+    if charged:
+        cost = f" Charged {charged} credit{'' if charged == 1 else 's'}."
+    _flash(request, f"Added {summary} from your library.{cost}")
+    return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
+
+
+@router.post("/{campaign_id}/documents/{document_id}/save-to-library")
+async def save_campaign_document_to_library(
+    request: Request, campaign_id: int, document_id: int
+) -> Response:
+    """Copy an existing campaign document into the owner's library."""
+    user = page_user(request)
+    await verify_csrf(request)
+    engine = request.app.state.engine
+    try:
+        campaign = get_owned_campaign(engine, user.id, campaign_id)
+        _item_id, saved_variant = library_documents.save_campaign_document_now(
+            engine, request.app.state.content, campaign, document_id
+        )
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    if saved_variant:
+        _flash(request, "Saved the document and its compiled JSON to your library.")
+    else:
+        _flash(
+            request,
+            "Saved the document to your library. Compile it for a rule set on the Library page.",
+        )
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
@@ -2913,8 +3103,17 @@ def _new_form(
     rule_set: str = "",
     model: str = "",
     open_source: bool = False,
+    selected_library: Sequence[int] = (),
+    save_to_library_selected: bool = False,
 ) -> Response:
-    library = request.app.state.content
+    engine = request.app.state.engine
+    base_library = request.app.state.content
+    library_error = ""
+    try:
+        library = user_library.library_for_user(engine, base_library, user.id)
+    except InvalidInput as exc:
+        library = base_library
+        library_error = str(exc)
     # The rule set comes first and decides which worlds are offered, so start from a rule set
     # and a world that fits it. A world with no rule set fits every rule set.
     configured = library.core.default_campaign
@@ -2965,7 +3164,6 @@ def _new_form(
         request,
         "new_campaign.html",
         status_code=status_code,
-        error=error,
         campaign_label=(
             label
             or default_labels.get(world_template, "")
@@ -2990,7 +3188,11 @@ def _new_form(
             (chosen_module.third_party if chosen_module is not None else False)
             or (chosen_world.third_party if chosen_world is not None else False)
         ),
+        error=error or library_error,
         open_source=open_source,
+        library_choices=_library_choice_views(request, user.id, rule_set),
+        selected_library=sorted(selected_library),
+        save_to_library_selected=save_to_library_selected,
     )
 
 
@@ -3053,7 +3255,7 @@ def _advancement_page(
         error=error,
         campaign=campaign,
         rule_set=rule_set,
-        world=library.setting_template(campaign.world_template),
+        world=custom_content.setting_template_for_campaign(library, campaign),
         view=view,
         pending=tuple(pages),
     )
@@ -3173,6 +3375,97 @@ def _document_payload(
     }
 
 
+def _library_choice_views(
+    request: Request, user_id: int, rule_set_id: str
+) -> list[dict[str, Any]]:
+    """The account's addable library assets, annotated for one campaign rule set."""
+    engine = request.app.state.engine
+    base = request.app.state.content
+    try:
+        view = user_library.library_for_user(engine, base, user_id)
+    except InvalidInput:
+        view = base
+    names = {ident: rules.name for ident, rules in view.rule_sets.items()}
+    choices: list[dict[str, Any]] = []
+    for item in user_library.list_items(engine, user_id):
+        if item.kind == user_library.ITEM_DEFINITIONS:
+            validated = item.rule_set_id
+            compatible = not validated or validated == rule_set_id
+            rule_sets = [validated] if validated else []
+            count = len(item.definitions)
+            note = (
+                f"Validated for {names.get(validated, validated)}"
+                if validated
+                else f"{count} definition{'' if count == 1 else 's'}"
+            )
+            choices.append(
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "kind": item.kind,
+                    "kind_label": "JSON definition pack",
+                    "rule_sets": " ".join(rule_sets),
+                    "compatible": compatible,
+                    "needs_compile": False,
+                    "available": True,
+                    "note": note,
+                }
+            )
+            continue
+        if item.kind != user_library.ITEM_DOCUMENT:
+            continue
+        ready = item.ready_variants
+        rule_sets = [variant.rule_set_id for variant in ready]
+        target = item.variant_for(rule_set_id)
+        target_name = names.get(rule_set_id, rule_set_id)
+        if target is not None and target.ready:
+            compatible = True
+            needs_compile = False
+            available = True
+            note = f"Compiled for {target.rule_set_name or target_name} · free to add"
+        elif target is not None and target.active:
+            compatible = False
+            needs_compile = True
+            available = False
+            note = f"Still compiling for {target_name}"
+        elif not ready:
+            compatible = True
+            needs_compile = True
+            available = True
+            note = "Document only · adding compiles it for this campaign at the normal price"
+        else:
+            compatible = False
+            needs_compile = True
+            available = True
+            note = "Compiled for another rule set · adding recompiles it for this campaign"
+        choices.append(
+            {
+                "id": item.id,
+                "name": item.name,
+                "kind": item.kind,
+                "kind_label": "Source document",
+                "rule_sets": " ".join(rule_sets),
+                "compatible": compatible,
+                "needs_compile": needs_compile,
+                "available": available,
+                "note": note,
+            }
+        )
+    return choices
+
+
+def _selected_library_ids(form: Any) -> list[int]:
+    ids: list[int] = []
+    for value in form.getlist("library_items"):
+        if not isinstance(value, str):
+            continue
+        for part in value.split(","):
+            text = part.strip()
+            if text.isdigit() and int(text) not in ids:
+                ids.append(int(text))
+    return ids
+
+
 def _campaign_page(
     request: Request,
     user: User,
@@ -3247,7 +3540,7 @@ def _campaign_page(
     # up instead of believing it is current.
     with session_scope(engine) as db:
         newest = last_event_id(db, campaign.id)
-    world_template = library.setting_template(campaign.world_template)
+    world_template = custom_content.setting_template_for_campaign(library, campaign)
     compendium = compendium_view(
         library,
         campaign.rule_set,
@@ -3258,6 +3551,8 @@ def _campaign_page(
             if rule_set is not None
             else None
         ),
+        rule_set=rule_set,
+        world=world_template,
     )
     viewer_pc = world.state.player_character(user.id)
     world_map = map_view(
@@ -3370,7 +3665,7 @@ def _campaign_page(
             "creation.html",
             status_code=status_code,
             campaign=campaign,
-            world=library.setting_template(campaign.world_template),
+            world=custom_content.setting_template_for_campaign(library, campaign),
             scene=scene_view(
                 world.state,
                 spec,
@@ -3655,6 +3950,9 @@ def _campaign_page(
         "source_documents": source_documents,
         "document_views": document_views,
         "document_pricing_label": document_pricing_label,
+        "library_choices": (
+            _library_choice_views(request, user.id, campaign.rule_set) if is_owner else []
+        ),
         "custom_options": custom_options,
         "credit_price": credit_price,
         "credit_balance": credit_balance,

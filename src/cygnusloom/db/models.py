@@ -219,6 +219,10 @@ class Campaign(SQLModel, table=True):
     name: str = Field(max_length=120)
     world_template: str = Field(max_length=64)
     rule_set: str = Field(max_length=64)
+    # A private library rule set or world the owner chose at creation is copied here so the
+    # campaign keeps working if the library entry is edited or deleted, and exports can carry it.
+    rule_set_bundle: str = Field(default="", sa_column=Column(Text, nullable=False))
+    world_bundle: str = Field(default="", sa_column=Column(Text, nullable=False))
     # The campaign contract's major version. Rows from another major remain stored and
     # exportable, but the engine will not play them.
     major_version: int = Field(default=4)
@@ -256,7 +260,60 @@ class CampaignDocument(SQLModel, table=True):
     text: str = Field(default="", sa_column=Column(Text, nullable=False))
     sections: str = Field(default="[]", sa_column=Column(Text, nullable=False))
     index_data: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
+    # How this campaign document captures an owner's library copy after indexing succeeds:
+    # 0 means no capture, -1 creates a new library document item, and a positive id saves the
+    # compiled variant into that existing library item.
+    library_item_id: int = Field(default=0)
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class UserLibraryItem(SQLModel, table=True):
+    """Private content an account keeps for reuse across its campaigns.
+
+    ``kind`` is ``document``, ``definitions``, ``rule_set``, or ``world``. A document stores its
+    extracted text and section index, with one compiled variant per rule set in
+    ``user_library_variant``. JSON assets store their definitions as a JSON list in
+    ``json_data``; ``content_id`` names a rule set's or world's head id, and ``rule_set_id`` is
+    the optional validation rule set for a definition pack."""
+
+    __tablename__ = "user_library_item"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    name: str = Field(max_length=200)
+    kind: str = Field(default="definitions", max_length=20)
+    content_id: str = Field(default="", max_length=64)
+    rule_set_id: str = Field(default="", max_length=64)
+    document_kind: str = Field(default="", max_length=16)
+    characters: int = Field(default=0)
+    text: str = Field(default="", sa_column=Column(Text, nullable=False))
+    sections: str = Field(default="[]", sa_column=Column(Text, nullable=False))
+    json_data: str = Field(default="[]", sa_column=Column(Text, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class UserLibraryVariant(SQLModel, table=True):
+    """One ruleset-specific compiled index and JSON definition set for a library document.
+
+    ``status`` moves from pending to working to ready, or failed with ``error``. The stored
+    ``definitions`` JSON list is what a campaign imports when the document is added with this
+    variant; ``index_data`` is the same document index format a campaign document stores."""
+
+    __tablename__ = "user_library_variant"
+    __table_args__ = (UniqueConstraint("item_id", "rule_set_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    item_id: int = Field(foreign_key="user_library_item.id", index=True)
+    rule_set_id: str = Field(max_length=64)
+    rule_set_name: str = Field(default="", max_length=120)
+    model: str = Field(default="", max_length=120)
+    status: str = Field(default="ready", max_length=16)
+    error: str = Field(default="", sa_column=Column(Text, nullable=False))
+    index_data: str = Field(default="", sa_column=Column(Text, nullable=False))
+    definitions: str = Field(default="[]", sa_column=Column(Text, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class CampaignMember(SQLModel, table=True):

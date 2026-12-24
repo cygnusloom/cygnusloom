@@ -432,6 +432,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
     # The campaign's effective rule set (including custom definitions) and library, used by
     # JSON triggers, named timers, and custom-content tools.
     rule_set: RuleSet | None = field(default=None, repr=False, compare=False)
+    base_rule_set: RuleSet | None = field(default=None, repr=False, compare=False)
     library: ContentLibrary | None = field(default=None, repr=False, compare=False)
     # The world's own content, kept so custom content changes can rebuild the merged maps.
     world_content: Any = field(default=None, repr=False, compare=False)
@@ -5398,7 +5399,13 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
 
         with session_scope(self.engine) as db:
             state = load_state(db, self.campaign_id)
-        effective = custom_content.rule_set_for(self.library, self.rule_set.id, state)
+        base = self.base_rule_set or custom_content.rule_set_without_custom(
+            self.library, self.rule_set, state
+        )
+        object.__setattr__(self, "base_rule_set", base)
+        effective = custom_content.rule_set_for(
+            self.library, self.rule_set.id, state, base_rule_set=base
+        )
         world = self.world_content
         updates: dict[str, Any] = {
             "rule_set": effective,
@@ -5467,7 +5474,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         library, rule_set_id = self._custom_content_context()
         with session_scope(self.engine) as db:
             result = custom_content.create_custom_content(
-                db, self.campaign_id, library, rule_set_id, definition
+                db,
+                self.campaign_id,
+                library,
+                rule_set_id,
+                definition,
+                base_rule_set=self.base_rule_set,
             )
         self._refresh_content()
         return result
@@ -5479,7 +5491,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         library, rule_set_id = self._custom_content_context()
         with session_scope(self.engine) as db:
             result = custom_content.update_custom_content(
-                db, self.campaign_id, library, rule_set_id, definition
+                db,
+                self.campaign_id,
+                library,
+                rule_set_id,
+                definition,
+                base_rule_set=self.base_rule_set,
             )
         self._refresh_content()
         return result
@@ -5491,7 +5508,13 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         library, rule_set_id = self._custom_content_context()
         with session_scope(self.engine) as db:
             result = custom_content.delete_custom_content(
-                db, self.campaign_id, library, rule_set_id, content_type, content_id
+                db,
+                self.campaign_id,
+                library,
+                rule_set_id,
+                content_type,
+                content_id,
+                base_rule_set=self.base_rule_set,
             )
         self._refresh_content()
         return result

@@ -48,6 +48,8 @@
     const confirmInput = form.querySelector("[data-upload-confirm]");
     const csrf = form.querySelector('input[name="csrf_token"]');
     const modelControl = form.querySelector('select[name="model"], input[name="model"]');
+    const quoteFields = [...form.querySelectorAll("[data-quote-field]")];
+    const repriceControls = new Set([modelControl, ...quoteFields].filter(Boolean));
     const submit = form.querySelector('button[type="submit"]');
     const showCredits = form.dataset.showCredits === "1";
     if (
@@ -235,6 +237,9 @@
       const body = new FormData();
       body.append("csrf_token", csrf.value);
       if (modelControl) body.append("model", modelControl.value || "");
+      for (const extra of quoteFields) {
+        if (extra !== modelControl) body.append(extra.name, extra.value || "");
+      }
       for (const file of files) body.append("file", file, file.name);
 
       const xhr = new XMLHttpRequest();
@@ -284,7 +289,7 @@
     };
 
     const reprice = () => {
-      if (!modelControl || !tokenInput.value) return;
+      if (!tokenInput.value) return;
       const token = tokenInput.value;
       abort();
       const myGeneration = generation;
@@ -298,7 +303,10 @@
       const body = new FormData();
       body.append("csrf_token", csrf.value);
       body.append("upload_token", token);
-      body.append("model", modelControl.value || "");
+      body.append("model", modelControl ? modelControl.value || "" : "");
+      for (const extra of quoteFields) {
+        if (extra !== modelControl) body.append(extra.name, extra.value || "");
+      }
 
       const xhr = new XMLHttpRequest();
       current = { xhr, generation: myGeneration };
@@ -356,8 +364,8 @@
       uploadFiles(files);
     });
 
-    if (modelControl) {
-      modelControl.addEventListener("change", () => {
+    for (const control of repriceControls) {
+      control.addEventListener("change", () => {
         if (![...input.files].length) return;
         if (phase === "quoted" && tokenInput.value) {
           reprice();

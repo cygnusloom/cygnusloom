@@ -808,6 +808,37 @@ def add_documents(
     return stored
 
 
+def add_indexed_document(
+    engine: Engine,
+    campaign_id: int,
+    prepared: DocumentText,
+    name: str,
+    index_data: str,
+) -> DocumentSummary:
+    """Store an already compiled library document without charging or re-indexing it."""
+    with session_scope(engine) as db:
+        row = _store(db, campaign_id, prepared, name, 0, index_data)
+        db.commit()
+        return DocumentSummary(
+            name=row.name,
+            kind=row.kind,
+            characters=row.characters,
+            id=row.id or 0,
+            credits=0,
+        )
+
+
+def set_library_item_id(engine: Engine, document_id: int, library_item_id: int) -> None:
+    """Mark a campaign document to cache a compiled variant in the owner's library."""
+    with session_scope(engine) as db:
+        row = db.get(CampaignDocument, document_id)
+        if row is None:
+            return
+        row.library_item_id = library_item_id
+        db.add(row)
+        db.commit()
+
+
 def remove_document(engine: Engine, campaign_id: int, document_id: int) -> DocumentSummary:
     """Delete one source document from a campaign. Returns the summary of the removed row."""
     with session_scope(engine) as db:

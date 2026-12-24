@@ -3104,6 +3104,10 @@ class ContentLibrary:
     core: RuleSet
     # Campaign modules carry their own setting; mini modules are injectable story seeds.
     modules: Mapping[str, ModuleTemplate] = field(default_factory=dict)
+    # The core definitions and core defaults, kept so an account or campaign can load its own
+    # rule set and world bundles through the same loader as the bundled content.
+    defaults: tuple[Definition, ...] = field(default=(), repr=False, compare=False)
+    core_definitions: tuple[Definition, ...] = field(default=(), repr=False, compare=False)
     # Built on first use for each (world, rule set) pair, since a world's statblocks are checked
     # against the rule set a campaign plays with.
     _world_content: dict[tuple[str, str], WorldContent] = field(
@@ -3121,6 +3125,13 @@ class ContentLibrary:
     # World content checked against a derived (campaign) rule set object. The derived rule set
     # is kept in _campaign_rule_sets, so its identity stays unique while this cache lives.
     _derived_world_content: dict[tuple[str, int], WorldContent] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    # Snapshot rule sets and worlds a campaign copied from the owner's library at creation.
+    _snapshot_rule_sets: dict[str, RuleSet] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _snapshot_worlds: dict[str, WorldTemplate] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
 
@@ -3147,11 +3158,16 @@ class ContentLibrary:
         campaign cannot silently replace the rule set's schema. Equal definitions reuse the built
         rule set.
         """
-        base = self.rule_sets[rule_set]
+        return self.rule_set_with_base(self.rule_sets[rule_set], definitions)
+
+    def rule_set_with_base(
+        self, base: RuleSet, definitions: Sequence[Definition]
+    ) -> RuleSet:
+        """A bundled or snapshot rule set with campaign definitions layered over it."""
         custom = tuple(sorted(definitions, key=lambda d: (d.type, d.id)))
         if not custom:
             return base
-        key = (rule_set, _definitions_fingerprint(custom))
+        key = (f"{base.id}@{id(base)}", _definitions_fingerprint(custom))
         found = self._campaign_rule_sets.get(key)
         if found is not None:
             return found
@@ -3160,6 +3176,196 @@ class ContentLibrary:
             oldest = next(iter(self._campaign_rule_sets))
             self._campaign_rule_sets.pop(oldest, None)
         self._campaign_rule_sets[key] = built
+        return built
+
+    def with_bundles(
+        self,
+        rule_set_bundles: Sequence[tuple[str, Sequence[Definition]]] = (),
+        world_bundles: Sequence[tuple[str, Sequence[Definition]]] = (),
+    ) -> ContentLibrary:
+        """A view of this library with private account rule sets and worlds layered on top.
+
+        Bundled ids cannot be replaced. Extra rule sets may derive from bundled or other extra
+        rule sets; extra worlds are checked against their declared rule set when one is named.
+        The returned view has fresh derived caches, so it is safe to keep per account.
+        """
+        extra_rule_sets = {ident: list(definitions) for ident, definitions in rule_set_bundles}
+        extra_worlds = {ident: list(definitions) for ident, definitions in world_bundles}
+        if len(extra_rule_sets) != len(rule_set_bundles):
+            raise ContentError("a rule set id is repeated in the library")
+        if len(extra_worlds) != len(world_bundles):
+            raise ContentError("a world id is repeated in the library")
+        for ident in extra_rule_sets:
+            if ident == self.core.id or ident in self.rule_sets:
+                raise ContentError(f"rule set {ident!r} is already bundled")
+        for ident in extra_worlds:
+            if ident in self.world_templates or ident in self.modules:
+                raise ContentError(f"world {ident!r} is already bundled")
+        loaded_rule_sets = dict(self.rule_sets)
+        built_rule_sets: dict[str, RuleSet] = {}
+        loading: list[str] = []
+        core_definitions = list(self.core_definitions)
+        if not core_definitions:
+            core_definitions = [
+                Definition(type=d.type, id=d.id, data=d.data)
+                for d in self.core.definitions
+            ]
+
+        def load_rule_set(ident: str) -> RuleSet:
+            if ident in loaded_rule_sets:
+                return loaded_rule_sets[ident]
+            if ident in loading:
+                chain = " -> ".join([*loading, ident])
+                raise ContentError(f"{ident}: base_rule_set cycle: {chain}")
+            definitions = extra_rule_sets.get(ident)
+            if definitions is None:
+                raise ContentError(f"unknown rule set {ident!r}")
+            head = _single(definitions, "rule_set", ident)
+            if head.id != ident:
+                raise ContentError(
+                    f"{ident}: rule_set entry must use id {ident!r}, not {head.id!r}"
+                )
+            loading.append(ident)
+            try:
+                base_id = _optional_text(head.data, "base_rule_set", f"{ident}: rule_set")
+                base: RuleSet | None = None
+                if base_id is not None:
+                    if base_id == self.core.id:
+                        raise ContentError(
+                            f"{ident}: base_rule_set cannot be {self.core.id!r}"
+                        )
+                    if base_id not in extra_rule_sets and base_id not in loaded_rule_sets:
+                        raise ContentError(
+                            f"{ident}: base_rule_set names unknown rule set {base_id!r}"
+                        )
+                    base = load_rule_set(base_id) if base_id in extra_rule_sets else loaded_rule_sets[base_id]
+                built = _load_rule_set(
+                    ident,
+                    core_definitions,
+                    self.defaults,
+                    definitions=definitions,
+                    base=base,
+                )
+                loaded_rule_sets[ident] = built
+                built_rule_sets[ident] = built
+                return built
+            finally:
+                loading.pop()
+
+        for ident in extra_rule_sets:
+            load_rule_set(ident)
+        merged_worlds = dict(self.world_templates)
+        built_worlds: dict[str, WorldTemplate] = {}
+        for ident, definitions in extra_worlds.items():
+            head = _single(definitions, "world", ident)
+            if head.id != ident:
+                raise ContentError(
+                    f"{ident}: world entry must use id {ident!r}, not {head.id!r}"
+                )
+            _assert_consumed(definitions, WORLD_DEFINITION_TYPES, ident)
+            world = _build_world_template(ident, definitions)
+            if world.rule_set is not None:
+                if world.rule_set not in loaded_rule_sets:
+                    raise ContentError(
+                        f"{ident}: world names unknown rule set {world.rule_set!r}"
+                    )
+                _build_world_content(world, loaded_rule_sets[world.rule_set])
+            for recommended in world.recommended_rule_sets:
+                if recommended not in loaded_rule_sets:
+                    raise ContentError(
+                        f"{ident}: world recommends unknown rule set {recommended!r}"
+                    )
+                family = _rule_set_family(loaded_rule_sets, recommended)
+                if world.rule_set is not None and world.rule_set not in family:
+                    raise ContentError(
+                        f"{ident}: world is built for {world.rule_set!r}, so it cannot "
+                        f"recommend {recommended!r}"
+                    )
+            merged_worlds[ident] = world
+            built_worlds[ident] = world
+        for rule_set in built_rule_sets.values():
+            for world_id in rule_set.recommended_worlds:
+                if world_id not in merged_worlds:
+                    raise ContentError(
+                        f"{rule_set.id}: rule set recommends unknown world {world_id!r}"
+                    )
+        return ContentLibrary(
+            world_templates=merged_worlds,
+            rule_sets=loaded_rule_sets,
+            core=self.core,
+            modules=self.modules,
+            defaults=self.defaults,
+            core_definitions=self.core_definitions,
+        )
+
+    def rule_set_snapshot(
+        self,
+        rule_set_id: str,
+        definitions: Sequence[Definition],
+        lineage: Sequence[str] = (),
+    ) -> RuleSet:
+        """Build a campaign's copied rule set from a snapshot of its resolved definitions."""
+        frozen = tuple(definitions)
+        lineage_tuple = tuple(lineage)
+        key = json.dumps(
+            {
+                "id": rule_set_id,
+                "definitions": _definitions_fingerprint(frozen),
+                "lineage": lineage_tuple,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        found = self._snapshot_rule_sets.get(key)
+        if found is not None:
+            return found
+        head = _single(list(frozen), "rule_set", rule_set_id)
+        if head.id != rule_set_id:
+            raise ContentError(
+                f"{rule_set_id}: snapshot has rule_set id {head.id!r} instead"
+            )
+        built = _build_rule_set(
+            list(frozen),
+            rule_set_id,
+            table_genres=None,
+            capabilities=None,
+        )
+        if not lineage_tuple or lineage_tuple[0] != rule_set_id:
+            lineage_tuple = (rule_set_id, *(item for item in lineage_tuple if item != rule_set_id))
+        built = replace(
+            built,
+            variant_of=lineage_tuple[1] if len(lineage_tuple) > 1 else None,
+            lineage=lineage_tuple,
+            definitions=frozen,
+        )
+        if len(self._snapshot_rule_sets) >= 32:
+            oldest = next(iter(self._snapshot_rule_sets))
+            self._snapshot_rule_sets.pop(oldest, None)
+        self._snapshot_rule_sets[key] = built
+        return built
+
+    def world_template_snapshot(
+        self, world_id: str, definitions: Sequence[Definition]
+    ) -> WorldTemplate:
+        """Build a campaign's copied world from its snapshot definitions."""
+        frozen = tuple(definitions)
+        key = json.dumps(
+            {"id": world_id, "definitions": _definitions_fingerprint(frozen)},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        found = self._snapshot_worlds.get(key)
+        if found is not None:
+            return found
+        head = _single(list(frozen), "world", world_id)
+        if head.id != world_id:
+            raise ContentError(f"{world_id}: snapshot has world id {head.id!r} instead")
+        _assert_consumed(frozen, WORLD_DEFINITION_TYPES, world_id)
+        built = _build_world_template(world_id, list(frozen))
+        if len(self._snapshot_worlds) >= 32:
+            oldest = next(iter(self._snapshot_worlds))
+            self._snapshot_worlds.pop(oldest, None)
+        self._snapshot_worlds[key] = built
         return built
 
     def world_content_with_definitions(
@@ -3314,7 +3520,10 @@ class ContentLibrary:
             capabilities=core_capabilities,
             gate=False,
         )
-        core = _build_rule_set(core_definitions, CORE_RULE_SET, capabilities=core_capabilities)
+        core = replace(
+            _build_rule_set(core_definitions, CORE_RULE_SET, capabilities=core_capabilities),
+            definitions=tuple(core_definitions),
+        )
         bundles_by_id = {bundle.id: bundle for bundle in rule_set_bundles}
         loaded: dict[str, RuleSet] = {}
         loading: list[str] = []
@@ -3425,7 +3634,14 @@ class ContentLibrary:
                     raise ContentError(
                         f"{module.id}: module setting names unknown rule set {world_rule_set!r}"
                     )
-        library = cls(world_templates=worlds, rule_sets=rule_sets, core=core, modules=modules)
+        library = cls(
+            world_templates=worlds,
+            rule_sets=rule_sets,
+            core=core,
+            modules=modules,
+            defaults=tuple(defaults),
+            core_definitions=tuple(core_definitions),
+        )
         if validate_worlds:
             for world in worlds.values():
                 if world.rule_set is not None:
@@ -5553,7 +5769,7 @@ def _load_map_style(data: Mapping[str, Any], label: str) -> MapStyle:
 
 
 def _load_rule_set(
-    directory: Path,
+    directory: Path | str,
     core_definitions: list[Definition],
     defaults: Sequence[Definition] = (),
     *,
@@ -5565,8 +5781,10 @@ def _load_rule_set(
     the base rule set rather than only core. A core dice or creative table joins it only when its
     genres fit the rule set's own selection; the core library keeps every table, so the
     sourcebook stays complete."""
-    template = directory.name
+    template = directory.name if isinstance(directory, Path) else directory
     if definitions is None:
+        if isinstance(directory, str):
+            raise ContentError(f"{template}: no definitions supplied")
         definitions = read_definitions(directory)
     inherited_definitions = list(base.definitions) if base is not None else list(core_definitions)
     if base is not None:
