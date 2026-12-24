@@ -325,5 +325,32 @@
       "attack": "-1d4",
       "save": "-1d4"
     }
+  },
+  {
+    "type": "condition",
+    "id": "faerie_fire",
+    "label": "Faerie Fire",
+    "description": "Outlined in light. Attack rolls against the affected creature or object have Advantage if the attacker can see it, and it can't benefit from the Invisible condition.",
+    "ends": [
+      "save",
+      "time",
+      "magic",
+      "rest"
+    ],
+    "roll_modes": {
+      "attack_against": "advantage"
+    }
+  },
+  {
+    "type": "condition",
+    "id": "shield_of_faith",
+    "label": "Shield of Faith",
+    "description": "A shimmering field grants a +2 bonus to Armor Class.",
+    "ends": [
+      "time",
+      "magic",
+      "rest"
+    ],
+    "defense_bonus": 2
   }
 ]

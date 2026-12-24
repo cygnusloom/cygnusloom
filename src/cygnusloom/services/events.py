@@ -1762,9 +1762,21 @@ class CharacterRespecced(GameEvent):
             key: list(values) for key, values in self.feature_choices.items()
         }
         character.stat_modifiers = dict(self.stat_modifiers)
-        # The refund takes back everything bought with experience or granted by it.
+        # The refund takes back everything bought with experience or granted by it, and any
+        # spell preparation or concentration that belonged to the old class.
         character.advancements_taken = {}
         character.reaction_uses = {}
+        for key in (
+            "prepared",
+            "prepared_by_class",
+            "spell_class",
+            "always_prepared",
+            "land",
+            "magic_initiate",
+            "free_cast",
+            "concentration",
+        ):
+            character.marks.pop(key, None)
 
     def render(self) -> str:
         return f"{self.name} begins their training again."
@@ -2121,6 +2133,22 @@ class ToolRan(GameEvent):
         turn.messages.extend(self.messages)
         turn.context.extend(_parts(self.context))
         turn.prompt = None
+        # A roll reported for this request is spent once the call succeeds; a refused call
+        # keeps it so the GM's retry does not ask the player to roll again.
+        if self.messages:
+            content = str(self.messages[-1].get("content", ""))
+            try:
+                parsed = json.loads(content)
+            except (TypeError, ValueError):
+                parsed = None
+            if not (isinstance(parsed, dict) and "error" in parsed):
+                turn.reported_rolls = [
+                    entry
+                    for entry in turn.reported_rolls
+                    if not (
+                        entry.get("request_id") and entry.get("request_id") == self.request_id
+                    )
+                ]
 
     def render(self) -> str | None:
         return self.activity
@@ -2211,9 +2239,11 @@ class ChatPlayer(GameEvent):
     content: str
     speaker: str | None = None
     player_id: int | None = None
+    # A plain turn-ending command is shown in the transcript but must not open a GM reply.
+    opens_turn: bool = True
 
     def apply(self, state: CampaignState, event_id: int) -> None:
-        if state.turn is None:
+        if state.turn is None and self.opens_turn:
             state.turn = Turn(
                 opener=event_id,
                 text=self.content,
@@ -2449,6 +2479,12 @@ class TurnRollReported(GameEvent):
     character: str = ""
     total: int = 0
     dice: list[int] = field(default_factory=list)
+    # The queued request this roll answered, so the roll is dropped once that request runs
+    # without error and is never reused by another call in the same batch.
+    request_id: str = ""
+    target: str = ""
+    skill: str = ""
+    weapon: str = ""
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         turn = _open_turn(state)
@@ -2459,6 +2495,10 @@ class TurnRollReported(GameEvent):
                 "character": self.character,
                 "total": self.total,
                 "dice": list(self.dice),
+                "request_id": self.request_id,
+                "target": self.target,
+                "skill": self.skill,
+                "weapon": self.weapon,
             }
         )
         del turn.reported_rolls[:-8]
@@ -2857,6 +2897,8 @@ class EncounterStarted(GameEvent):
         )
 
     def render(self) -> str:
+        if name_key(self.map) == name_key(self.location):
+            return f"Encounter begins at {self.location}."
         return f"Encounter begins at {self.map}, {self.location}."
 
 
@@ -3487,7 +3529,9 @@ class EncounterResourceUsed(GameEvent):
             encounter.disengaged[name_key(self.name)] = encounter.round
 
     def render(self) -> str:
-        return f"{self.name} spends a {self.resource.replace('_', ' ')}."
+        resource = self.resource.replace("_", " ")
+        article = "an" if resource[:1].casefold() in "aeiou" else "a"
+        return f"{self.name} spends {article} {resource}."
 
 
 @dataclass(frozen=True)
@@ -4692,10 +4736,14 @@ class ConditionAdded(GameEvent):
     cause: str = ""
     # The creature whose next turn starts ends the condition, such as the attacker for Sap.
     until: str = ""
+    # Flat Armor Class bonus the condition gives while held, such as Shield of Faith's +2.
+    defense_bonus: int = 0
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
         character.conditions.append(self.condition)
+        if self.defense_bonus:
+            character.armor += self.defense_bonus
         if self.until:
             character.condition_until[self.condition] = self.until
         else:
@@ -4713,11 +4761,15 @@ class ConditionEnded(GameEvent):
     name: str
     condition: str
     how: str
+    # Flat Armor Class bonus the condition gave while held, so ending it removes the bonus.
+    defense_bonus: int = 0
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         character = state.characters[name_key(self.name)]
         if self.condition in character.conditions:
             character.conditions.remove(self.condition)
+            if self.defense_bonus:
+                character.armor = max(0, character.armor - self.defense_bonus)
         character.condition_until.pop(self.condition, None)
 
     def render(self) -> str:
@@ -4862,11 +4914,15 @@ class HitDicePoolsSet(GameEvent):
 
     name: str
     pools: dict[str, int]
+    # The die spent when this records a spend rather than a rest, such as "d8".
+    spent: str = ""
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         state.characters[name_key(self.name)].hit_dice_pools = dict(self.pools)
 
     def render(self) -> str:
+        if self.spent:
+            return f"{self.name} spends a {self.spent} Hit Point Die."
         return f"{self.name}'s Hit Point Dice are restored."
 
 
@@ -5400,6 +5456,7 @@ class CustomContentSaved(GameEvent):
     """The GM invented or revised one JSON content definition for this campaign."""
 
     kind: ClassVar[str] = "campaign.custom_content_saved"
+    hidden: ClassVar[bool] = True
 
     definition: dict[str, Any]
     created: bool = False
@@ -5419,6 +5476,7 @@ class CustomContentRemoved(GameEvent):
     """The GM removed one custom content definition from this campaign."""
 
     kind: ClassVar[str] = "campaign.custom_content_removed"
+    hidden: ClassVar[bool] = True
 
     content_type: str
     content_id: str

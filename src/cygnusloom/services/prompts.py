@@ -418,7 +418,7 @@ JOURNAL_RULES = (
     "story keeps. Keep one passage per campaign day, beginning with 'Day N:', and write one for "
     "each day the log covers. A day gets exactly one passage: rewrite it with replace_in_journal, "
     "quoting the exact text, and never append a second passage for the same day. Keep a day's "
-    "passage to 200 words or fewer, about six sentences. Include only the important facts: names, "
+    "passage to 300 words or fewer, about six sentences. Include only the important facts: names, "
     "places, discoveries, decisions, promises, debts, deaths, major gains and losses, and open "
     "threads. Leave out routine movement, scenery, rest, and repeated actions. If the log changes "
     "or contradicts an earlier passage, correct that passage the "

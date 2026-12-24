@@ -2075,6 +2075,15 @@ def encounter_view(
     participants = []
     characters = [state.characters[name_key(display)] for display in encounter.order]
     labels = token_labels(character.name for character in characters)
+    next_name = ""
+    if encounter.acting is None:
+        up = encounter.up
+        while up < len(encounter.order):
+            candidate = state.characters.get(name_key(encounter.order[up]))
+            if candidate is not None and not out_for_turn(candidate):
+                next_name = candidate.name
+                break
+            up += 1
     for number, character in enumerate(characters, start=1):
         acting = encounter.acting == character.name
         side = encounter.sides.get(name_key(character.name), "")
@@ -2090,8 +2099,7 @@ def encounter_view(
                 "creature": _creature_label(character),
                 "cell": encounter.cells.get(name_key(character.name)),
                 "acting": acting,
-                "next": encounter.acting is None
-                and encounter.order[encounter.up] == character.name,
+                "next": encounter.acting is None and next_name == character.name,
                 "location": character.location,
                 "side": side,
                 "side_color": colors.get(name_key(side), ""),

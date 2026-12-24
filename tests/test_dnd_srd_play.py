@@ -178,6 +178,57 @@ def test_the_sheet_groups_spells_by_slot_level_and_marks_prepared_ones(
     assert "Magic Missile" in panel and "prepared" in panel
 
 
+def test_typing_end_my_turn_ends_the_turn_without_a_pending_reply(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    from .conftest import csrf_token
+
+    client, campaign_id, ctx = _campaign(client_factory)
+    tools, _ = _fight(client, campaign_id)
+    dnd_srd_2024.roll_initiative(ctx)
+    tools.adjust_encounter_order(["Rook", "Foe"], current="Rook")
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+
+    response = client.post(
+        f"/campaigns/{campaign_id}/messages/stream",
+        data={"csrf_token": token, "content": "end my turn"},
+    )
+
+    assert response.status_code == 200
+    assert "\"type\": \"saved\"" in response.text
+    state = _state(app, campaign_id)
+    assert state.turn is None
+    assert state.encounter is not None
+    assert state.encounter.acting is None and state.encounter.up == 1
+
+
+def test_the_sheet_form_saves_prepared_spells(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    from .conftest import csrf_token
+    from .test_dnd_srd import _prepared_wizard
+
+    client, campaign_id, _ctx = _prepared_wizard(app, client_factory)
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert f'action="/campaigns/{campaign_id}/character/prepare"' in page
+    assert 'name="spell" value="spell-magic-missile"' in page
+
+    token = csrf_token(client, f"/campaigns/{campaign_id}")
+    response = client.post(
+        f"/campaigns/{campaign_id}/character/prepare",
+        data={
+            "csrf_token": token,
+            "character": "Wren",
+            "spell": ["spell-magic-missile", "spell-shield"],
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    pc = character_named(app, campaign_id, "Wren")
+    assert pc.marks["prepared"] == ["spell-magic-missile", "spell-shield"]
+
+
 def test_the_sheet_shows_tool_training(
     client_factory: Callable[[], TestClient],
 ) -> None:

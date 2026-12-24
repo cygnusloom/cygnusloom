@@ -4,7 +4,7 @@
     "id": "create_location",
     "python_module": "core",
     "function": "create_location",
-    "description": "Add a new location to the campaign; before adding an invented place, seed it with roll_creative (location and location_descriptor) unless the world, module, storylines, or a table already supplies it. This tool records the place, it does not invent it. Use it when the story reaches a place that does not exist yet. Names must be unique among locations and NPCs, and a name that repeats an existing place in other words (such as 'Market Street' for 'Market Road') is refused. Set discovered to true only when anyone in the world would have heard of the place, so the player already knows it. A place given a map point (x and y) must lie inside a region of the map with at least 0.5 km of ground between the point and the region's edge; if none does, the refusal says so, and you must create that region with create_region first. To put a place inside another, give parent set to the ref of that top-level location; such a place has no map point of its own, so leave out x and y. When people live here, give their majority people with majority_species from the peoples in the world state, so the place's folk and later NPCs stay consistent with that people.",
+    "description": "Add a new location to the campaign; before adding an invented place, seed it with roll_creative (location and location_descriptor) unless the world, module, storylines, or a table already supplies it. This tool records the place, it does not invent it. Use it when the story reaches a place that does not exist yet. Names must be unique among locations and NPCs, and a name that repeats an existing place in other words (such as 'Market Street' for 'Market Road') is refused. Set discovered to true only when anyone in the world would have heard of the place, so the player already knows it. A place given a map point (x and y) must lie inside a region of the map with at least 0.5 km of ground between the point and the region's edge; if none does, the refusal says so, and you must create that region with create_region first. To put a place inside another, give parent set to the ref of that top-level location; such a place has no map point of its own, so leave out x and y. A room, crypt, tunnel, or courtyard reached in minutes on foot belongs inside its parent or nearby, never at a far-off map point across the region. When people live here, give their majority people with majority_species from the peoples in the world state, so the place's folk and later NPCs stay consistent with that people.",
     "parameters": {
       "properties": {
         "name": {
@@ -818,7 +818,7 @@
     "type": "tool_call",
     "id": "append_journal",
     "journal_step": true,
-    "description": "Add text to the end of the journal the player reads, a text file of what has happened in the campaign in the story's own voice. Start a new campaign day's passage with it; to add to a day that already has one, merge the text into that passage with replace_in_journal instead. A day's passage must stay within 200 words; the prompt shows the current count for each day. Do not reveal what the player character has not learned.",
+    "description": "Add text to the end of the journal the player reads, a text file of what has happened in the campaign in the story's own voice. Start a new campaign day's passage with it; to add to a day that already has one, merge the text into that passage with replace_in_journal instead. A day's passage must stay within 300 words; the prompt shows the current count for each day. Do not reveal what the player character has not learned.",
     "parameters": {
       "properties": {
         "text": {
@@ -835,7 +835,7 @@
     "type": "tool_call",
     "id": "replace_in_journal",
     "journal_step": true,
-    "description": "Edit the journal by replacing one passage with another, like an exact find and replace. old_text must be copied exactly from the journal and match in one place only. An empty new_text deletes the passage. Use it to correct facts and to condense the journal when it runs long. A day's passage must stay within 200 words; the prompt shows the current count for each day.",
+    "description": "Edit the journal by replacing one passage with another, like an exact find and replace. old_text must be copied exactly from the journal and match in one place only. An empty new_text deletes the passage. Use it to correct facts and to condense the journal when it runs long. A day's passage must stay within 300 words; the prompt shows the current count for each day.",
     "parameters": {
       "properties": {
         "old_text": {
@@ -1567,7 +1567,7 @@
         "conditions"
       ]
     },
-    "description": "Give a character a stored condition the story has put on them, such as a fright, a curse, or an injury. Name the condition by its id, and give the cause in the story. During an encounter, a condition on an NPC waits for a turn; pass force true when the story must break the order.",
+    "description": "Give a character a stored condition the story has put on them, such as a fright, a curse, or an injury. Name the condition by its id, and give the cause in the story. During an encounter, a condition on an NPC waits for a turn; pass force true when the story must break the order. Pass until with a character's name when the condition ends as that character's next turn starts, such as a one-turn effect.",
     "parameters": {
       "properties": {
         "condition": {
@@ -1582,6 +1582,10 @@
           "type": "boolean",
           "default": false,
           "description": "Apply the condition outside the turn order when the story needs it. Set it only when the story insists."
+        },
+        "until": {
+          "type": "string",
+          "description": "The character whose next turn starting ends this condition, such as the target of a one-turn effect. Leave out for a condition that lasts until ended otherwise."
         },
         "ref": {
           "type": "string",

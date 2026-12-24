@@ -909,6 +909,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 armor=None if is_shield else selected,
                 shield=selected if is_shield else None,
                 shield_mode=listed.armor_mode if is_shield else "shield",
+                conditions=self.conditions,
             )
             db.commit()
             return {
@@ -933,7 +934,14 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         )
         if armor is not None or shield is not None:
             combat.set_defense_equipment(
-                db, self.campaign_id, found, self.character, rules, armor=armor, shield=shield
+                db,
+                self.campaign_id,
+                found,
+                self.character,
+                rules,
+                armor=armor,
+                shield=shield,
+                conditions=self.conditions,
             )
 
     def give_item(
@@ -1307,10 +1315,19 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 item_sizes=self.item_sizes,
             )
 
-    def reported_roll(self, tool: str, move: str, character: str) -> dict[str, Any] | None:
-        """The player's roll already reported this turn for this tool, move, and character.
-        A tool call that comes back without the roll reuses these dice instead of asking the
-        player to roll the same action twice."""
+    def reported_roll(
+        self,
+        tool: str,
+        move: str,
+        character: str,
+        *,
+        target: str = "",
+        skill: str = "",
+        weapon: str = "",
+    ) -> dict[str, Any] | None:
+        """The player's roll already reported this turn for this tool, move, character, and
+        named target, skill, or weapon. A tool call that comes back without the roll reuses
+        these dice instead of asking the player to roll the same action twice."""
         with session_scope(self.engine) as db:
             turn = load_state(db, self.campaign_id).turn
         if turn is None:
@@ -1322,6 +1339,14 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             if move and entry.get("move") and entry["move"] != move:
                 continue
             if character and entry.get("character") and alias_key(entry["character"]) != wanted:
+                continue
+            mismatch = False
+            for key, value in (("target", target), ("skill", skill), ("weapon", weapon)):
+                stored = str(entry.get(key) or "")
+                if value and stored and stored.casefold() != value.casefold():
+                    mismatch = True
+                    break
+            if mismatch:
                 continue
             return entry
         return None
@@ -2465,7 +2490,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 and character.defense_tracked
             ):
                 combat.recalculate_defense(
-                    db, self.campaign_id, character.name, self.character, self.combat
+                    db,
+                    self.campaign_id,
+                    character.name,
+                    self.character,
+                    self.combat,
+                    conditions=self.conditions,
                 )
             db.commit()
             return {
@@ -2597,7 +2627,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 found = _character_named(load_state(db, self.campaign_id), character)
                 if found.defense_tracked:
                     combat.recalculate_defense(
-                        db, self.campaign_id, found.name, self.character, self.combat
+                        db,
+                        self.campaign_id,
+                        found.name,
+                        self.character,
+                        self.combat,
+                        conditions=self.conditions,
                     )
                     db.commit()
             return result
@@ -4033,6 +4068,20 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
                 raise InvalidInput(f"there is no character named {target!r}")
             if attacker.name == struck.name:
                 raise InvalidInput("a character cannot grapple themselves")
+            encounter = state.encounter
+            cells = self._cell_feet()
+            rules = self._rules()
+            if encounter is not None and cells is not None and rules.ranges is not None:
+                start = encounter.cells.get(name_key(attacker.name))
+                end = encounter.cells.get(name_key(struck.name))
+                if start is not None and end is not None:
+                    reach = rules.ranges.melee if rules.ranges.melee is not None else cells
+                    distance = max(abs(end[0] - start[0]), abs(end[1] - start[1])) * cells
+                    if distance > reach:
+                        raise InvalidInput(
+                            f"{struck.name} is {distance} feet away; a grapple needs a target "
+                            f"within {reach} feet"
+                        )
             record(
                 db,
                 self.campaign_id,
@@ -4216,9 +4265,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         if action == "help" and not target.strip():
             raise InvalidInput("Help needs the creature being helped")
         if action == "help":
-            # The creature being helped must exist before the action is spent.
+            # Help may aid an ally or distract an enemy, but the target must exist before the
+            # action is spent so a typo does not cost the turn's action.
             with session_scope(self.engine) as db:
-                if load_state(db, self.campaign_id).characters.get(name_key(target)) is None:
+                state = load_state(db, self.campaign_id)
+                helped = state.characters.get(name_key(target))
+                if helped is None:
                     raise InvalidInput(f"there is no character named {target!r}")
         self.use_turn_resource(
             name,
@@ -4482,7 +4534,12 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             if not found.defense_tracked:
                 raise InvalidInput(f"{found.name}'s equipped defense has not been recorded")
             value = combat.recalculate_defense(
-                db, self.campaign_id, found.name, self.character, rules
+                db,
+                self.campaign_id,
+                found.name,
+                self.character,
+                rules,
+                conditions=self.conditions,
             )
             db.commit()
             return {"character": found.name, "armor": value}
@@ -4614,11 +4671,19 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         cause: str,
         hazard: bool = False,
         force: bool = False,
+        until: str = "",
     ) -> dict[str, Any]:
         with session_scope(self.engine) as db:
             self._guard_effect(db, name, "add a condition to", hazard=hazard, force=force)
             result = add_condition(
-                db, self.campaign_id, name, condition, cause, self.conditions, self.combat
+                db,
+                self.campaign_id,
+                name,
+                condition,
+                cause,
+                self.conditions,
+                self.combat,
+                until=until,
             )
             if self.rule_set is not None:
                 from cygnusloom.services.triggers import fire_triggers

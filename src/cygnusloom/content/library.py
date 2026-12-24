@@ -1217,6 +1217,8 @@ class ConditionRules:
     modifier_dice: Mapping[str, str] = field(default_factory=dict)
     # Advantage or disadvantage this condition imposes, keyed by the kind of roll.
     roll_modes: Mapping[str, str] = field(default_factory=dict)
+    # Flat Armor Class bonus the condition gives, such as Shield of Faith's +2.
+    defense_bonus: int = 0
     # Whether the condition stops the character from taking actions at all.
     prevents_actions: bool = False
     # Whether the condition reduces the character's speed to zero.
@@ -4870,6 +4872,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "rank",
             "effects",
             "imposes",
+            "save_conditions",
             "reactions",
             "defense_floor",
             "defense_bonus",
@@ -9835,6 +9838,7 @@ def _load_conditions(
                 "modifies",
                 "modifier_dice",
                 "roll_modes",
+                "defense_bonus",
                 "prevents_actions",
                 "speed_zero",
                 "auto_fail_saves",
@@ -9878,6 +9882,7 @@ def _load_conditions(
             modifies=_load_modifies(d.data.get("modifies", {}), character, label),
             modifier_dice=_load_modifier_dice(d.data.get("modifier_dice", {}), label),
             roll_modes=_load_roll_modes(d.data.get("roll_modes", {}), label),
+            defense_bonus=_optional_whole(d.data, "defense_bonus", label) or 0,
             prevents_actions=_flag_default(d.data, "prevents_actions", label, False),
             speed_zero=_flag_default(d.data, "speed_zero", label, False),
             auto_fail_saves=_names(d.data, "auto_fail_saves", label),
@@ -9913,7 +9918,7 @@ def _check_imposes(
 ) -> None:
     """A feature may only impose a condition the rule set defines."""
     for feature in features:
-        for condition_id in feature.imposes:
+        for condition_id in (*feature.imposes, *feature.save_conditions):
             if condition_id not in conditions:
                 raise ContentError(
                     f"{template}: feature {feature.id!r} imposes unknown condition {condition_id!r}"

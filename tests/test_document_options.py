@@ -267,7 +267,8 @@ def test_upload_indexes_document_and_adds_character_options_for_creation_and_lev
     assert "Scan for character options" not in page
     assert "A source document with playable options." in page
     assert "Artisan" in page
-    assert "Tested Talent" in page
+    fragment = client.get(f"/campaigns/{campaign_id}/compendium").text
+    assert "Tested Talent" in fragment
     creation = client.get(f"/campaigns/{campaign_id}").text
     assert 'value="doc-background-artisan"' in creation
     assert "Artisan" in creation

@@ -184,6 +184,7 @@
         "kind": "spell",
         "label": "Level 1 spell",
         "grant": "learn",
+        "always_prepared": true,
         "count": 1,
         "min_rank": 1,
         "max_rank": 1,

@@ -401,6 +401,11 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "Stored condition ids applied to each target when the feature is cast.",
             ),
             _opt(
+                "save_conditions",
+                "string[]",
+                "Condition ids that may land on a target that fails the feature's save; tracked with concentration.",
+            ),
+            _opt(
                 "defense_bonus",
                 "integer",
                 "Flat defense bonus while the feature is held.",

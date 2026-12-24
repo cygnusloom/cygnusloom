@@ -228,6 +228,40 @@ def test_wwn_travel_demands_no_supplies_when_survival_needs_are_off(
     assert result["privation"] == {}
 
 
+def test_a_dnd_long_rest_spends_rations_and_a_waterskin_use_and_tracks_hunger(
+    client_factory: Callable[[], TestClient],
+):
+    from cygnusloom.rules import dnd_srd_2024
+    from tests.test_dnd_srd_play import _campaign as _dnd_campaign
+
+    client, campaign_id, ctx = _dnd_campaign(client_factory)
+    app, tools = client.app, ctx.world
+    pc = _character(app, campaign_id, "Rook")
+    for held in pc.items:
+        if held.name in ("Rations", "Waterskin"):
+            tools.drop_item("Rook", held.name)
+    tools.give_item("Rook", "Rations")
+    tools.give_item("Rook", "Waterskin")
+
+    tools.rest("long", reason="camp")
+
+    after = _character(app, campaign_id, "Rook")
+    assert not any(held.name == "Rations" for held in after.items)
+    waterskin = next(held for held in after.items if held.name == "Waterskin")
+    assert waterskin.uses == 3
+    assert after.marks.get("survival_food") is None
+    assert after.marks.get("survival_water") is None
+
+    tools.drop_item("Rook", "Waterskin")
+    tools.rest("long", reason="camp")
+
+    hungry = _character(app, campaign_id, "Rook")
+    assert hungry.marks.get("survival_food") == 1
+    assert hungry.marks.get("survival_water") == 1
+    lines = dnd_srd_2024.status(None, hungry)
+    assert "Hunger: day 1" in lines and "Thirst: day 1" in lines
+
+
 def test_the_gm_state_says_survival_needs_are_not_tracked(
     client_factory: Callable[[], TestClient],
 ):

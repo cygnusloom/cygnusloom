@@ -19,6 +19,7 @@ from cygnusloom.content.character import (
     Feature,
     ItemTemplate,
     Sheet,
+    always_prepared_choices,
     choice_value_name,
     describe,
     reaction_effect_text,
@@ -284,6 +285,7 @@ class SheetSpell:
     entry: str = ""
     prepared: bool = False
     icon: str = ""
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -3272,7 +3274,20 @@ def _sheet_ability_sections(
     icons = tag_icons or {}
     effective = custom_features.merged_features(spec, character)
     prepared = character.marks.get("prepared")
-    prepared_ids = {str(item) for item in prepared} if isinstance(prepared, list) else set()
+    by_class = character.marks.get("prepared_by_class")
+    if isinstance(prepared, list):
+        prepared_ids: set[str] | None = {str(item) for item in prepared}
+    elif isinstance(by_class, Mapping) and by_class:
+        prepared_ids = {
+            str(item)
+            for entries in by_class.values()
+            if isinstance(entries, list)
+            for item in entries
+        }
+    else:
+        # A sheet with no preparation mark keeps every known spell prepared.
+        prepared_ids = None
+    always_choices = always_prepared_choices(spec, character)
     active: list[SheetFeature] = []
     passive: list[SheetFeature] = []
     spells_by_level: dict[int, list[SheetSpell]] = {}
@@ -3289,13 +3304,19 @@ def _sheet_ability_sections(
                 tools.append(tool)
         entry = ability_entries.get(feature_id) or ability_entries.get(name_key(feature.name)) or ""
         if feature.feature_type == "spell":
+            is_prepared = (
+                (prepared_ids is None or feature_id in prepared_ids)
+                or feature.always_prepared
+                or feature_id in always_choices
+            )
             spells_by_level.setdefault(feature.rank, []).append(
                 SheetSpell(
                     name=feature.name,
                     level=feature.rank,
                     entry=entry,
-                    prepared=feature_id in prepared_ids or feature.always_prepared,
+                    prepared=is_prepared,
                     icon=feature_icon(feature, icons, "rune-circle"),
+                    id=feature_id,
                 )
             )
             continue
@@ -3552,6 +3573,7 @@ def _hireling_sheets(
             quick_actions=quick_actions,
             hooks=hooks,
             rule_data=rule_data,
+            status_hooks=hooks,
             wage_currency=wage_currency,
             description=character.summary or character.description,
         )
@@ -3815,13 +3837,18 @@ def _quick_actions(
     prepared_ids = {str(entry) for entry in prepared} if isinstance(prepared, list) else None
     always = character.marks.get("always_prepared")
     always_ids = {str(entry) for entry in always} if isinstance(always, list) else set()
+    always_choices = always_prepared_choices(spec, character)
     seen_names: set[str] = set()
     for feature_id, feature in custom_features.merged_features(spec, character).items():
         if feature_id not in character.features:
             continue
         if feature.feature_type == "spell":
             if context.prepared_magic and feature.rank > 0:
-                is_always = feature.always_prepared or feature_id in always_ids
+                is_always = (
+                    feature.always_prepared
+                    or feature_id in always_ids
+                    or feature_id in always_choices
+                )
                 if prepared_ids is not None and feature_id not in prepared_ids and not is_always:
                     continue
             slot_id = ""
@@ -4261,6 +4288,9 @@ def _sheet_sections(
             elif not counter_id.startswith("slot_"):
                 # Harm has its own pips track on the sheet, so it is not repeated as a chip.
                 if counter_id == "harm" and "harm" in spec.counters:
+                    continue
+                # Advancement picks are spent on the advancement page, not a resource pool.
+                if counter_id.endswith("_picks"):
                     continue
                 entry = sheet_entries.get(label, "")
                 if amount != 0 or counter_id == "hit_dice":

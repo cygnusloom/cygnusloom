@@ -116,7 +116,7 @@
     <input type="hidden" name="character" value="{{ respec.name }}">
     <section class="creation-section creation-respec" aria-labelledby="respec-title">
       <h2 id="respec-title">Rebuild {{ respec.name }}</h2>
-      <p>Choose the mechanical build again. Levels, experience, and advancement picks are refunded, and the normal level-up pages take you through each level again. {{ respec.name }} keeps their name, pronouns, description, flavor details, and gear, so only the panels below change.</p>
+      <p>Choose the mechanical build again. Levels and advancement picks are refunded, and the normal level-up pages take you through each level again. {{ respec.name }} keeps their name, pronouns, description, flavor details, and gear, so only the panels below change.</p>
     </section>
     {% endif %}
     {% if show_options or show_setting %}
@@ -224,13 +224,13 @@
         <div class="creation-grid">
           {% for panel in section.panels %}
             {% if panel.kind == "name" %}
-              {{ name_panel(character) }}
+              {{ name_panel(character, draft) }}
             {% elif panel.kind == "pronouns" %}
               {{ pronouns_panel(character) }}
             {% elif panel.kind == "stats" %}
               {{ stats_panel(character) }}
             {% elif panel.kind == "template" %}
-              {{ template_panel(panel.group) }}
+              {{ template_panel(panel.group, respec is defined and respec) }}
             {% elif panel.kind == "choice_field" or panel.kind == "text_field" %}
               {{ field_panel(panel.field, panel.kind) }}
             {% elif panel.kind == "feature_choices" %}

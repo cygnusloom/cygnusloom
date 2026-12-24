@@ -22,7 +22,7 @@ from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.events import _decode_event, load_state
 from tests.factories import Rolls, tools_for
-from tests.test_dnd_srd import _cleric_fields
+from tests.test_dnd_srd import _cleric_fields, _druid_fields
 from tests.test_dnd_srd_play import _campaign
 
 PLACE = "Cave"
@@ -159,6 +159,54 @@ def test_a_blessed_attack_roll_includes_the_engines_die(
     _with_tools_rng(tools, Rolls(3, 10, 4)).attack("Ally", "Mace", "Foe", force=True)
     struck = _last_struck(app, campaign_id)
     assert {"label": "Blessed", "value": 4} in struck.hit_breakdown["modifiers"]
+
+
+def test_shield_of_faith_raises_armor_until_concentration_ends(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _cleric(client_factory)
+    dnd_srd_2024.prepare_spells("Cleric", ["shield-of-faith"], ctx)
+    before = _state(app, campaign_id).characters["cleric"].armor
+    dnd_srd_2024.cast_spell("Cleric", "shield-of-faith", ctx, targets=["Cleric"])
+    assert _state(app, campaign_id).characters["cleric"].armor == before + 2
+
+    dnd_srd_2024.end_concentration("Cleric", ctx)
+
+    assert _state(app, campaign_id).characters["cleric"].armor == before
+    assert "shield_of_faith" not in _state(app, campaign_id).characters["cleric"].conditions
+
+
+def test_faerie_fire_requires_targets_and_ends_with_concentration(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _campaign(
+        client_factory, name="Druid", fields=_druid_fields()
+    )
+    tools = tools_for(app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Grove", "A quiet grove.")
+    tools.create_npc("Foe", "Grove", "A lurking foe.", hp_tier="average")
+    dnd_srd_2024.prepare_spells("Druid", ["faerie-fire"], ctx)
+
+    dnd_srd_2024.cast_spell("Druid", "faerie-fire", ctx, targets=["Foe"])
+    ctx.world.add_condition("Foe", "faerie_fire", "failed the save", hazard=True)
+    dnd_srd_2024.end_concentration("Druid", ctx)
+
+    assert "faerie_fire" not in _state(app, campaign_id).characters["foe"].conditions
+
+
+def test_faerie_fire_gives_an_attacker_advantage_on_the_second_die(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client, campaign_id, ctx = _cleric(client_factory)
+    tools = _fight(client, campaign_id, ctx)
+    tools.give_item("Cleric", "Mace", force=True)
+    ctx.world.add_condition("Foe", "faerie_fire", "a test", hazard=True)
+    _with_tools_rng(tools, Rolls(18)).player_attack(
+        "Foe", "Mace", attack_roll=2, damage_roll=1, force=True
+    )
+
+    struck = _last_struck(app, campaign_id)
+    assert struck.hit and struck.hit_breakdown["rolls"] == [2, 18]
 
 
 def test_exhaustion_reduces_an_attack_roll_by_its_level(

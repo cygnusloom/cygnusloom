@@ -186,6 +186,15 @@ def attack_against_mode(
     )
 
 
+def condition_defense_bonus(
+    character: Character, conditions: Mapping[str, ConditionRules] | None
+) -> int:
+    """The Armor Class bonus active conditions give, such as Shield of Faith's +2."""
+    if not conditions:
+        return 0
+    return sum(rules.defense_bonus for rules in active_conditions(character, conditions))
+
+
 def condition_modifier(
     character: Character, conditions: Mapping[str, ConditionRules] | None, kind: str
 ) -> int:
@@ -235,13 +244,17 @@ def add_condition(
     cause: str,
     conditions: Mapping[str, ConditionRules],
     combat: CombatRules | None,
+    *,
+    until: str = "",
 ) -> dict[str, object]:
     """Give a character a stored condition, recording `cause`. A condition that is already held is
-    left as it is."""
+    left as it is. `until` names the character whose next turn starting ends the condition."""
     state = load_state(db, campaign_id)
     character = state.characters.get(name_key(name))
     if character is None:
         raise InvalidInput(f"there is no character named {name!r}")
+    if character.dead:
+        raise InvalidInput(f"{character.name} is dead")
     rules = conditions.get(condition)
     if rules is None:
         raise InvalidInput(f"there is no condition named {condition!r}")
@@ -294,7 +307,16 @@ def add_condition(
             )
         db.commit()
         return {"character": character.name, "condition": condition, "level": after}
-    gain_condition(db, campaign_id, character.name, condition, cause, combat)
+    gain_condition(
+        db,
+        campaign_id,
+        character.name,
+        condition,
+        cause,
+        combat,
+        conditions=conditions,
+        until=until,
+    )
     db.commit()
     return {"character": character.name, "condition": condition}
 
@@ -340,7 +362,16 @@ def end_condition(
         if how != ALWAYS_CONDITION_END and how not in rules.ends:
             allowed = ", ".join(rules.ends) or "none"
             raise InvalidInput(f"{rules.label} ends by {allowed}, not by {how}")
-    record(db, campaign_id, ConditionEnded(name=character.name, condition=condition, how=how))
+    record(
+        db,
+        campaign_id,
+        ConditionEnded(
+            name=character.name,
+            condition=condition,
+            how=how,
+            defense_bonus=rules.defense_bonus,
+        ),
+    )
     db.commit()
     run_effects(
         db,

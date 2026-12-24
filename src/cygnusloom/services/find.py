@@ -150,7 +150,7 @@ def _rows(state: CampaignState, kind: str) -> list[dict[str, Any]]:
         ]
     if kind == "object":
         return [
-            _row("object", entity.ref, entity.name or entity.contents, contents=entity.contents, at=entity.location)
+            _row("object", entity.ref, entity.name or entity.contents, contents=entity.contents, at=entity.place)
             for entity in state.objects.values()
         ]
     if kind == "faction":

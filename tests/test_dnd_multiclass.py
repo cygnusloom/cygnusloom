@@ -140,6 +140,7 @@ def test_a_fighter_can_take_a_wizard_level(
     text = describe(rules.character, sheet)
     assert "Classes: Fighter 1 / Wizard 1" in text
     assert "Class: Fighter" not in text
+    tools.harm_character("Rook", "hp", 3, "a test cut")
     spent = dnd_srd_2024.spend_hit_die("Rook", ctx, "d6")
     assert spent["hit_die"] == "d6"
     pc = character_named(app, campaign_id, "Rook")

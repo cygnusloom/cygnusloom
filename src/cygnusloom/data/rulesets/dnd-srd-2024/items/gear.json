@@ -1271,10 +1271,11 @@
     "type": "item",
     "id": "item-rations",
     "name": "Rations",
-    "description": "Rations consist of travel-ready food, including jerky, dried fruit, hardtack, and nuts. See \"Malnutrition\" in \"Rules Glossary\" for the risks of not eating.",
+    "description": "Rations consist of travel-ready food, including jerky, dried fruit, hardtack, and nuts. One Rations is a day's food. See \"Malnutrition\" in \"Rules Glossary\" for the risks of not eating.",
     "category": "gear",
     "price": 5,
     "size": "normal",
+    "uses": 1,
     "icon": "rations"
   },
   {
@@ -1541,10 +1542,11 @@
     "type": "item",
     "id": "item-waterskin",
     "name": "Waterskin",
-    "description": "A Waterskin holds up to 4 pints. If you don't drink sufficient water, you risk dehydration (see \"Rules Glossary\").",
+    "description": "A Waterskin holds up to 4 pints. Each long rest drinks one pint from it; refill it when you find water. If you don't drink sufficient water, you risk dehydration (see \"Rules Glossary\").",
     "category": "gear",
     "price": 2,
     "size": "normal",
+    "uses": 4,
     "icon": "waterskin"
   },
   {

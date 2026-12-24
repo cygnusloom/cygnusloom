@@ -258,7 +258,10 @@ def test_a_retried_move_reuses_the_roll_the_player_reported(client_factory):
     class _WithReportedRoll:
         """The tool layer only needs the lookup; everything else comes from the real tools."""
 
-        def reported_roll(self, tool: str, move: str, character: str) -> dict:
+        def reported_roll(
+            self, tool: str, move: str, character: str, **matching: str
+        ) -> dict:
+            del matching
             return {
                 "tool": tool,
                 "move": move,

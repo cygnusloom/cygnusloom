@@ -277,7 +277,9 @@
     </section>
     <section class="view compendium-page" id="view-compendium" data-view="compendium" aria-labelledby="compendium-title" hidden>
       <h2 id="compendium-title">Compendium</h2>
-      {% include "_compendium.html" %}
+      <div data-lazy-url="/campaigns/{{ campaign.id }}/compendium" data-lazy-target>
+        <p class="muted loading-note"><span class="spinner" aria-hidden="true"></span><span>Loading…</span></p>
+      </div>
     </section>
     {% endif %}
     {% if models is defined %}{% include "_campaign_settings.html" %}{% endif %}

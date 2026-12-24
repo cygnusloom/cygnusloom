@@ -20,7 +20,12 @@ from typing import Any, Protocol
 
 from sqlmodel import Session
 
-from cygnusloom.content.character import CharacterSpec, Feature, ItemTemplate
+from cygnusloom.content.character import (
+    CharacterSpec,
+    Feature,
+    ItemTemplate,
+    always_prepared_choices,
+)
 from cygnusloom.content.definitions import ContentError
 from cygnusloom.content.library import LevelGrants
 from cygnusloom.rules import dnd_spell_targets as spell_targets
@@ -28,6 +33,7 @@ from cygnusloom.rules.context import ToolContext
 from cygnusloom.rules.dice import ROLL_MODES, is_formula, roll_mode_values, roll_total
 from cygnusloom.services.common import InvalidInput, whole_number
 from cygnusloom.services.conditions import (
+    attack_against_mode,
     condition_dice,
     condition_modifier,
     condition_roll_mode,
@@ -48,6 +54,7 @@ from cygnusloom.services.events import (
     FeatureLearned,
     HitDicePoolsSet,
     InitiativeSettled,
+    ItemRemoved,
     MarkSet,
     SpellAttackMade,
     SpellCast,
@@ -102,6 +109,9 @@ ATTUNED_MARK = "attuned"
 LAND_MARK = "land"
 # The class each prepared spell belongs to, for a multiclass caster.
 SPELL_CLASS_MARK = "spell_class"
+# Days in a row a character has gone without food or water, shown on the sheet as a badge.
+SURVIVAL_FOOD_MARK = "survival_food"
+SURVIVAL_WATER_MARK = "survival_water"
 # The counters the use_class_resource tool may spend.
 RESOURCE_COUNTERS = frozenset(
     {
@@ -391,7 +401,10 @@ def _custom_class_features(
             levels.setdefault(level, []).append(feature_id)
 
     for granted in template.features:
-        add(1, granted.feature)
+        feature = character.features.get(granted.feature)
+        # A feature that names the class level it arrives at waits for that level.
+        level = feature.rank if feature is not None and feature.rank > 1 else 1
+        add(level, granted.feature)
     tags = _custom_class_tags(template)
     for feature in character.features.values():
         if feature.feature_type == "spell" or feature.rank < 1:
@@ -461,6 +474,12 @@ def _custom_class_entry(
         )
     casting_raw = str(spec.get("casting") or "none").strip().casefold()
     casting = casting_raw if casting_raw in CASTING_KINDS else "none"
+    slot_raw = str(spec.get("slot_table") or "").strip().casefold()
+    slot_table = slot_raw if slot_raw in CASTING_KINDS else casting
+    if slot_table == "none" and casting != "none":
+        slot_table = casting
+    if slot_table != "none" and casting == "none":
+        casting = slot_table
     ability = _ability_id(spec.get("ability"))
     raw_subclass_level = spec.get("subclass_level")
     subclass_level = (
@@ -549,7 +568,7 @@ def _custom_class_entry(
         "expertise_levels": _level_set(spec.get("expertise_levels"), (), max_level),
         "cantrips": cantrips,
         "spells": spells,
-        "slot_table": casting,
+        "slot_table": slot_table,
         "features": features,
         "resources": resources,
         "metamagic_levels": metamagic_levels,
@@ -990,6 +1009,54 @@ class DndDocumentProfile:
             "fields you can read; templates with the same name and kind are merged."
         )
 
+    def normalize_template(self, data: Mapping[str, Any]) -> dict[str, Any]:
+        """Fill a class template's level-1 counters from its extracted progression."""
+        template = dict(data)
+        if str(template.get("kind", "")).casefold() != "class":
+            return template
+        progression = template.get("progression")
+        if not isinstance(progression, Mapping):
+            return template
+        raw_counters = template.get("counters")
+        counters = dict(raw_counters) if isinstance(raw_counters, Mapping) else {}
+        casting = str(
+            progression.get("slot_table") or progression.get("casting") or "none"
+        ).casefold()
+        expected_slots = 2 if casting in ("full", "half") else 1 if casting == "pact" else 0
+        current_slots = counters.get("slot_1", 0)
+        if expected_slots and (
+            not isinstance(current_slots, int)
+            or isinstance(current_slots, bool)
+            or current_slots < expected_slots
+        ):
+            counters["slot_1"] = expected_slots
+        for counter, key in (("cantrip_picks", "cantrips"), ("spell_picks", "spells")):
+            values = progression.get(key)
+            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)) or not values:
+                continue
+            first = values[0]
+            if isinstance(first, int) and not isinstance(first, bool) and first > 0:
+                current = counters.get(counter, 0)
+                if not isinstance(current, int) or isinstance(current, bool) or current < first:
+                    counters[counter] = first
+        resources = progression.get("resources")
+        if isinstance(resources, Mapping):
+            for counter, values in resources.items():
+                if (
+                    not isinstance(values, Sequence)
+                    or isinstance(values, (str, bytes))
+                    or not values
+                ):
+                    continue
+                first = values[0]
+                if isinstance(first, int) and not isinstance(first, bool) and first > 0:
+                    current = counters.get(str(counter), 0)
+                    if not isinstance(current, int) or isinstance(current, bool) or current < first:
+                        counters[str(counter)] = first
+        if counters:
+            template["counters"] = counters
+        return template
+
     def normalize_progression(self, value: object, description: str = "") -> dict[str, Any]:
         """Normalize the easy-to-mangle core fields on an extracted D&D class progression."""
         progression = dict(value) if isinstance(value, Mapping) else {}
@@ -1011,6 +1078,12 @@ class DndDocumentProfile:
             progression.pop("slot_table", None)
         if progression.get("slot_table") is None and progression.get("casting"):
             progression["slot_table"] = progression["casting"]
+        if progression.get("casting") is None and progression.get("slot_table"):
+            progression["casting"] = progression["slot_table"]
+        if progression.get("slot_table") and progression.get("casting") and (
+            (progression["casting"] == "none") != (progression["slot_table"] == "none")
+        ):
+            progression["casting"] = progression["slot_table"]
         return progression
 
     def merge_progression(
@@ -1417,15 +1490,33 @@ def _modifier(found: Any, spec: CharacterSpec, stat: str) -> int:
     return found.modifier(spec, stat)
 
 
+def _printed_save(found: Any, stat: str) -> int | None:
+    """A statblock's printed save bonus, or None when the character has no printed save.
+
+    Statblock save scores are stored as 11 + the bonus, so a printed +0 save is 11. A stat left
+    to the rule set's default formula rolls 1, which means no save was printed either.
+    """
+    printed = found.stats.get(f"save_{stat}")
+    if printed is None:
+        return None
+    value = int(printed)
+    if value <= 1:
+        return None
+    if value <= 5:
+        # Some extracted and GM-written statblocks store the printed save bonus
+        # itself (for example +2 as 2) instead of 11 + bonus; a stored score below
+        # 6 never appears in the bundled bestiary (its lowest is 6, for -5).
+        return value
+    return value - 11
+
+
 def _save_bonus(found: Any, spec: CharacterSpec, progression: DndProgression, stat: str) -> int:
     """An ability save: a statblock's printed save bonus, or the modifier plus the proficiency
     bonus when the class is proficient."""
     if found.kind != PC_KIND:
-        printed = found.stats.get(f"save_{stat}")
+        printed = _printed_save(found, stat)
         if printed is not None:
-            # Statblock scores are stored non-negative, so a save bonus is recorded as 11 + the
-            # printed bonus.
-            return int(printed) - 11
+            return printed
     bonus = _modifier(found, spec, stat)
     if found.kind == PC_KIND:
         # Multiclassing does not add saving throw proficiencies, so only the class the
@@ -2414,6 +2505,7 @@ def _concentration_value(
     saves: Sequence[Mapping[str, Any]] = (),
     conditions: Sequence[str] = (),
     targets: Sequence[str] = (),
+    condition_defense: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """The mark value for a concentration spell, with the saves it still owes and the
     conditions it placed on its targets."""
@@ -2424,6 +2516,10 @@ def _concentration_value(
         value["conditions"] = list(conditions)
     if targets:
         value["targets"] = list(targets)
+    if condition_defense:
+        value["condition_defense"] = {
+            str(key): int(amount) for key, amount in condition_defense.items() if amount
+        }
     return value
 
 
@@ -2444,6 +2540,12 @@ def _end_spell_conditions(db: Session, campaign_id: int, held: Any) -> None:
     conditions, targets = _spell_effects(held)
     if not conditions or not targets:
         return
+    defense = held.get("condition_defense") if isinstance(held, Mapping) else None
+    defense_bonus = {
+        str(key): int(amount)
+        for key, amount in (defense.items() if isinstance(defense, Mapping) else ())
+        if isinstance(amount, int) and not isinstance(amount, bool)
+    }
     state = load_state(db, campaign_id)
     for target in targets:
         character = state.characters.get(name_key(target))
@@ -2454,7 +2556,12 @@ def _end_spell_conditions(db: Session, campaign_id: int, held: Any) -> None:
                 record(
                     db,
                     campaign_id,
-                    ConditionEnded(name=character.name, condition=condition, how="magic"),
+                    ConditionEnded(
+                        name=character.name,
+                        condition=condition,
+                        how="magic",
+                        defense_bonus=defense_bonus.get(condition, 0),
+                    ),
                 )
 
 
@@ -2680,24 +2787,30 @@ def _resolve_concentration_save(
 
 def _npc_save_bonus(character: Any, spec: CharacterSpec | None) -> int:
     """An NPC's Constitution save bonus: its printed save, or its Constitution modifier."""
-    printed = character.stats.get("save_con")
+    printed = _printed_save(character, "con")
     if printed is not None:
-        # Statblock scores are stored non-negative, so a save bonus is recorded as 11 + bonus.
-        return int(printed) - 11
+        return printed
     if spec is not None:
         return _modifier(character, spec, "con")
     return (int(character.stats.get("con", 10)) - 10) // 2
 
 
 def status(hc: HookContext, character: Any) -> list[str]:
-    """Status lines for a character: the concentration spell, and any save it owes."""
+    """Status lines for a character: concentration, any save it owes, and survival needs."""
+    lines: list[str] = []
     spell_id, spell_name, saves = concentration_state(character)
-    if not spell_id:
-        return []
-    lines = [f"Concentrating: {spell_name or spell_id}"]
-    if saves:
-        dc = max(int(entry.get("dc", 0)) for entry in saves)
-        lines.append(f"Concentration save due: DC {dc} Constitution")
+    if spell_id:
+        lines.append(f"Concentrating: {spell_name or spell_id}")
+        if saves:
+            dc = max(int(entry.get("dc", 0)) for entry in saves)
+            lines.append(f"Concentration save due: DC {dc} Constitution")
+    for mark, label in (
+        (SURVIVAL_FOOD_MARK, "Hunger"),
+        (SURVIVAL_WATER_MARK, "Thirst"),
+    ):
+        streak = character.marks.get(mark)
+        if streak:
+            lines.append(f"{label}: day {int(streak)}")
     return lines
 
 
@@ -2742,6 +2855,9 @@ def roll_save(
         rolled = whole_number(roll, "roll", 1, 20) if roll else 1
     elif roll:
         rolled = whole_number(roll, "roll", 1, 20)
+        if mode != "normal":
+            _, second = roll_mode_values("1d20", ctx.world.rng, mode="normal")
+            rolled = max(rolled, second) if mode == "advantage" else min(rolled, second)
     else:
         _, rolled = roll_mode_values("1d20", ctx.world.rng, mode=mode)
     dice_total, dice_parts = condition_dice(
@@ -2970,6 +3086,10 @@ def spend_hit_die(name: str, ctx: ToolContext, die: str = "") -> dict[str, Any]:
             if not available:
                 raise InvalidInput(f"{found.name} has no Hit Point Dice to spend")
             chosen_die = available[0]
+    if current(found, "hp") >= int(found.stats.get("hp", 0)):
+        raise InvalidInput(
+            f"{found.name} is already at full hit points; no Hit Point Die is needed"
+        )
     sides = int(chosen_die[1:])
     rolled = roll_total(f"1d{sides}", ctx.world.rng)
     healed = max(1, rolled + _modifier(found, spec, "con"))
@@ -2982,7 +3102,7 @@ def spend_hit_die(name: str, ctx: ToolContext, die: str = "") -> dict[str, Any]:
         record(
             db,
             campaign_id,
-            HitDicePoolsSet(name=found.name, pools=remaining_pools),
+            HitDicePoolsSet(name=found.name, pools=remaining_pools, spent=chosen_die),
         )
         db.commit()
 
@@ -3466,9 +3586,25 @@ def spell_attack(
             raise InvalidInput("start an encounter before making a spell attack at a creature")
         ctx.world.require_attack(found.name)
     slot_used = _spend_spell_attack_slot(found, feature, name, ctx, progression, rules, spec)
-    mode = _roll_mode(roll_mode)
+    conditions = getattr(ctx.world, "conditions", None)
+    modes = [
+        _roll_mode(roll_mode),
+        condition_roll_mode(found, conditions, "attack"),
+        attack_against_mode(struck, conditions, None),
+    ]
+    if "advantage" in modes and "disadvantage" in modes:
+        mode = "normal"
+    elif "advantage" in modes:
+        mode = "advantage"
+    elif "disadvantage" in modes:
+        mode = "disadvantage"
+    else:
+        mode = "normal"
     if roll:
         natural = whole_number(roll, "roll", 1, 20)
+        if mode != "normal":
+            _, second = roll_mode_values("1d20", ctx.world.rng, mode="normal")
+            natural = max(natural, second) if mode == "advantage" else min(natural, second)
     else:
         _, natural = roll_mode_values("1d20", ctx.world.rng, mode=mode)
     modifier = _modifier(found, spec, _spellcasting_ability(found, feature, spec, rules))
@@ -3549,13 +3685,17 @@ def use_class_resource(
     if int(found.counters.get(resource, 0)) < spent:
         raise InvalidInput(f"{found.name} has no {resource} uses left")
     result = ctx.world.adjust_counter(character, resource, -spent)
-    return {
+    restored = _recover_arcane_slots(ctx, character, found) if resource == "arcane_recovery" else {}
+    payload: dict[str, Any] = {
         "character": found.name,
         "resource": resource,
         "spent": spent,
         "remaining": result["value"],
         "cause": cause or f"spending {resource}",
     }
+    if restored:
+        payload["slots_restored"] = restored
+    return payload
 
 
 def use_feature(
@@ -3637,7 +3777,40 @@ def use_feature(
         result["armor"] = applied["armor"]
         if source.temporary_immunities:
             result["immunities"] = list(source.temporary_immunities)
+    if source.resource_counter == "arcane_recovery":
+        restored = _recover_arcane_slots(ctx, character, found)
+        if restored:
+            result["slots_restored"] = restored
     return result
+
+
+def _recover_arcane_slots(
+    ctx: ToolContext, character: str, found: Any
+) -> dict[str, int]:
+    """Arcane Recovery: regain expended spell slots whose total level is at most half the
+    wizard's level rounded up, none above level 5. Higher slots are restored first."""
+    progression = require_progression(ctx.world)
+    levels = class_levels_of(found)
+    wizard_level = levels.get("wizard", 0)
+    if wizard_level < 1:
+        return {}
+    rules = progression.classes.get("wizard")
+    if rules is None:
+        return {}
+    budget = (wizard_level + 1) // 2
+    targets, _pact = _slot_targets(progression, rules, wizard_level, levels)
+    restored: dict[str, int] = {}
+    for index in range(min(5, len(targets)), 0, -1):
+        counter = f"slot_{index}"
+        maximum = targets.get(index, 0)
+        current_value = int(found.counters.get(counter, 0))
+        missing = max(0, maximum - current_value)
+        while missing > 0 and budget >= index:
+            ctx.world.adjust_counter(character, counter, 1, reason="Arcane Recovery")
+            restored[counter] = restored.get(counter, 0) + 1
+            budget -= index
+            missing -= 1
+    return restored
 
 
 def cast_spell(
@@ -3792,9 +3965,11 @@ def prepare_spells(
             class_spells = progression.spell_lists.get(rules.id, {}).get(feature.rank, ())
             if spell_id not in class_spells:
                 raise InvalidInput(f"{feature.name} is not a {rules.id} spell")
-        if len(chosen) > limit:
+        always = always_prepared_choices(spec, found)
+        counted = [spell_id for spell_id in chosen if spell_id not in always]
+        if len(counted) > limit:
             raise InvalidInput(
-                f"{found.name} may prepare {limit} spells at level {level}, not {len(chosen)}"
+                f"{found.name} may prepare {limit} spells at level {level}, not {len(counted)}"
             )
         return {"limit": limit, "level": level, "class_id": rules.id}
 
@@ -3877,6 +4052,8 @@ def _is_prepared(
             feature = spec.features.get(feature_id)
             if feature is not None and feature.always_prepared and spell_id in feature.learn_spells:
                 return True
+        if spell_id in always_prepared_choices(spec, found):
+            return True
     always = [str(item) for item in found.marks.get(ALWAYS_PREPARED_MARK) or []]
     if spell_id in always:
         return True
@@ -3917,7 +4094,7 @@ def _set_concentration(
     imposes them, so ending concentration removes them."""
     if "duration: concentration" not in (feature.description or "").casefold():
         return
-    imposed = list(feature.imposes)
+    imposed = [*feature.imposes, *feature.save_conditions]
     places = list(targets) if imposed else []
 
     def action(hc: HookContext) -> None:
@@ -3935,11 +4112,18 @@ def _set_concentration(
                     f"{found.name} stops concentrating on {old_name}.",
                 )
                 current_id = ""
+        condition_rules = getattr(ctx.world, "conditions", None) or {}
+        condition_defense = {
+            condition_id: condition_rules[condition_id].defense_bonus
+            for condition_id in imposed
+            if condition_id in condition_rules and condition_rules[condition_id].defense_bonus
+        }
         value = _concentration_value(
             feature.id,
             feature.name,
             conditions=imposed,
             targets=places,
+            condition_defense=condition_defense,
         )
         hc.set_mark(
             found.name,
@@ -4033,7 +4217,9 @@ def _spellcasting_ability(
         *found.feature_choices.get("feat-magic-initiate:cantrips", []),
         *found.feature_choices.get("feat-magic-initiate:spell", []),
     ]
-    if feature.id in magic_spells:
+    if feature.id in magic_spells and rules.id not in feature.groups:
+        # Magic Initiate's chosen ability governs its spells unless the same spell is
+        # also on the caster's own class list, in which case the class ability does.
         chosen = found.feature_choices.get("feat-magic-initiate:ability", [])
         if chosen and chosen[0] in ABILITY_ORDER:
             return str(chosen[0])
@@ -4219,6 +4405,8 @@ def _remember_prepared(ctx: ToolContext, character: str, spell_id: str) -> None:
         return
     progression = require_progression(ctx.world)
     found = _read_character(character, ctx)
+    if spell_id in always_prepared_choices(spec, found):
+        return
     rules = _spell_class_rules(found, feature, progression)
     if rules.casting == "none":
         return
@@ -4400,6 +4588,91 @@ def resource_maximums(hc: HookContext, character: Any) -> dict[str, int]:
     if total_level > 0:
         maximums["hit_dice"] = total_level
     return maximums
+
+
+def _survival_items(hc: HookContext, key: str) -> tuple[str, ...]:
+    """The item names the hook options list for a survival supply, with a sane default."""
+    options = hc.hooks.options if hc.hooks is not None else {}
+    value = options.get(key) if isinstance(options, Mapping) else None
+    if isinstance(value, (list, tuple)):
+        names = tuple(str(name) for name in value if isinstance(name, str) and name.strip())
+        if names:
+            return names
+    return ("Rations",) if key == "food_items" else ("Waterskin",)
+
+
+def _consume_supply(hc: HookContext, character: Any, names: Sequence[str]) -> bool:
+    """Spend one use of a carried supply, or the item itself when it has no uses."""
+    if hc.inventory is None:
+        return False
+    from cygnusloom.services import inventory as inventory_service
+
+    db, campaign_id = hc.session()
+    for held in character.items:
+        if not any(inventory_service.same_item_name(held.name, name) for name in names):
+            continue
+        if held.max_uses >= 1:
+            try:
+                inventory_service.use_item(
+                    db,
+                    campaign_id,
+                    hc.inventory,
+                    character.name,
+                    held.name,
+                    ignore_ready=True,
+                )
+                return True
+            except InvalidInput:
+                continue
+        record(
+            db,
+            campaign_id,
+            ItemRemoved(name=character.name, item=held.name, kind_of_item=held.kind),
+        )
+        return True
+    return False
+
+
+def before_rest(hc: HookContext, length: str, start: int, hours_per_part: int) -> None:
+    """Spend a day's food and water from each party member's pack on a long rest, and mark
+    hunger or thirst when the pack cannot cover it. Survival needs off, or a rest a host
+    supplies through needs_met_by, spends nothing and clears the marks."""
+    del start, hours_per_part
+    if length != "long":
+        return
+    state = hc.state()
+    party = [character for character in state.characters.values() if character.kind == PC_KIND]
+    if not hc.survival_needs or hc.needs_met_by:
+        reason = (
+            f"{hc.needs_met_by} provides it" if hc.needs_met_by else "survival needs are off"
+        )
+        for character in party:
+            for mark in (SURVIVAL_FOOD_MARK, SURVIVAL_WATER_MARK):
+                if character.marks.get(mark):
+                    hc.set_mark(character.name, mark, None, f"{character.name} is fed ({reason}).")
+        return
+    food_names = _survival_items(hc, "food_items")
+    water_names = _survival_items(hc, "water_items")
+    for character in party:
+        fed = _consume_supply(hc, character, food_names)
+        watered = _consume_supply(hc, character, water_names)
+        for kind, mark, ok in (
+            ("food", SURVIVAL_FOOD_MARK, fed),
+            ("water", SURVIVAL_WATER_MARK, watered),
+        ):
+            if ok:
+                if character.marks.get(mark):
+                    hc.set_mark(
+                        character.name, mark, None, f"{character.name} has {kind}."
+                    )
+            else:
+                streak = int(character.marks.get(mark) or 0) + 1
+                hc.set_mark(
+                    character.name,
+                    mark,
+                    streak,
+                    f"{character.name} lacks {kind} ({streak} day(s)).",
+                )
 
 
 def after_rest(

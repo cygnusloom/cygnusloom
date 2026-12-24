@@ -787,6 +787,7 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
     follow_owner_level: bool | None = None
     creation_picks: dict[str, list[str]] = {}
     creation_form: dict[str, Any] = {}
+    options: dict[str, Any] | None = None
     try:
         campaign = get_campaign(engine, user.id, campaign_id)
         state = campaign_world(engine, user.id, campaign_id).state
@@ -820,7 +821,6 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
                         start_level = int(raw_level)
                     except ValueError:
                         raise InvalidInput("the starting level must be a whole number") from None
-        options = None
         if options_pending:
             options = campaign_submission_from_form(
                 campaign_spec(library, campaign, rule_set), form
@@ -883,6 +883,8 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
             campaign_id,
             400,
             str(exc),
+            draft=form_text(form, "name"),
+            options_draft=options,
             setting=setting,
             table_genres=table_genres,
             table_tones=table_tones,
@@ -899,6 +901,8 @@ async def create_campaign_setup(request: Request, campaign_id: int) -> Response:
             campaign_id,
             409,
             str(exc),
+            draft=form_text(form, "name"),
+            options_draft=options,
             setting=setting,
             table_genres=table_genres,
             table_tones=table_tones,
@@ -1060,7 +1064,7 @@ async def reroll_respec_stats(request: Request, campaign_id: int) -> Response:
 async def submit_respec(request: Request, campaign_id: int) -> Response:
     """Rebuild the player's character, or a hireling they play for, from the creation form. The
     character keeps their name, pronouns, flavor details, gear, and place in the story, while
-    levels, experience, and advancement picks are refunded."""
+    levels and advancement picks are refunded."""
     user = page_user(request)
     await verify_csrf(request)
     form = await request.form()
@@ -1574,6 +1578,35 @@ def _owns_pack(state: CampaignState, character: Character, user_id: int) -> bool
     return character.kind == PC_KIND and state.owned_by(character, user_id)
 
 
+@router.get("/{campaign_id}/compendium")
+def compendium_fragment(request: Request, campaign_id: int) -> Response:
+    """The campaign's compendium on its own, loaded when the player opens the Compendium view."""
+    user = page_user(request)
+    engine = request.app.state.engine
+    library = request.app.state.content
+    campaign = get_campaign(engine, user.id, campaign_id)
+    world = campaign_world(engine, user.id, campaign.id)
+    rule_set = custom_content.rule_set_for_campaign(library, campaign, world.state)
+    compendium = compendium_view(
+        library,
+        campaign.rule_set,
+        campaign.world_template,
+        world.state,
+        table_genres=(
+            effective_table_genres(campaign.table_genres, rule_set)
+            if rule_set is not None
+            else None
+        ),
+    )
+    return render_fragment(
+        request,
+        "_compendium.html",
+        compendium=compendium,
+        campaign=campaign,
+        standalone=False,
+    )
+
+
 @router.get("/{campaign_id}/statblock")
 def statblock_fragment(request: Request, campaign_id: int, name: str = "") -> Response:
     """One character's statblock on its own, for the dialog a character's name opens.
@@ -1864,7 +1897,9 @@ def inventory_item_fragment(
 
 
 @router.get("/{campaign_id}/character/edit")
-def character_edit_fragment(request: Request, campaign_id: int, character: str = "") -> Response:
+def character_edit_fragment(
+    request: Request, campaign_id: int, character: str = "", name: str = ""
+) -> Response:
     """The details a player may change on a character they play, for the dialog opened from a
     character sheet or the Characters page. A player character offers its flavor fields; a
     hireling offers its mechanical fields, since its flavor belongs to the GM."""
@@ -1876,6 +1911,7 @@ def character_edit_fragment(request: Request, campaign_id: int, character: str =
     rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         raise NotFound("this campaign's rule set is not available")
+    character = character or name
     try:
         target, fields = character_field_service.character_fields(
             engine, user.id, campaign_id, character, rule_set.character
@@ -2718,12 +2754,54 @@ async def post_encounter_turn_stream(request: Request, campaign_id: int) -> Resp
     )
 
 
+@router.post("/{campaign_id}/character/prepare")
+async def prepare_character_spells(request: Request, campaign_id: int) -> Response:
+    """Save the leveled spells a caster has prepared for the day, when the rule set has a
+    prepare_spells tool (such as D&D's)."""
+    user = page_user(request)
+    await verify_csrf(request)
+    form = await request.form()
+    character_name = form_text(form, "character")
+    spells = [value for value in form.getlist("spell") if isinstance(value, str)]
+    engine = request.app.state.engine
+    library = request.app.state.content
+    try:
+        campaign = get_campaign(engine, user.id, campaign_id)
+        state = campaign_world(engine, user.id, campaign.id).state
+        rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
+        if rule_set is None:
+            raise InvalidInput("that campaign's rule set is no longer available")
+        tool = rule_set.tool_calls.get("prepare_spells")
+        if tool is None or tool.function is None:
+            raise InvalidInput("this rule set does not track prepared spells")
+        target = state.characters.get(name_key(character_name))
+        if target is None or not character_field_service.controls_character(
+            state, user.id, target
+        ):
+            raise InvalidInput("only a character you play can prepare its spells")
+        content = custom_content.world_content_for_campaign(
+            library, campaign, state, rule_set=rule_set
+        )
+        ctx = level_up_service.tool_context(
+            engine, campaign.id or campaign_id, rule_set, content
+        )
+        tool.function(character=target.name, spells=spells, ctx=ctx)
+    except InvalidInput as exc:
+        return _campaign_page(request, user, campaign_id, 400, str(exc))
+    _flash(request, "Prepared spells saved.")
+    return RedirectResponse(f"/campaigns/{campaign_id}", status_code=303)
+
+
 @router.post("/{campaign_id}/encounter/turn/end")
 async def post_encounter_turn_end(request: Request, campaign_id: int) -> Response:
     user = page_user(request)
     await verify_csrf(request)
     form = await request.form()
     name = form_text(form, "name")
+    if not name:
+        state = campaign_world(request.app.state.engine, user.id, campaign_id).state
+        if state.encounter is not None and state.encounter.acting:
+            name = state.encounter.acting
     try:
         end_encounter_turn(request.app.state.engine, user.id, campaign_id, name)
     except InvalidInput as exc:
@@ -3016,7 +3094,9 @@ def _document_views(
         stage = "Waiting to start"
         progress: float | None = None
         detail = ""
-        added = skipped = failed_options = 0
+        added = 0
+        skipped = summary.skipped
+        failed_options = summary.failed
         topics = summary.topics
         options = summary.options
         if job_status in ("queued", "working"):
@@ -3108,6 +3188,7 @@ def _campaign_page(
     party: str = "",
     fragment: bool = False,
     location_fragment: bool = False,
+    options_draft: Mapping[str, Any] | None = None,
 ) -> Response:
     engine = request.app.state.engine
     settings = request.app.state.settings
@@ -3345,7 +3426,9 @@ def _campaign_page(
             ),
             category_help=CREATIVE_CATEGORY_HELP,
             tone_help=TONE_HELP,
-            options=campaign_view(options) if options_pending else None,
+            options=(
+                campaign_view(options, options_draft) if options_pending else None
+            ),
             show_character=character_pending or adding_hireling,
             character=character,
             hireling=adding_hireling,
@@ -3558,6 +3641,7 @@ def _campaign_page(
         "allow_respec": campaign.allow_respec,
         "editable_names": editable_names,
         "respec_names": respec_names,
+        "can_prepare_spells": rule_set is not None and "prepare_spells" in rule_set.tool_calls,
         "factions": faction_views(world.state, rule_set.tallies if rule_set else {}),
         "projects": sorted(
             world.state.projects.values(),
@@ -3697,7 +3781,18 @@ def _interaction_state(
                 waiting_for = f"{actor.name}'s turn is still open."
                 control = "end" if is_owner else ""
         elif encounter.order and encounter.up < len(encounter.order) and not busy:
-            upcoming = state.characters.get(name_key(encounter.order[encounter.up]))
+            up = encounter.up
+            upcoming = None
+            while up < len(encounter.order):
+                candidate = state.characters.get(name_key(encounter.order[up]))
+                if candidate is None or not (
+                    getattr(candidate, "defeated", False)
+                    or getattr(candidate, "fled", False)
+                    or getattr(candidate, "surrendered", False)
+                ):
+                    upcoming = candidate
+                    break
+                up += 1
             if upcoming is not None:
                 if upcoming.kind == PC_KIND and not (
                     getattr(upcoming, "hireling", False) and gm_plays_hirelings
@@ -3708,12 +3803,13 @@ def _interaction_state(
                         other_turn = True
                 else:
                     control = "start"
+                    waiting_for = f"Waiting to start {upcoming.name}'s turn."
     auto_start = bool(
         pending is not None
         and pending.auto_continue
         and (pending.player_id == user_id or (pending.player_id is None and is_owner))
     )
-    composer_blocked = pending is not None or other_turn or busy
+    composer_blocked = pending is not None or other_turn or busy or control == "start"
     return {
         "status": status,
         "waiting_for": waiting_for,

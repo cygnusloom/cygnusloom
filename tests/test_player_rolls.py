@@ -179,6 +179,21 @@ def test_continue_after_a_failed_narration_does_not_roll_again(
     assert _pending(app, campaign_id) is None
 
 
+def test_a_reported_roll_is_consumed_once_its_tool_runs(
+    client_factory: Callable[[], TestClient], app: FastAPI
+):
+    provider = FlakyNarration()
+    client, campaign_id = _campaign_id(client_factory)
+    app.state.providers = lambda model_id: (provider, model_id)
+    _send(client, campaign_id, _script({"rounds": [[ROLL]], "text": "Well rolled."}))
+
+    failed = _answer(client, campaign_id, "roll")
+
+    assert failed[-1]["type"] == "error"
+    turn = _pending(app, campaign_id)
+    assert turn is not None and turn.reported_rolls == []
+
+
 def test_invalid_answers_are_reported_as_error_events(
     client_factory: Callable[[], TestClient], app: FastAPI
 ):

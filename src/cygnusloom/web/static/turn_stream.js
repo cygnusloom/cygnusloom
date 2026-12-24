@@ -482,6 +482,7 @@
       window.initWorkspace?.(current);
       window.initMapViews?.(current);
       window.initDocumentUploads?.(current);
+      if (!current.hidden) window.loadLazyViews?.(current);
     }
     if (playChanged) window.initWorkspace?.(currentPlay);
     if (consoleState) {

@@ -18,7 +18,7 @@
     "id": "arcana",
     "name": "Arcana",
     "icon": "book",
-    "description": "A Intelligence check to arcana. Add the proficiency bonus when the character is proficient."
+    "description": "An Intelligence check to arcana. Add the proficiency bonus when the character is proficient."
   },
   {
     "type": "skill",
@@ -39,7 +39,7 @@
     "id": "history",
     "name": "History",
     "icon": "scroll",
-    "description": "A Intelligence check to history. Add the proficiency bonus when the character is proficient."
+    "description": "An Intelligence check to history. Add the proficiency bonus when the character is proficient."
   },
   {
     "type": "skill",
@@ -60,7 +60,7 @@
     "id": "investigation",
     "name": "Investigation",
     "icon": "magnifier",
-    "description": "A Intelligence check to investigation. Add the proficiency bonus when the character is proficient."
+    "description": "An Intelligence check to investigation. Add the proficiency bonus when the character is proficient."
   },
   {
     "type": "skill",
@@ -74,7 +74,7 @@
     "id": "nature",
     "name": "Nature",
     "icon": "plant",
-    "description": "A Intelligence check to nature. Add the proficiency bonus when the character is proficient."
+    "description": "An Intelligence check to nature. Add the proficiency bonus when the character is proficient."
   },
   {
     "type": "skill",
@@ -102,7 +102,7 @@
     "id": "religion",
     "name": "Religion",
     "icon": "altar",
-    "description": "A Intelligence check to religion. Add the proficiency bonus when the character is proficient."
+    "description": "An Intelligence check to religion. Add the proficiency bonus when the character is proficient."
   },
   {
     "type": "skill",

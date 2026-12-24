@@ -29,15 +29,15 @@
     "options": [
       {
         "name": "cleric",
-        "description": "Cleric spells. Divine magic of healing, protection, and judgment; the spellcasting ability is Wisdom."
+        "description": "Cleric spells. Divine magic of healing, protection, and judgment."
       },
       {
         "name": "druid",
-        "description": "Druid spells. Nature magic of plants, beasts, and weather; the spellcasting ability is Wisdom."
+        "description": "Druid spells. Nature magic of plants, beasts, and weather."
       },
       {
         "name": "wizard",
-        "description": "Wizard spells. Arcane magic recorded in spellbooks; the spellcasting ability is Intelligence."
+        "description": "Wizard spells. Arcane magic recorded in spellbooks."
       }
     ]
   },

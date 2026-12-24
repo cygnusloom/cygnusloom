@@ -7,6 +7,7 @@ import random
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Engine, select
@@ -2783,7 +2784,8 @@ async def _drive(run: _Run) -> AsyncIterator[TurnEvent]:
                 # The out-of-character reply still hands any queued line to the narration that
                 # follows it.
                 turn = await run.speech.collect(turn)
-            yield Status("Replying out of character...")
+            if not turn.opening:
+                yield Status("Replying out of character...")
             round_no = turn.rounds + 1
             view = list(turn.messages)
             if turn.speech:
@@ -3147,6 +3149,10 @@ async def _answer(
                     character=turn.prompt.character,
                     total=answer.total,
                     dice=list(answer.dice),
+                    request_id=request.id,
+                    target=turn.prompt.target,
+                    skill=turn.prompt.skill,
+                    weapon=turn.prompt.weapon,
                 ),
             )
         result = await run_tool(run.tool_calls, request, answer, ctx=run.ctx)
@@ -3317,6 +3323,19 @@ def _character_to_play(state: CampaignState, user_id: int) -> Character:
     return player
 
 
+# Plain phrases a player may type to end their encounter turn without using the button.
+_END_TURN_PHRASE = re.compile(
+    r"^\s*(?:i\s+)?(?:(?:end|finish|pass)\s+(?:my|the)\s+turn|end\s+turn|done|pass|"
+    r"that'?s\s+(?:my|it)|(?:i'?m\s+)?done\s+(?:with\s+)?my\s+turn)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_end_turn_phrase(text: str) -> bool:
+    """Whether the player typed a plain request to end their turn instead of an action."""
+    return bool(_END_TURN_PHRASE.match(text.strip()))
+
+
 def _check_encounter_turn(state: CampaignState, user_id: int) -> None:
     """In an encounter a player acts only on their own character's turn. While an NPC's turn is
     running the GM plays it; while another player's character is acting, that player acts."""
@@ -3372,9 +3391,41 @@ async def stream_message(
         if campaign.rule_set not in library.rule_sets:
             raise InvalidInput("that campaign's rule set is no longer available")
         rule_set = campaign_content.effective_rule_set(library, campaign, current)
-        _character_to_play(current, owner_id)
+        player_character = _character_to_play(current, owner_id)
         if rule_set.combat is None or rule_set.combat.mode != "moves":
             _check_encounter_turn(current, owner_id)
+            encounter = current.encounter
+            if (
+                encounter is not None
+                and encounter.acting is not None
+                and not encounter.gm_played
+                and name_key(encounter.acting) == name_key(player_character.name)
+                and _is_end_turn_phrase(text)
+            ):
+                # Ending a turn in words is the End Turn control, not a GM reply.
+                cursor = _newest(engine, campaign.id)
+                speaker = speaker_name(current, owner_id)
+                _record(
+                    engine,
+                    campaign.id,
+                    ChatPlayer(
+                        content=text,
+                        speaker=speaker,
+                        player_id=owner_id,
+                        opens_turn=False,
+                    ),
+                )
+                with session_scope(engine) as db:
+                    encounters.end_turn(
+                        db, campaign.id, player_character.name, by_player=True
+                    )
+                flushed = _flush(
+                    SimpleNamespace(engine=engine, campaign_id=campaign.id, cursor=cursor)
+                )
+                for entry in flushed:
+                    yield entry
+                yield Saved(_newest(engine, campaign.id))
+                return
         if advancement_due_for_player(current, rule_set, owner_id):
             raise InvalidInput("level up or choose your Advancement before sending another message")
 

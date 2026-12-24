@@ -17,8 +17,16 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 from starlette.datastructures import FormData
 
+from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import campaigns as campaigns_service
 from cygnusloom.services import level_up as level_up_service
+from cygnusloom.services.events import (
+    PC_KIND,
+    CampaignState,
+    Character,
+    CharacterRespecced,
+    name_key,
+)
 from cygnusloom.web.character_form import submission_from_form
 
 from .factories import (
@@ -273,3 +281,35 @@ def test_respec_spends_the_creation_picks_again(
     assert pc.counters["spell_picks"] == 0
     assert "spell-fire-bolt" in pc.features
     assert "spell-fog-cloud" in pc.features
+    world = app.state.content.world_content("testhollow", "dnd-srd-2024")
+    ctx = level_up_service.tool_context(app.state.engine, campaign_id, rules, world)
+    cast = dnd_srd_2024.cast_spell("Ada", "magic-missile", ctx)
+    assert cast["slot_level"] == 1
+
+
+def test_respec_clears_marks_that_belong_to_the_old_sheet() -> None:
+    state = CampaignState()
+    state.characters[name_key("Ada")] = Character(
+        kind=PC_KIND,
+        name="Ada",
+        location="Town",
+        description="",
+        personality="",
+        accent="",
+        quirks=[],
+        marks={
+            "prepared": ["spell-magic-missile"],
+            "prepared_by_class": {"wizard": ["spell-magic-missile"]},
+            "spell_class": {"spell-magic-missile": "wizard"},
+            "always_prepared": ["spell-detect-magic"],
+            "land": "arctic",
+            "magic_initiate": "spell-detect-magic",
+            "free_cast": {"spell-detect-magic": 1},
+            "concentration": {"id": "spell-bless"},
+            "unrelated": "kept",
+        },
+    )
+
+    CharacterRespecced(name="Ada").apply(state, 1)
+
+    assert state.characters[name_key("Ada")].marks == {"unrelated": "kept"}

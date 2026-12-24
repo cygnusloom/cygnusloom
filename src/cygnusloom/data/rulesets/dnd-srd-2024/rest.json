@@ -24,7 +24,7 @@
           "rest",
           "long_rest"
         ],
-        "upkeep": false
+        "upkeep": true
       }
     }
   },
@@ -32,8 +32,17 @@
     "type": "hooks",
     "id": "dnd-srd-2024",
     "python_module": "dnd_srd_2024",
+    "before_rest": "before_rest",
     "after_rest": "after_rest",
     "status": "status",
-    "resource_maximums": "resource_maximums"
+    "resource_maximums": "resource_maximums",
+    "options": {
+      "food_items": [
+        "Rations"
+      ],
+      "water_items": [
+        "Waterskin"
+      ]
+    }
   }
 ]

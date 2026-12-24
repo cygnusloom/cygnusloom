@@ -1,5 +1,6 @@
 """Armor and defense: what armor is worth and when equipment changes defense."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -8,6 +9,7 @@ from sqlmodel import Session
 from cygnusloom.content.character import CharacterSpec
 from cygnusloom.content.library import (
     CombatRules,
+    ConditionRules,
 )
 from cygnusloom.services.combat.constants import UNCAPPED_ARMOR
 from cygnusloom.services.common import InvalidInput, whole_number
@@ -111,14 +113,19 @@ def recalculate_defense(
     name: str,
     spec: CharacterSpec,
     rules: CombatRules,
+    *,
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> int:
     """Record the current defense after an equipment, feature, counter, or stat change."""
     character = load_state(db, campaign_id).characters.get(name_key(name))
     if character is None:
         raise InvalidInput(f"there is no character named {name!r}")
     value = equipped_defense(character, spec, rules.defense_base, rules.defense_modifier)
-    # A feature's short-term bonus, such as the Shield spell, rides on top of the gear.
-    value += character.temporary_defense
+    # A feature's short-term bonus, such as the Shield spell, and a condition's bonus, such as
+    # Shield of Faith, ride on top of the gear.
+    from cygnusloom.services.conditions import condition_defense_bonus
+
+    value += character.temporary_defense + condition_defense_bonus(character, conditions)
     value = max(0, min(value, rules.armor_max or UNCAPPED_ARMOR))
     if value != character.armor:
         record(db, campaign_id, ArmorSet(name=character.name, armor=value))
@@ -160,6 +167,7 @@ def set_defense_equipment(
     shield: tuple[str, int] | None = None,
     adjustment: int | None = None,
     shield_mode: str = "shield",
+    conditions: Mapping[str, ConditionRules] | None = None,
 ) -> int:
     """Change either equipped defense slot or its adjustment, then record the resulting AC.
 
@@ -224,7 +232,9 @@ def set_defense_equipment(
             defense_adjustment=(character.defense_adjustment if adjustment is None else adjustment),
         ),
     )
-    return recalculate_defense(db, campaign_id, character.name, spec, rules)
+    return recalculate_defense(
+        db, campaign_id, character.name, spec, rules, conditions=conditions
+    )
 
 
 def set_armor(

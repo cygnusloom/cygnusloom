@@ -619,7 +619,7 @@ def _strike(
             graze_taken = 0
             if mastery == "graze" and graze_ability and not target.invincible:
                 graze_damage = apply_damage(
-                    combat.damage, 0, lambda stat: current(target, stat), graze_ability
+                    combat.damage, 0, lambda stat: current(target, stat), max(0, graze_ability)
                 )
                 for stat, amount in graze_damage.harm.items():
                     harm[stat] = harm.get(stat, 0) + amount
@@ -731,7 +731,8 @@ def _strike(
     if mastery == "topple" and mastery_dc and not target.invincible:
         save = roll_total(combat.check_die, rng, plus=plus)
         con = int(target.stats.get("con", 10))
-        save_bonus = int(target.stats.get("save_con", (con - 10) // 2))
+        printed_save = int(target.stats.get("save_con", 0))
+        save_bonus = printed_save - 11 if printed_save > 1 else (con - 10) // 2
         if save + save_bonus < mastery_dc:
             record(
                 db,
@@ -1718,6 +1719,12 @@ def player_attack(
         if attack_roll is not None:
             natural = attack_roll
             hit_dice = [natural]
+            if roll_mode != "normal":
+                # The player reported one die; roll the second for the advantage and keep the
+                # better (or worse), so Advantage is never silently dropped.
+                second = roll_total(combat.check_die, rng, plus=plus)
+                hit_dice = [natural, second]
+                natural = max(hit_dice) if roll_mode == "advantage" else min(hit_dice)
         else:
             hit_dice, natural = roll_mode_values(combat.check_die, rng, plus=plus, mode=roll_mode)
         if spec is not None and reactions.has_trigger(pc, spec, None, "attack"):

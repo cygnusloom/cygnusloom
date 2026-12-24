@@ -362,6 +362,9 @@ class FeaturePick:
     # When this pick may be swapped for another choice, such as a weapon mastery retrained on
     # a rest. Empty when the choice is fixed once made.
     retrain: str = ""
+    # Whether a spell or feature this pick teaches is always prepared, such as the spell
+    # Magic Initiate teaches.
+    always_prepared: bool = False
 
 
 @dataclass(frozen=True)
@@ -471,6 +474,10 @@ class Feature:
     # Conditions this feature places on each target when it is cast, by id, such as the
     # Blessed condition Bless gives. See ConditionRules.
     imposes: tuple[str, ...] = ()
+    # Conditions this feature may place only on targets that fail its save, such as Faerie
+    # Fire's outline. They are tracked with concentration so they end with it, but the GM
+    # adds them after the save.
+    save_conditions: tuple[str, ...] = ()
     # The reactions the feature may take to moves, checks, and reaction rolls. See Reaction.
     reactions: tuple[Reaction, ...] = ()
     # JSON event triggers the holder gains with this feature. The rule-set loader validates
@@ -2309,6 +2316,7 @@ def load_feature(
         groups=groups,
         effects=_feature_effects(data.get("effects", []), label, stats, skills, counters),
         imposes=_text_list(data.get("imposes", []), "imposes", label),
+        save_conditions=_text_list(data.get("save_conditions", []), "save_conditions", label),
         reactions=_feature_reactions(data.get("reactions", []), label),
         triggers=_raw_triggers(data.get("triggers", []), label),
         defense_floor=_defense_floor(data.get("defense_floor"), counters, stats, label),
@@ -2639,6 +2647,13 @@ def _feature_picks(
             raise ContentError(
                 f"{label}: pick {pick_id!r} 'grant' must be one of {', '.join(allowed_grants)}"
             )
+        always_prepared = entry.get("always_prepared", False)
+        if not isinstance(always_prepared, bool):
+            raise ContentError(f"{label}: pick {pick_id!r} 'always_prepared' must be a boolean")
+        if always_prepared and not (kind in ("feature", "spell") and grant == "learn"):
+            raise ContentError(
+                f"{label}: pick {pick_id!r} 'always_prepared' needs a learned spell or feature"
+            )
         if kind == "option" and grant:
             raise ContentError(f"{label}: pick {pick_id!r} an option pick grants nothing")
         if grant in ("trained", "skill", "proficiency", "expertise") and kind != "skill":
@@ -2689,6 +2704,7 @@ def _feature_picks(
                 table=table,
                 patterns=tuple(patterns),
                 retrain=retrain,
+                always_prepared=always_prepared,
             )
         )
     return tuple(picks)
@@ -4835,8 +4851,12 @@ def resolve(
         for granted in template.features:
             feature = spec.features.get(granted.feature)
             # A species trait with a minimum level is gained later; the level-up rules add it
-            # when the character reaches that level.
+            # when the character reaches that level. A class feature that names a level above 1
+            # (extracted from a source that lists higher-level features on the template) is
+            # gained at that level instead of at creation.
             if template.kind == "species" and feature is not None and feature.min_level > 1:
+                continue
+            if template.kind == "class" and feature is not None and feature.rank > 1:
                 continue
             count = (
                 int(granted.quantity)
@@ -5278,6 +5298,23 @@ def feature_choice_options(spec: CharacterSpec, pick: FeaturePick) -> tuple[str,
     return _feature_choice_options(spec, pick)
 
 
+def always_prepared_choices(spec: CharacterSpec, character: Any) -> set[str]:
+    """Spell or feature ids that a character's held feature choices make always prepared,
+    such as the level 1 spell Magic Initiate teaches."""
+    choices = getattr(character, "feature_choices", None) or {}
+    held = getattr(character, "features", None) or {}
+    result: set[str] = set()
+    for feature_id in held:
+        feature = spec.features.get(feature_id)
+        if feature is None:
+            continue
+        for pick in feature.picks:
+            if not pick.always_prepared:
+                continue
+            result.update(str(item) for item in choices.get(f"{feature_id}:{pick.id}", []))
+    return result
+
+
 def _feature_choice_source(feature: Feature, pick: FeaturePick) -> FeaturePick | None:
     if not pick.groups_from:
         return None
@@ -5302,6 +5339,16 @@ def check_feature_choice_groups(
     key = f"{feature.id}:{source.id}"
     raw = given.get(key, ())
     chosen = {value for value in raw if isinstance(value, str)} if isinstance(raw, list) else set()
+    # A choice a template fixes (for example Sage's Wizard list for Magic Initiate) is the
+    # choice the group check uses, even when the submitted form names something else.
+    fixed = set(fallback.get(key, ())) if fallback is not None else set()
+    if fixed:
+        chosen = fixed
+        if raw and isinstance(raw, list) and set(raw) != fixed:
+            raise CharacterError(
+                f"{feature.name!r} must use the fixed {source.label.lower()} "
+                f"{', '.join(sorted(fixed))}"
+            )
     if not chosen and fallback is not None:
         chosen = set(fallback.get(key, ()))
     if not chosen:

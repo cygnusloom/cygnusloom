@@ -1279,7 +1279,12 @@ def _prepare_candidates(
         (feature.feature_type.casefold(), feature.tag.casefold(), name_key(feature.name))
         for feature in rule_set.character.features.values()
     }
+    existing_feature_ids_by_key = {
+        (feature.feature_type.casefold(), feature.tag.casefold(), name_key(feature.name)): feature.id
+        for feature in rule_set.character.features.values()
+    }
     existing_feature_ids = set(rule_set.character.features)
+    dropped_ids: dict[str, str] = {}
     kinds = list(rule_set.character.kinds())
     feature_types = sorted(rule_set.character.feature_types)
     kind_lookup = {_choice_key(kind): kind for kind in kinds}
@@ -1495,6 +1500,11 @@ def _prepare_candidates(
                     data.pop("progression", None)
                 else:
                     data["progression"] = progression
+            normalizer = getattr(profile, "normalize_template", None) if profile else None
+            if callable(normalizer):
+                normalized = normalizer(data)
+                if isinstance(normalized, Mapping):
+                    data = dict(normalized)
         elif kind == "feature":
             if "attacks_per_turn" in data:
                 budget = data.get("attacks_per_turn")
@@ -1511,7 +1521,7 @@ def _prepare_candidates(
             slug_id = f"{base_id[:78]}-{suffix}"
             suffix += 1
         used.add((kind, slug_id))
-        if original_id:
+        if original_id and original_id not in id_map:
             id_map[original_id] = slug_id
         data["id"] = slug_id
         staged.append((kind, slug_id, data, name))
@@ -1733,6 +1743,9 @@ def _prepare_candidates(
             feature_tag = str(data.get("tag", "")).casefold()
             key = (feature_type, feature_tag, name_key(name))
             if key in existing_features:
+                kept = existing_feature_ids_by_key.get(key)
+                if kept:
+                    dropped_ids[ident] = kept
                 skipped.append({"type": kind, "id": ident, "reason": "already available"})
                 continue
         prepared.append(data)
@@ -1747,24 +1760,50 @@ def _prepare_candidates(
         elif kind == "template":
             dedupe = (kind, str(data.get("kind", "")).casefold(), name_key(str(data["name"])))
         else:
-            dedupe = (
-                kind,
-                str(data.get("feature_type", "")).casefold()
-                + ":"
-                + str(data.get("tag", "")).casefold(),
-                name_key(str(data["name"])),
-            )
+            # The same extracted feature may carry a different tag in two excerpts; the first
+            # copy is kept and references to the later suffixed copies are remapped to it.
+            dedupe = (kind, str(data.get("feature_type", "")).casefold(), name_key(str(data["name"])))
         if dedupe in seen:
             if kind == "template":
                 position = seen[dedupe]
                 unique[position] = _merge_templates(unique[position], data, profile=profile)
                 continue
+            kept = unique[seen[dedupe]]
+            dropped_ids[str(data["id"])] = str(kept["id"])
             skipped.append(
                 {"type": kind, "id": str(data["id"]), "reason": "duplicate in this extraction"}
             )
             continue
         seen[dedupe] = len(unique)
         unique.append(data)
+    # Point every template at the surviving copy of a feature whose duplicate was dropped.
+    for data in unique:
+        if str(data.get("type")) != "template":
+            continue
+        refs = data.get("features")
+        if not isinstance(refs, list):
+            continue
+        remapped: list[Any] = []
+        for entry in refs:
+            if isinstance(entry, str):
+                mapped = dropped_ids.get(entry, entry)
+                if mapped not in remapped:
+                    remapped.append(mapped)
+            elif isinstance(entry, Mapping):
+                ref = entry.get("feature")
+                if isinstance(ref, str):
+                    mapped = dropped_ids.get(ref, ref)
+                    if not any(
+                        (existing == mapped)
+                        if isinstance(existing, str)
+                        else (isinstance(existing, Mapping) and existing.get("feature") == mapped)
+                        for existing in remapped
+                    ):
+                        remapped.append({**entry, "feature": mapped})
+        if remapped:
+            data["features"] = remapped
+        else:
+            data.pop("features", None)
     return unique, skipped, failed
 
 

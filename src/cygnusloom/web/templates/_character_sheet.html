@@ -160,7 +160,9 @@
   {% set spell_ns.count = spell_ns.count + group.spells|length %}
   {% if group.slots %}{% set spell_ns.slots = spell_ns.slots + group.slots %}{% endif %}
   {% endfor %}
+  {% set can_prepare = can_prepare_spells is defined and can_prepare_spells and campaign is defined %}
   <section class="sheet-group" aria-label="Spells">
+    {% if can_prepare %}<form method="post" action="/campaigns/{{ campaign.id }}/character/prepare" class="sheet-spells-form">{% endif %}
     <div class="sheet-group-head">
       {{ sheet_icon("radiant", "is-xs") }}
       <h3>Spells</h3>
@@ -183,15 +185,29 @@
       <div class="sheet-spell-grid">
         {% for spell in group.spells %}
         {% set unprepared = not spell.prepared and not is_cantrip %}
+        <div class="sheet-spell-item">
+        {% if can_prepare and not is_cantrip and spell.id %}
+        <label class="sheet-spell-prepare" title="Prepare for the day">
+          <input type="checkbox" name="spell" value="{{ spell.id }}"{% if spell.prepared %} checked{% endif %}>
+          <span class="visually-hidden">Prepare {{ spell.name }}</span>
+        </label>
+        {% endif %}
         {% if spell.entry %}<a class="sheet-spell-card{% if unprepared %} is-unprepared{% endif %}" href="#{{ spell.entry }}" data-view-link="compendium">{% else %}<span class="sheet-spell-card{% if unprepared %} is-unprepared{% endif %}">{% endif %}
           {{ sheet_icon(spell.icon or "rune-circle", "is-sm") }}
           <span class="sheet-spell-name">{{ spell.name }}</span>
           {% if spell.prepared %}<span class="sheet-prepared-badge">prepared</span>{% elif not is_cantrip %}<span class="sheet-spell-state">unprepared</span>{% endif %}
         {% if spell.entry %}</a>{% else %}</span>{% endif %}
+        </div>
         {% endfor %}
       </div>
     </div>
     {% endfor %}
+    {% if can_prepare %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="character" value="{{ sheet_view.name }}">
+    <div class="sheet-spell-save"><button type="submit" class="secondary">Save prepared spells</button></div>
+    </form>
+    {% endif %}
   </section>
   {% endif %}
 
@@ -265,7 +281,9 @@
     <div class="sheet-about-body">
       {% if sheet_view.description %}<p>{{ sheet_view.description }}</p>{% endif %}
       {% for label, value in sheet_view.flavor %}
+      {% if not sheet_view.description or (value != sheet_view.description and value not in sheet_view.description) %}
       <p><strong>{{ label }}:</strong> {{ value }}</p>
+      {% endif %}
       {% endfor %}
     </div>
   </details>

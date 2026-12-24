@@ -28,6 +28,7 @@ from cygnusloom.services.tools import ToolRun, output_with_refs, run_tool
 
 from .conftest import content_library
 from .factories import (
+    DEFAULT_PLACE,
     campaign_ready_fast,
     close_opening,
     create_campaign_direct,
@@ -441,6 +442,24 @@ def test_find_points_at_the_creating_tool_when_nothing_matches(
     result = world.find("character", "zzzzzzzz")
     assert result["rows"] == []
     assert "create_npc" in result["hint"]
+
+
+def test_find_lists_a_placed_object_with_the_place_holding_it(
+    client_factory: Callable[[], TestClient], app: FastAPI
+) -> None:
+    _client, campaign_id = campaign_ready_fast(client_factory)
+    world = tools_for(app, campaign_id)
+    world.place_object(
+        DEFAULT_PLACE,
+        "A brass key hangs on a hook.",
+        False,
+        "a test",
+        name="Brass Key",
+    )
+
+    rows = world.find("object", "Brass")["rows"]
+
+    assert rows and rows[0]["at"] == DEFAULT_PLACE
 
 
 def test_find_finds_a_name_the_entity_used_to_have(

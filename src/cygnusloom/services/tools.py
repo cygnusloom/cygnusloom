@@ -887,7 +887,14 @@ def _reported_roll_answer(
     character = str(arguments.get(character_param, "") or "") if character_param else ""
     move_param = tool.player_input.move_param
     move = str(arguments.get(move_param, "") or "") if move_param else ""
-    found = lookup(tool.name, move, character)
+    found = lookup(
+        tool.name,
+        move,
+        character,
+        target=str(arguments.get("target", "") or ""),
+        skill=str(arguments.get("skill", "") or ""),
+        weapon=str(arguments.get("weapon", "") or ""),
+    )
     if not found:
         return None
     return RollAnswer(

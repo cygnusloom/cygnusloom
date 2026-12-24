@@ -1646,6 +1646,9 @@
     "tag": "evocation",
     "rank": 1,
     "turn_resource": "action",
+    "save_conditions": [
+      "faerie_fire"
+    ],
     "groups": [
       "bard",
       "druid"
@@ -4037,6 +4040,9 @@
     "tag": "abjuration",
     "rank": 1,
     "turn_resource": "bonus_action",
+    "imposes": [
+      "shield_of_faith"
+    ],
     "groups": [
       "cleric",
       "paladin"

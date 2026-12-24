@@ -11,12 +11,13 @@
     <p class="muted source-credits">Includes third-party material. See <a href="/license">content credits</a>.</p>
     {% endif %}
     {% if not standalone %}
+    {% set campaign_query = ("&campaign=" ~ campaign.id) if campaign is defined and campaign else "" %}
     {% if compendium.rule_set and compendium.world %}
-    <a class="compendium-standalone-link" href="/compendium?rule_set={{ compendium.rule_set.id }}&world_template={{ compendium.world.id }}">Open the standalone page</a>
+    <a class="compendium-standalone-link" href="/compendium?rule_set={{ compendium.rule_set.id }}&world_template={{ compendium.world.id }}{{ campaign_query }}">Open the standalone page</a>
     {% elif compendium.rule_set %}
-    <a class="compendium-standalone-link" href="/compendium?rule_set={{ compendium.rule_set.id }}">Open the standalone page</a>
+    <a class="compendium-standalone-link" href="/compendium?rule_set={{ compendium.rule_set.id }}{{ campaign_query }}">Open the standalone page</a>
     {% elif compendium.world %}
-    <a class="compendium-standalone-link" href="/compendium?world_template={{ compendium.world.id }}">Open the standalone page</a>
+    <a class="compendium-standalone-link" href="/compendium?world_template={{ compendium.world.id }}{{ campaign_query }}">Open the standalone page</a>
     {% endif %}
     {% endif %}
   </div>
@@ -28,7 +29,7 @@
     </div>
     <label class="compendium-search">
       <span class="visually-hidden">Search the compendium</span>
-      <input type="search" data-compendium-search placeholder="Search entries" autocomplete="off">
+      <input type="search" data-compendium-search placeholder="Search entries" autocomplete="off"{% if search_query %} value="{{ search_query }}"{% endif %}>
     </label>
   </div>
   <p class="compendium-status muted" data-compendium-count aria-live="polite">{{ compendium.total }} entries</p>
@@ -40,7 +41,7 @@
       {% for group in section.groups %}
       {% if group.name %}<h4 class="compendium-group">{{ group.name }}</h4>{% endif %}
       {% for entry in group.entries %}
-      <article class="compendium-entry" id="{{ entry.id }}" data-compendium-entry data-compendium-text="{{ entry.name }} {{ entry.summary }} {{ entry.text }} {{ entry.tags | join(' ') }} {{ entry.group }}">
+      <article class="compendium-entry" id="{{ entry.id }}" data-compendium-entry>
         <h5>{% if entry.icon %}<img class="compendium-icon" src="{{ icon_path(entry.icon) }}" alt="">{% endif %}{{ entry.name }}</h5>
         {% if entry.tags or entry.source %}
         <p class="compendium-tags">

@@ -90,7 +90,9 @@ def _refresh_defense(db: Session, campaign_id: int, name: str, cx: EffectContext
         # Combat imports this module, so this import must happen after the modules load.
         from cygnusloom.services.combat import recalculate_defense
 
-        recalculate_defense(db, campaign_id, character.name, cx.spec, cx.combat)
+        recalculate_defense(
+            db, campaign_id, character.name, cx.spec, cx.combat, conditions=cx.conditions
+        )
 
 
 def _run_note(
@@ -216,7 +218,7 @@ def _run_condition(
     cause: str,
     plus: str,
 ) -> None:
-    gain_condition(db, campaign_id, name, op["id"], cause, cx.combat)
+    gain_condition(db, campaign_id, name, op["id"], cause, cx.combat, conditions=cx.conditions)
 
 
 def _run_save(
@@ -864,6 +866,9 @@ def gain_condition(
     condition: str,
     cause: str,
     combat: CombatRules | None,
+    *,
+    conditions: Mapping[str, ConditionRules] | None = None,
+    until: str = "",
 ) -> None:
     character = load_state(db, campaign_id).characters[name_key(name)]
     if condition in character.conditions:
@@ -873,7 +878,18 @@ def gain_condition(
             EffectNoted(name=name, text=f"already has the condition {condition}."),
         )
         return
-    record(db, campaign_id, ConditionAdded(name=name, condition=condition, cause=cause))
+    rules = (conditions or {}).get(condition)
+    record(
+        db,
+        campaign_id,
+        ConditionAdded(
+            name=name,
+            condition=condition,
+            cause=cause,
+            until=until,
+            defense_bonus=rules.defense_bonus if rules is not None else 0,
+        ),
+    )
     if combat is not None:
         hook = getattr(combat.module, "condition_gained", None) if combat.module else None
         if callable(hook):

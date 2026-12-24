@@ -3,13 +3,13 @@
    wherever the layout places it. #}
 {% from "macros.html" import choice, choice_picker, choice_panel, dice_button, pick_control, text_panel %}
 
-{% macro name_panel(character) -%}
+{% macro name_panel(character, draft='') -%}
 <section class="creation-panel" aria-labelledby="panel-name">
   <h3 id="panel-name">Name</h3>
   <p class="muted panel-hint">What the GM and the story call you. The dice suggests a name from your chosen background or class.</p>
   <div class="name-row">
     <label>
-      <input type="text" name="name" required maxlength="120" aria-labelledby="panel-name">
+      <input type="text" name="name" required maxlength="120" aria-labelledby="panel-name" value="{{ draft }}">
     </label>
     {% if character.name_suggestions %}
       {{ dice_button("name", "name", attribute="data-name-dice") }}
@@ -80,7 +80,7 @@
 </section>
 {%- endmacro %}
 
-{% macro template_panel(group) -%}
+{% macro template_panel(group, respec=false) -%}
 <fieldset class="creation-panel" data-choice-panel="template-{{ group.kind }}" data-choice-label="{{ group.label }}"{% if group.optional %} data-optional="true"{% endif %} aria-labelledby="panel-kind-{{ group.kind }}">
   <h3 id="panel-kind-{{ group.kind }}">{{ group.label }}</h3>
   {% if group.hint %}<p class="muted panel-hint">{{ group.hint }}</p>{% endif %}
@@ -98,7 +98,7 @@
 </fieldset>
 {% for template in group.templates %}
   <div class="template-tables" data-template-group="{{ group.kind }}" data-template="{{ template.id }}" data-skill-grants='{{ template.skill_grants|tojson }}' hidden>
-    {% if template.grant_options %}
+    {% if template.grant_options and not respec %}
       <fieldset class="creation-panel starting-kit">
         <h3>Starting kit</h3>
         <p class="panel-hint">Choose the equipment package this {{ group.label|lower }} starts with. The SRD lists these as lettered choices.</p>

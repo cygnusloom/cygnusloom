@@ -119,6 +119,8 @@ class DocumentSummary:
     error: str = ""
     topics: int = 0
     options: int = 0
+    skipped: int = 0
+    failed: int = 0
 
 
 @dataclass(frozen=True)
@@ -1138,6 +1140,8 @@ def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummar
                 error=index.error,
                 topics=len(index.entries),
                 options=len(index.options),
+                skipped=index.skipped,
+                failed=index.failed,
             )
         )
     return tuple(summaries)

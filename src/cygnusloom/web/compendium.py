@@ -16,6 +16,8 @@ from cygnusloom.content.library import (
     table_genre_offered,
     tone_offered,
 )
+from cygnusloom.services.campaigns import campaign_world, get_campaign
+from cygnusloom.services.common import Conflict, NotFound
 from cygnusloom.services.compendium import compendium_view
 from cygnusloom.web.rendering import render
 
@@ -31,12 +33,30 @@ def _selection(
 
 
 @router.get("")
-def compendium_page(request: Request, rule_set: str = "", world_template: str = "") -> Response:
+def compendium_page(
+    request: Request,
+    rule_set: str = "",
+    world_template: str = "",
+    campaign: int = 0,
+    q: str = "",
+) -> Response:
     """The compendium for a valid rule set and world. A request naming a rule set or world that
     does not fit it falls back to the first valid pair. The creative-source filters default to the
     rule set's own choices, exactly as campaign creation does."""
-    page_user(request)
+    user = page_user(request)
     library = request.app.state.content
+    campaign_view = None
+    campaign_state = None
+    if campaign:
+        try:
+            campaign_view = get_campaign(request.app.state.engine, user.id, campaign)
+            campaign_state = campaign_world(request.app.state.engine, user.id, campaign).state
+        except (NotFound, Conflict):
+            campaign_view = None
+            campaign_state = None
+        if campaign_view is not None:
+            rule_set = rule_set or campaign_view.rule_set
+            world_template = world_template or campaign_view.world_template
     if rule_set not in library.rule_sets:
         rule_set = next(iter(library.rule_sets), "")
     chosen_rule_set = library.rule_sets.get(rule_set)
@@ -62,7 +82,11 @@ def compendium_page(request: Request, rule_set: str = "", world_template: str = 
     compendium = None
     if rule_set and world_template:
         compendium = compendium_view(
-            library, rule_set, world_template, table_genres=selected_genres
+            library,
+            rule_set,
+            world_template,
+            campaign_state,
+            table_genres=selected_genres,
         )
     # The world picker shows the worlds recommended for the chosen rule set first, then the rest.
     # Its script regroups the options when the rule set changes, so every world is rendered.
@@ -98,6 +122,8 @@ def compendium_page(request: Request, rule_set: str = "", world_template: str = 
         selected_rule_set_name=(chosen_rule_set.name if chosen_rule_set else ""),
         selected_world=world_template,
         compendium=compendium,
+        campaign=campaign_view,
+        search_query=q,
         standalone=True,
         error="",
     )

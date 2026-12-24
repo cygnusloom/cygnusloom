@@ -223,7 +223,14 @@ def roll_check(
         )
     else:
         rolled = whole_number(roll, "roll", 0, 1000)
-        if not rolled_values and re.fullmatch(r"\s*(?:1)?d\d+\s*", check.dice):
+        single_die = re.fullmatch(r"\s*(?:1)?d\d+\s*", check.dice)
+        if roll_mode in ("advantage", "disadvantage") and single_die:
+            # The player reported one die; roll the second for the advantage and keep the
+            # better (or worse), so Advantage is never silently dropped.
+            second = resolution.roll_die(rng, check.dice, plus=plus)
+            rolled_values = [rolled, second]
+            rolled = max(rolled_values) if roll_mode == "advantage" else min(rolled_values)
+        elif not rolled_values and single_die:
             # A single die's reported face is the whole roll, so the Log can still show the dice.
             rolled_values = [rolled]
         total = rolled + bonus

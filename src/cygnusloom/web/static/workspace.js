@@ -282,6 +282,23 @@
     return note;
   };
 
+  // A view too large to render on every page load (the compendium) carries the URL of its
+  // fragment instead of its content, and is fetched the first time the player opens it.
+  const loadLazyViews = async (root = document) => {
+    for (const target of root.querySelectorAll("[data-lazy-url]:not([data-lazy-loaded])")) {
+      if (target.dataset.lazyLoading) continue;
+      target.dataset.lazyLoading = "1";
+      const html = await loadFragment(target.dataset.lazyUrl);
+      delete target.dataset.lazyLoading;
+      if (html === null) continue;
+      target.innerHTML = html;
+      target.dataset.lazyLoaded = "1";
+      window.initWorkspace?.(target);
+      measureCompendiumToolbars(target);
+    }
+  };
+  window.loadLazyViews = loadLazyViews;
+
   const showView = (name) => {
     for (const view of document.querySelectorAll("[data-view]")) {
       view.hidden = view.dataset.view !== name;
@@ -294,6 +311,9 @@
     // Switching view leaves any open dialog behind, such as the campaign details dialog's links.
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
     showView(name);
+    for (const view of document.querySelectorAll(`[data-view="${name}"]`)) {
+      loadLazyViews(view);
+    }
     // A sidebar view is a fresh place to start; a deep link into the view we left must not
     // reopen it on reload or Back.
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -333,8 +353,14 @@
 
   // A link can open a compendium entry directly, such as a bookmarked anchor. Show the view
   // that holds the target before scrolling to it, since a hidden view cannot scroll.
-  const openHash = () => {
-    const anchored = location.hash && document.querySelector(location.hash);
+  const openHash = async () => {
+    if (!location.hash) return;
+    let anchored = document.querySelector(location.hash);
+    if (!anchored) {
+      // The anchor may live in a lazily loaded view (the compendium). Load it, then retry.
+      await loadLazyViews(document.querySelector('[data-view="compendium"]') ?? document);
+      anchored = document.querySelector(location.hash);
+    }
     if (!anchored) return;
     const view = anchored.closest("[data-view]");
     if (view) showView(view.dataset.view);
@@ -348,16 +374,18 @@
   // compendium: switch views first, then scroll to the anchor the link names.
   const bindViewLinks = (root) => {
     root.querySelectorAll("[data-view-link]").forEach((link) => {
-      on(link, "view-link", "click", (event) => {
+      on(link, "view-link", "click", async (event) => {
+        event.preventDefault();
+        if (link.dataset.viewLink === "compendium") {
+          await loadLazyViews(document.querySelector('[data-view="compendium"]') ?? document);
+        }
         const target = document.querySelector(link.getAttribute("href"));
         if (!target) return;
         const entry = target.closest("[data-compendium-entry]");
         if (link.dataset.viewLink === "compendium" && entry) {
-          event.preventDefault();
           openCompendiumEntry(entry, link);
           return;
         }
-        event.preventDefault();
         showView(link.dataset.viewLink);
         revealCompendiumTarget(target);
         measureCompendiumToolbars();
@@ -449,7 +477,7 @@
       }
       const matching = new Set();
       for (const entry of entries) {
-        const text = (entry.dataset.compendiumText ?? "").toLocaleLowerCase();
+        const text = (entry.textContent ?? "").toLocaleLowerCase();
         const match = text.includes(query);
         entry.hidden = !match;
         if (match) matching.add(entry);

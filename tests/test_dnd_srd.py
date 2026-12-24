@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import condition_roll_mode
 
 from .factories import (
+    Rolls,
     character_named,
     create_campaign_direct,
     create_character_direct,
@@ -506,7 +508,8 @@ def test_magic_initiate_offers_a_described_spell_list_and_only_legal_ranks():
         "wizard",
     ]
     wizard = next(option for option in picks["list"]["options"] if option["value"] == "wizard")
-    assert "Intelligence" in wizard["detail"]
+    assert "Wizard spells" in wizard["detail"]
+    assert [option["value"] for option in picks["ability"]["options"]] == ["int", "wis", "cha"]
     cantrips = {option["value"] for option in picks["cantrips"]["options"]}
     level_one = {option["value"] for option in picks["spell"]["options"]}
     assert cantrips == {
@@ -804,6 +807,56 @@ def test_evocation_savant_offers_only_wizard_evocation_spells_of_levels_one_and_
         assert "wizard" in spell.groups
 
 
+def test_magic_initiates_spell_is_always_prepared_and_outside_the_prepared_limit(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, world_template="testhollow", rule_set="dnd-srd-2024"
+    )
+    fields = {
+        **_wizard_fields(),
+        "template-species": "human",
+        "pick-feature-versatile-0": "feat-magic-initiate",
+        "feature-choice-feat-magic-initiate-list-0": "wizard",
+        "feature-choice-feat-magic-initiate-cantrips-0": "spell-acid-splash",
+        "feature-choice-feat-magic-initiate-cantrips-1": "spell-chill-touch",
+        "feature-choice-feat-magic-initiate-spell-0": "spell-detect-magic",
+        "feature-choice-feat-magic-initiate-ability-0": "int",
+    }
+    create_character_direct(client, campaign_id, name="Wren", fields=fields)
+    rules = _dnd_rules()
+    world = client.app.state.content.world_content("testhollow", "dnd-srd-2024")
+    level_up_service.apply_page(
+        client.app.state.engine,
+        campaign_id,
+        rules,
+        world,
+        {
+            "pick-cantrips-0": "spell-fire-bolt",
+            "pick-cantrips-1": "spell-light",
+            "pick-cantrips-2": "spell-mage-hand",
+            "pick-spells-0": "spell-magic-missile",
+            "pick-spells-1": "spell-shield",
+            "pick-spells-2": "spell-sleep",
+            "pick-spells-3": "spell-thunderwave",
+            "pick-spells-4": "spell-fog-cloud",
+            "pick-spells-5": "spell-charm-person",
+        },
+        "Wren",
+    )
+    ctx = level_up_service.tool_context(client.app.state.engine, campaign_id, rules, world)
+
+    result = dnd_srd_2024.prepare_spells(
+        "Wren",
+        ["detect-magic", "magic-missile", "shield", "sleep", "thunderwave"],
+        ctx,
+    )
+
+    assert result["limit"] == 4 and len(result["prepared"]) == 5
+    assert dnd_srd_2024.cast_spell("Wren", "detect-magic", ctx, ritual=True)["ritual"]
+
+
 def test_magic_initiate_casts_its_spell_once_without_a_slot(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:
@@ -830,6 +883,179 @@ def test_magic_initiate_casts_its_spell_once_without_a_slot(
     assert pc.marks["magic_initiate_free"] == "spell-detect-magic"
     with pytest.raises(InvalidInput, match="no spell slot"):
         dnd_srd_2024.cast_spell("Rook", "detect-magic", ctx)
+
+
+def test_a_reported_save_roll_keeps_the_better_die_with_advantage(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, _campaign_id, ctx = _wizard(app, client_factory)
+    lucky = dnd_srd_2024.roll_save(
+        "Wren",
+        "dex",
+        12,
+        "a trap",
+        replace(ctx, world=replace(ctx.world, rng=Rolls(18))),
+        roll=3,
+        roll_mode="advantage",
+    )
+    unlucky = dnd_srd_2024.roll_save(
+        "Wren",
+        "dex",
+        12,
+        "a trap",
+        replace(ctx, world=replace(ctx.world, rng=Rolls(2))),
+        roll=19,
+        roll_mode="disadvantage",
+    )
+
+    assert lucky["roll"] == 18 and lucky["roll_mode"] == "advantage"
+    assert unlucky["roll"] == 2 and unlucky["roll_mode"] == "disadvantage"
+
+
+def test_an_npc_without_a_printed_save_uses_its_ability_modifier(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _wizard(app, client_factory)
+    tools = tools_for(app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Cave", "A low cave.")
+    tools.create_npc(
+        "Tobin",
+        "Cave",
+        "A watchful guard.",
+        character={
+            "stats": {
+                "str": 12,
+                "dex": 12,
+                "con": 14,
+                "int": 10,
+                "wis": 10,
+                "cha": 10,
+            }
+        },
+        hp_tier="average",
+        force=True,
+    )
+
+    result = dnd_srd_2024.roll_save("Tobin", "con", 10, "a test", ctx, roll=5)
+
+    assert result["bonus"] == 2
+
+
+def test_arcane_recovery_restores_expended_slots(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.prepare_spells("Wren", ["magic-missile", "shield"], ctx)
+    dnd_srd_2024.cast_spell("Wren", "magic-missile", ctx)
+    assert character_named(app, campaign_id, "Wren").counters["slot_1"] == 1
+
+    result = dnd_srd_2024.use_feature("Wren", "class-wizard-arcane-recovery", ctx)
+
+    after = character_named(app, campaign_id, "Wren")
+    assert result["slots_restored"] == {"slot_1": 1}
+    assert after.counters["slot_1"] == 2 and after.counters["arcane_recovery"] == 0
+
+
+def test_an_npc_given_raw_save_bonuses_uses_them_directly(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _wizard(app, client_factory)
+    tools = tools_for(app, campaign_id, rule_set="dnd-srd-2024")
+    tools.create_location("Cave", "A low cave.")
+    tools.create_npc(
+        "Capped Ghoul",
+        "Cave",
+        "A tide-swollen thing.",
+        character={
+            "stats": {
+                "str": 13,
+                "dex": 15,
+                "con": 10,
+                "int": 7,
+                "wis": 12,
+                "cha": 6,
+                "save_str": 1,
+                "save_dex": 2,
+                "save_con": 0,
+                "save_int": 0,
+                "save_wis": 1,
+                "save_cha": 0,
+            }
+        },
+        hp_tier="average",
+        force=True,
+    )
+
+    dex = dnd_srd_2024.roll_save("Capped Ghoul", "dex", 12, "a test", ctx, roll=8)
+    con = dnd_srd_2024.roll_save("Capped Ghoul", "con", 12, "a test", ctx, roll=8)
+
+    assert dex["bonus"] == 2
+    assert con["bonus"] == 0
+
+
+def test_arcane_recovery_used_as_a_class_resource_restores_a_slot(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    _client, campaign_id, ctx = _prepared_wizard(app, client_factory)
+    dnd_srd_2024.prepare_spells("Wren", ["magic-missile", "shield"], ctx)
+    dnd_srd_2024.cast_spell("Wren", "magic-missile", ctx)
+    assert character_named(app, campaign_id, "Wren").counters["slot_1"] == 1
+
+    result = dnd_srd_2024.use_class_resource("Wren", "arcane_recovery", ctx)
+
+    after = character_named(app, campaign_id, "Wren")
+    assert result["slots_restored"] == {"slot_1": 1}
+    assert after.counters["slot_1"] == 2 and after.counters["arcane_recovery"] == 0
+
+
+def test_magic_initiate_cast_uses_the_class_ability_when_the_class_also_knows_the_spell(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(
+        client, world_template="testhollow", rule_set="dnd-srd-2024"
+    )
+    fields = {
+        **_cleric_fields(),
+        "pick-feature-versatile-0": "feat-magic-initiate",
+        "feature-choice-feat-magic-initiate-list-0": "cleric",
+        "feature-choice-feat-magic-initiate-cantrips-0": "spell-sacred-flame",
+        "feature-choice-feat-magic-initiate-cantrips-1": "spell-light",
+        "feature-choice-feat-magic-initiate-spell-0": "spell-bless",
+        "feature-choice-feat-magic-initiate-ability-0": "cha",
+    }
+    create_character_direct(client, campaign_id, name="Cleric", fields=fields)
+    rules = _dnd_rules()
+    world = client.app.state.content.world_content("testhollow", "dnd-srd-2024")
+    ctx = level_up_service.tool_context(client.app.state.engine, campaign_id, rules, world)
+
+    cast = dnd_srd_2024.cast_spell("Cleric", "sacred-flame", ctx)
+
+    assert cast["spell_save_dc"] == 10
+
+
+def test_a_class_template_gains_counters_from_its_progression() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+
+    normalized = profile.normalize_template(
+        {
+            "kind": "class",
+            "progression": {
+                "casting": "full",
+                "cantrips": [3, 3, 3],
+                "spells": [6, 8],
+                "resources": {"second_wind": [2, 2]},
+            },
+            "counters": {},
+        }
+    )
+
+    assert normalized["counters"] == {
+        "slot_1": 2,
+        "cantrip_picks": 3,
+        "spell_picks": 6,
+        "second_wind": 2,
+    }
 
 
 def test_a_save_uses_the_dc_and_reports_the_total(

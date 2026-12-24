@@ -258,7 +258,7 @@
     <button type="button" class="secondary" data-edit-character="{{ name }}" data-edit-from="{{ source }}">Edit details</button>
     {% endif %}
     {% if can_respec %}
-    <form method="post" action="/campaigns/{{ campaign.id }}/respec/start" class="character-respec-form" data-confirm="Respec {{ name }}? Their levels, experience, and advancement picks are refunded, and you build them again.">
+    <form method="post" action="/campaigns/{{ campaign.id }}/respec/start" class="character-respec-form" data-confirm="Respec {{ name }}? Their levels and advancement picks are refunded, and you build them again.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="character" value="{{ name }}">
       <button type="submit" class="secondary">Respec</button>
