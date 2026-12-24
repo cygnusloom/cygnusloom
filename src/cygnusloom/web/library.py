@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -73,6 +74,65 @@ def _start_pending_jobs(request: Request, user: Any, items: Any, rule_sets: Any)
             )
 
 
+_DOCUMENT_KIND_LABELS = {"pdf": "PDF", "markdown": "Markdown", "text": "Text"}
+
+
+def _count_label(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _variant_state(variant: Any, snapshot: Mapping[str, object] | None) -> dict[str, Any]:
+    """The display state of one compiled document variant, including a live job if any."""
+    raw = str(snapshot.get("status") or variant.status) if snapshot else variant.status
+    if raw in ("queued", "pending"):
+        key = "queued"
+    elif raw == "working":
+        key = "compiling"
+    elif raw == "failed":
+        key = "failed"
+    else:
+        key = "ready"
+    percent: int | None = None
+    progress = snapshot.get("progress") if snapshot else None
+    if key == "compiling" and isinstance(progress, (int, float)):
+        percent = round(max(0.0, min(1.0, float(progress))) * 100)
+    stage = str(snapshot.get("stage") or "") if snapshot else ""
+    detail = str(snapshot.get("detail") or "") if snapshot else ""
+    error = str(snapshot.get("error") or variant.error) if snapshot else variant.error
+    if key == "compiling" and not stage:
+        stage = "Compiling"
+    if key == "queued" and not stage:
+        stage = "Waiting to start"
+    return {"key": key, "percent": percent, "stage": stage, "detail": detail, "error": error}
+
+
+def _document_status(variants: list[dict[str, Any]]) -> tuple[str, str]:
+    """A one-line summary of a document's compiled variants for the list and detail header."""
+    if not variants:
+        return "stored", "Stored only"
+    active = next(
+        (entry for entry in variants if entry["state"]["key"] in ("compiling", "queued")), None
+    )
+    if active is not None:
+        state = active["state"]
+        rule = active["view"].rule_set_name or active["view"].rule_set_id
+        if state["key"] == "queued":
+            return "compiling", f"Queued · {rule}"
+        if state["percent"] is not None:
+            return "compiling", f"Compiling {state['percent']}% · {rule}"
+        return "compiling", f"Compiling · {rule}"
+    ready = [entry for entry in variants if entry["state"]["key"] == "ready"]
+    failed = sum(1 for entry in variants if entry["state"]["key"] == "failed")
+    if failed and not ready:
+        return "failed", "Compilation failed"
+    if failed:
+        return "partial", f"{len(ready)} of {len(variants)} compiled · {failed} failed"
+    if len(ready) == 1:
+        rule = ready[0]["view"].rule_set_name or ready[0]["view"].rule_set_id
+        return "ready", f"Compiled · {rule}"
+    return "ready", f"{len(ready)} rule sets compiled"
+
+
 def _library_page(
     request: Request,
     user: Any,
@@ -84,6 +144,11 @@ def _library_page(
     json_rule_set: str = "",
     upload_rule_set: str = "",
     upload_model: str = "",
+    selected: str = "",
+    dialog: str = "",
+    edit_text: str | None = None,
+    edit_name: str = "",
+    edit_rule_set: str = "",
 ) -> Response:
     engine = request.app.state.engine
     items = user_library.list_items(engine, user.id)
@@ -99,6 +164,88 @@ def _library_page(
                 variant_jobs[variant.id] = snapshot
             if variant.active:
                 active = True
+    document_entries: list[dict[str, Any]] = []
+    json_entries: list[dict[str, Any]] = []
+    for item in items:
+        if item.is_document:
+            variants = [
+                {"view": variant, "state": _variant_state(variant, variant_jobs.get(variant.id))}
+                for variant in item.variants
+            ]
+            status_key, status_label = _document_status(variants)
+            used_rules = {entry["view"].rule_set_id for entry in variants}
+            compile_rule = next(
+                (rule_set_id for rule_set_id in rule_sets if rule_set_id not in used_rules),
+                next(iter(rule_sets), ""),
+            )
+            created = item.created_at
+            document_entries.append(
+                {
+                    "key": f"doc:{item.id}",
+                    "item": item,
+                    "is_document": True,
+                    "icon": "file-text" if item.document_kind in ("markdown", "text") else "file",
+                    "kind_label": _DOCUMENT_KIND_LABELS.get(
+                        item.document_kind, (item.document_kind or "document").title()
+                    ),
+                    "section_count": len(item.sections),
+                    "added": f"{created:%b} {created.day}" if created else "",
+                    "variants": variants,
+                    "status_key": status_key,
+                    "status_label": status_label,
+                    "compile_rule": compile_rule,
+                }
+            )
+            continue
+        definitions = item.definitions
+        preview = [
+            {
+                "type": str(definition.get("type") or ""),
+                "name": str(
+                    definition.get("name") or definition.get("label") or definition.get("id") or ""
+                ),
+            }
+            for definition in definitions[:4]
+            if isinstance(definition, Mapping)
+        ]
+        count = _count_label(len(definitions), "definition")
+        if item.kind == user_library.ITEM_DEFINITIONS:
+            kind_label = "Definition pack"
+            icon = "braces"
+            validated = rule_sets.get(item.rule_set_id)
+            validated_name = validated.name if validated is not None else item.rule_set_id
+            meta = (
+                f"{count} · validated for {validated_name}"
+                if item.rule_set_id
+                else f"{count} · basic validation"
+            )
+        elif item.kind == user_library.ITEM_RULE_SET:
+            kind_label = "Custom rule set"
+            icon = "book"
+            meta = f"{count} · id {item.content_id}"
+        else:
+            kind_label = "Custom world"
+            icon = "globe"
+            meta = f"{count} · id {item.content_id}"
+        json_entries.append(
+            {
+                "key": f"json:{item.id}",
+                "item": item,
+                "is_document": False,
+                "icon": icon,
+                "kind_label": kind_label,
+                "meta": meta,
+                "definition_count": len(definitions),
+                "preview": preview,
+            }
+        )
+    entries = document_entries + json_entries
+    requested = selected.strip() or request.query_params.get("item", "").strip()
+    selected_entry = next((entry for entry in entries if entry["key"] == requested), None)
+    detail_open = selected_entry is not None
+    if selected_entry is None and entries:
+        selected_entry = entries[0]
+    selected_key = selected_entry["key"] if selected_entry is not None else ""
     models, default_model = _models(request)
     return render(
         request,
@@ -106,6 +253,16 @@ def _library_page(
         status_code=status_code,
         error=error or library_error,
         items=items,
+        entries=entries,
+        document_entries=document_entries,
+        json_entries=json_entries,
+        selected_entry=selected_entry,
+        selected_key=selected_key,
+        detail_open=detail_open,
+        dialog=dialog,
+        edit_text=edit_text,
+        edit_name=edit_name,
+        edit_rule_set=edit_rule_set,
         rule_sets=list(rule_sets.values()),
         models=models,
         default_model=default_model,
@@ -358,10 +515,14 @@ async def add_library_documents(request: Request) -> Response:
             error=str(exc),
             upload_rule_set=form_text(form, "rule_set"),
             upload_model=form_text(form, "model"),
+            dialog="dialog-add-documents",
         )
     added_items: list[tuple[int, int, str]] = []
+    first_item_id: int | None = None
     for index, (name, prepared) in enumerate(entries):
         item_id = user_library.create_document_item(engine, user.id, name, prepared)
+        if first_item_id is None:
+            first_item_id = item_id
         if rule_set:
             price = quote.documents[index].credits
             variant = user_library.start_variant(engine, item_id, rule_set, rule_set_name, model)
@@ -390,12 +551,14 @@ async def add_library_documents(request: Request) -> Response:
         noun = "document" if len(entries) == 1 else "documents"
         _flash(
             request,
-            f"Added {len(entries)} library {noun} and started compiling JSON for {rule_set}.",
+            f"Added {len(entries)} library {noun} and started compiling JSON for "
+            f"{rule_set_name or rule_set}.",
         )
     else:
         noun = "document" if len(entries) == 1 else "documents"
         _flash(request, f"Added {len(entries)} library {noun}. Add a rule set to compile JSON.")
-    return RedirectResponse("/library", status_code=303)
+    target = f"/library?item=doc:{first_item_id}" if first_item_id is not None else "/library"
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post("/json")
@@ -425,9 +588,10 @@ async def add_library_json(request: Request) -> Response:
             json_name=name,
             json_text=text,
             json_rule_set=rule_set,
+            dialog="dialog-add-json",
         )
     _flash(request, f"Added {item.name} to your library.")
-    return RedirectResponse("/library", status_code=303)
+    return RedirectResponse(f"/library?item=json:{item.id}", status_code=303)
 
 
 async def _json_text(form: FormData) -> str:
@@ -463,9 +627,19 @@ async def update_library_json(request: Request, item_id: int) -> Response:
             rule_set_id=rule_set,
         )
     except InvalidInput as exc:
-        return _library_page(request, user, status_code=400, error=str(exc))
+        return _library_page(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            selected=f"json:{item_id}",
+            dialog=f"dialog-json-{item_id}",
+            edit_text=text,
+            edit_name=name,
+            edit_rule_set=rule_set,
+        )
     _flash(request, f"Saved {item.name}.")
-    return RedirectResponse("/library", status_code=303)
+    return RedirectResponse(f"/library?item=json:{item.id}", status_code=303)
 
 
 @router.post("/items/{item_id}/delete")
@@ -517,7 +691,7 @@ async def compile_library_document(request: Request, item_id: int) -> Response:
                     "upload_confirm.html",
                     heading="Confirm library compilation",
                     action=f"/library/items/{item_id}/compile",
-                    cancel_url="/library",
+                    cancel_url=f"/library?item=doc:{item_id}",
                     token="",
                     documents=quote.documents,
                     total=quote.total,
@@ -548,9 +722,15 @@ async def compile_library_document(request: Request, item_id: int) -> Response:
             rule_set,
         )
     except InvalidInput as exc:
-        return _library_page(request, user, status_code=400, error=str(exc))
+        return _library_page(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            selected=f"doc:{item_id}",
+        )
     _flash(request, f"Started compiling {item.name} for {rule_set_name}.")
-    return RedirectResponse("/library", status_code=303)
+    return RedirectResponse(f"/library?item=doc:{item.id}", status_code=303)
 
 
 @router.post("/items/{item_id}/variants/{variant_id}/retry")
@@ -582,9 +762,15 @@ async def retry_library_variant(request: Request, item_id: int, variant_id: int)
             variant.rule_set_id,
         )
     except InvalidInput as exc:
-        return _library_page(request, user, status_code=400, error=str(exc))
+        return _library_page(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            selected=f"doc:{item_id}",
+        )
     _flash(request, f"Retrying compilation of {item.name}.")
-    return RedirectResponse("/library", status_code=303)
+    return RedirectResponse(f"/library?item=doc:{item.id}", status_code=303)
 
 
 @router.post("/items/{item_id}/variants/{variant_id}")
@@ -592,6 +778,7 @@ async def edit_library_variant(request: Request, item_id: int, variant_id: int) 
     user = page_user(request)
     await verify_csrf(request)
     form = await request.form()
+    definitions_text = form_text(form, "definitions_text")
     engine = request.app.state.engine
     try:
         item = user_library.get_item(engine, user.id, item_id)
@@ -603,13 +790,21 @@ async def edit_library_variant(request: Request, item_id: int, variant_id: int) 
             request.app.state.content,
             user.id,
             variant,
-            form_text(form, "definitions_text"),
+            definitions_text,
         )
         user_library.store_variant_definitions(engine, variant_id, normalized, index)
     except InvalidInput as exc:
-        return _library_page(request, user, status_code=400, error=str(exc))
+        return _library_page(
+            request,
+            user,
+            status_code=400,
+            error=str(exc),
+            selected=f"doc:{item_id}",
+            dialog=f"dialog-variant-{variant_id}",
+            edit_text=definitions_text,
+        )
     _flash(request, f"Saved compiled JSON for {item.name}.")
-    return RedirectResponse("/library", status_code=303)
+    return RedirectResponse(f"/library?item=doc:{item.id}", status_code=303)
 
 
 __all__ = ["router"]
