@@ -399,6 +399,8 @@
         Indexed {{ document.topics }} topic{{ "" if document.topics == 1 else "s" }}
         {%- if document.contents %} · {{ document.contents | map("replace", "_", " ") | join(", ") }}{% endif %}
         {%- if document.options %} · {{ document.options }} character option{{ "" if document.options == 1 else "s" }} available{% endif %}
+        {%- if document.repaired_options %} · {{ document.repaired_options }} option{{ "" if document.repaired_options == 1 else "s" }} repaired automatically{% endif %}
+        {%- if document.failed_options %} · {{ document.failed_options }} option{{ "" if document.failed_options == 1 else "s" }} could not be imported{% endif %}
       </p>
     {% else %}
       <p class="muted">Waiting to be indexed…</p>

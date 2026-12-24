@@ -23,12 +23,22 @@ from typing import Any
 
 @dataclass(frozen=True)
 class GuideField:
-    """One field a content definition accepts."""
+    """One field a content definition accepts, with inline documentation.
+
+    `choices` lists accepted values when they are closed; `fields` documents the keys of a
+    nested object; `example` and `notes` add short inline guidance. A rule-set document profile
+    may annotate these field definitions with its own rules instead of keeping a separate
+    ruleset-specific prose block.
+    """
 
     name: str
     type: str
     required: bool
     description: str
+    choices: tuple[str, ...] = ()
+    fields: tuple[GuideField, ...] = ()
+    example: str = ""
+    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,14 +53,50 @@ class ContentGuide:
     effects: bool = False
 
 
-def _req(name: str, type_: str, description: str) -> GuideField:
+def _req(
+    name: str,
+    type_: str,
+    description: str,
+    *,
+    choices: tuple[str, ...] = (),
+    fields: tuple[GuideField, ...] = (),
+    example: str = "",
+    notes: tuple[str, ...] = (),
+) -> GuideField:
     """A required field."""
-    return GuideField(name=name, type=type_, required=True, description=description)
+    return GuideField(
+        name=name,
+        type=type_,
+        required=True,
+        description=description,
+        choices=choices,
+        fields=fields,
+        example=example,
+        notes=notes,
+    )
 
 
-def _opt(name: str, type_: str, description: str) -> GuideField:
+def _opt(
+    name: str,
+    type_: str,
+    description: str,
+    *,
+    choices: tuple[str, ...] = (),
+    fields: tuple[GuideField, ...] = (),
+    example: str = "",
+    notes: tuple[str, ...] = (),
+) -> GuideField:
     """An optional field."""
-    return GuideField(name=name, type=type_, required=False, description=description)
+    return GuideField(
+        name=name,
+        type=type_,
+        required=False,
+        description=description,
+        choices=choices,
+        fields=fields,
+        example=example,
+        notes=notes,
+    )
 
 
 def _base_fields(kind: str) -> tuple[GuideField, ...]:
@@ -449,6 +495,85 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "When true, the feature steadies a mortally wounded holder and stops the "
                 "dying clock.",
             ),
+            _opt("resistances", "string[]", "Damage types the holder resists."),
+            _opt("damage_type", "string", "Damage type of this feature's own attack or effect."),
+            _opt("casting_ability", "string", "Stat id this feature's spells use."),
+            _opt("flat_hp_bonus", "integer", "One-time maximum hit point increase."),
+            _opt("initiative_bonus", "integer", "Flat bonus to initiative rolls."),
+            _opt("initiative_proficient", "boolean", "Add proficiency bonus to initiative."),
+            _opt(
+                "weapon_damage_reroll",
+                "boolean",
+                "Roll weapon damage dice twice and use the higher result.",
+            ),
+            _opt("weapon_kind", "string", "`melee`, `ranged`, or empty."),
+            _opt(
+                "damage_bonus_levels",
+                "object",
+                "Damage bonus keyed by character level.",
+            ),
+            _opt(
+                "damage_dice_levels",
+                "object",
+                "Extra damage dice formula keyed by character level.",
+            ),
+            _opt("critical_min", "integer", "Earliest natural roll that scores a critical hit."),
+            _opt("active_mark", "string", "Character mark required for passive bonuses."),
+            _opt(
+                "learn_spells",
+                "string[]",
+                "Spell feature ids this feature teaches immediately.",
+            ),
+            _opt(
+                "learn_spells_by_level",
+                "object",
+                "Spell feature ids or names taught at each character level; keys are level "
+                "numbers and values are arrays of spells.",
+            ),
+            _opt(
+                "always_prepared",
+                "boolean",
+                "Spells taught by this feature are always prepared.",
+            ),
+            _opt(
+                "free_cast",
+                "boolean",
+                "Spells taught by this feature cast once free per long rest.",
+            ),
+            _opt("requires_feature", "string", "Feature id required to gain this feature."),
+            _opt("min_level", "integer", "Character level at which this feature is gained."),
+            _opt(
+                "armor_training",
+                "string[]",
+                "Armor training categories this feature grants, using the rule set's armor "
+                "categories.",
+            ),
+            _opt(
+                "weapon_training",
+                "string[]",
+                "Weapon training groups or weapon ids this feature grants.",
+            ),
+            _opt("tool_training", "string[]", "Tool training or proficiency names."),
+            _opt(
+                "mastery_options",
+                "string[]",
+                "Weapon mastery properties this feature lets its holder use.",
+            ),
+            _opt(
+                "temporary_immunities",
+                "string[]",
+                "Damage sources temporarily ignored by this feature.",
+            ),
+            _opt(
+                "defense_floor",
+                "object",
+                "Passive defense floor with optional restrictions.",
+            ),
+            _opt(
+                "weapon_bonus",
+                "object[]",
+                "Automatic bonuses this feature adds to weapon attacks.",
+            ),
             _opt(
                 "picks",
                 "object[]",
@@ -641,6 +766,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "looks_like",
                 "string",
                 "Another icon id or definition id whose looks this template borrows.",
+            ),
+            _opt(
+                "learning",
+                "string[]",
+                "Skill ids a background-like template teaches through its derived learning "
+                "table.",
             ),
             _opt(
                 "progression",

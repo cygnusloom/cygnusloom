@@ -436,6 +436,9 @@ class Feature:
     active_mark: str = ""
     # Spells this feature teaches immediately, such as a lineage cantrip.
     learn_spells: tuple[str, ...] = ()
+    # Spells this feature teaches at each character level, such as a subclass's always-prepared
+    # spell table.
+    learn_spells_by_level: Mapping[int, tuple[str, ...]] = field(default_factory=dict)
     # Whether a spell this feature teaches is always prepared.
     always_prepared: bool = False
     # Whether this feature's spell may be cast once without a slot per long rest.
@@ -2150,6 +2153,26 @@ def load_feature(
             f"{label}: 'turn_resource' must be action, bonus_action, reaction, or empty"
         )
     learn_spells = _text_list(data.get("learn_spells", []), "learn_spells", label)
+    raw_learn_by_level = data.get("learn_spells_by_level", {})
+    if not isinstance(raw_learn_by_level, Mapping):
+        raise ContentError(f"{label}: 'learn_spells_by_level' must be an object")
+    learn_spells_by_level: dict[int, tuple[str, ...]] = {}
+    for raw_level, raw_spells in raw_learn_by_level.items():
+        try:
+            spell_level = int(raw_level)
+        except (TypeError, ValueError):
+            raise ContentError(
+                f"{label}: 'learn_spells_by_level' keys must be character levels"
+            ) from None
+        if not 1 <= spell_level <= 20:
+            raise ContentError(
+                f"{label}: 'learn_spells_by_level' levels must be 1 to 20"
+            )
+        spells = _text_list(
+            raw_spells, f"learn_spells_by_level[{spell_level}]", label
+        )
+        if spells:
+            learn_spells_by_level[spell_level] = spells
     always_prepared = data.get("always_prepared", False)
     if not isinstance(always_prepared, bool):
         raise ContentError(f"{label}: 'always_prepared' must be a boolean")
@@ -2293,6 +2316,7 @@ def load_feature(
         weapon_damage_reroll=weapon_damage_reroll,
         turn_resource=turn_resource,
         learn_spells=learn_spells,
+        learn_spells_by_level=learn_spells_by_level,
         always_prepared=always_prepared,
         free_cast=free_cast,
         requires_feature=requires_feature,

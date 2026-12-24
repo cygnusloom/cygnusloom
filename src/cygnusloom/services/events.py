@@ -5623,6 +5623,8 @@ class CharacterSaved(GameEvent):
     reaction: str = ""
     # A condition made the save fail without a roll, such as paralysis on a Strength save.
     automatic: bool = False
+    # The total modifier the roll added, when the rule set records it for the visible summary.
+    bonus: int | None = None
 
     def apply(self, state: CampaignState, event_id: int) -> None:
         return None
@@ -5630,12 +5632,34 @@ class CharacterSaved(GameEvent):
     def render(self) -> str:
         if self.automatic:
             text = (
-                f"{self.name} automatically fails a {_stat_label(self.stat)} save of {self.score}"
+                f"{self.name} automatically fails a {_stat_label(self.stat)} save "
+                f"against DC {self.score}"
             )
             text = f"{text} ({self.cause})" if self.cause else text
             return f"{text}."
         result = "succeeds" if self.passed else "fails"
-        text = f"{self.name} rolls {self.roll} on a {_stat_label(self.stat)} save of {self.score} and {result}"
+        if self.bonus is None:
+            text = (
+                f"{self.name} rolls {self.roll} on a {_stat_label(self.stat)} save "
+                f"of {self.score} and {result}"
+            )
+        else:
+            signed = (
+                f"+ {self.bonus}"
+                if self.bonus > 0
+                else f"- {abs(self.bonus)}"
+                if self.bonus < 0
+                else ""
+            )
+            roll_text = (
+                f"{self.roll} {signed} = {self.roll + self.bonus}"
+                if signed
+                else str(self.roll)
+            )
+            text = (
+                f"{self.name} rolls {roll_text} on a {_stat_label(self.stat)} save "
+                f"against DC {self.score} and {result}"
+            )
         text = f"{text} ({self.cause})" if self.cause else text
         if self.reaction:
             return f"{text}. {self.reaction}"

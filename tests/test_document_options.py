@@ -572,13 +572,226 @@ def test_a_malformed_option_falls_back_to_a_minimal_valid_definition(
         },
     ]
     _script_index_provider(fake, options, selected=[1])
-    _add_document(client, campaign_id, _document_with_options())
+    document_id = _add_document(client, campaign_id, _document_with_options())
     payload = _wait_for_index(client, campaign_id)
     assert payload["documents"][0]["status"] == "ready"
+    assert payload["documents"][0]["repaired_options"] >= 1
+    assert payload["documents"][0]["failed_options"] == 0
+    assert _state_index(app, campaign_id, document_id).repaired >= 1
     with Session(app.state.engine) as session:
         state = load_state(session, campaign_id)
     assert "template:doc-background-broken" in state.custom_content
     assert "feature:doc-feat-broken" in state.custom_content
+
+
+def test_ai_repair_fixes_an_invalid_option_and_counts_it_as_repaired(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    broken = {
+        "type": "feature",
+        "id": "doc-feat-repaired",
+        "name": "Repaired Feat",
+        "feature_type": "feat",
+        "tag": "general",
+        "rank": 4,
+        "description": "A feat whose optional picks were malformed.",
+        "picks": {"not": "a list"},
+    }
+    fixed = {
+        **broken,
+        "description": "A feat whose picks were repaired by the model.",
+    }
+    fixed.pop("picks")
+    calls: list[tuple[list[dict], list[str]]] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        calls.append((messages, names))
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "A short source with a feat.",
+                "contents": ["character_option"],
+                "entries": [{"title": "Repaired Feat", "kind": "character_option", "excerpt": 1}],
+                "character_excerpts": [1],
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        if "REPAIR TASK:" in messages[0]["content"]:
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="repair",
+                        name=TOOL_NAME,
+                        arguments=json.dumps({"options": [{"definition": fixed}]}),
+                    ),
+                ),
+            )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": [{"definition": broken}]}),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 1
+    assert entry["repaired_options"] == 1
+    assert entry["failed_options"] == 0
+    page = client.get(f"/campaigns/{campaign_id}").text
+    assert "1 option repaired automatically" in page
+    repair_calls = [call for call in calls if "REPAIR TASK:" in call[0][0]["content"]]
+    assert len(repair_calls) == 1
+    repair_user = repair_calls[0][0][1]["content"]
+    assert "failed content validation" in repair_user
+    assert "source_excerpt" in repair_user
+    assert "Repaired Feat" in repair_user
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert "feature:doc-feat-repaired" in state.custom_content
+    assert state.custom_content["feature:doc-feat-repaired"]["description"] == (
+        "A feat whose picks were repaired by the model."
+    )
+
+
+def test_ai_repair_adds_missing_class_training_before_import(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    template = {
+        "type": "template",
+        "id": "doc-class-test-artificer",
+        "kind": "class",
+        "name": "Test Artificer",
+        "description": "Armor Training: Light and Medium armor and Shields.",
+        "features": ["doc-feature-test-spellcasting"],
+        "progression": {
+            "hit_die": 8,
+            "saves": ["con", "int"],
+            "casting": "half",
+            "ability": "int",
+            "slot_table": "half",
+            "prepares_from_list": True,
+            "subclass_level": 3,
+            "asi_levels": [4, 8, 12, 16, 19],
+            "fighting_style_levels": [],
+            "expertise_levels": [],
+            "cantrips": [2] * 20,
+            "spells": [2] * 20,
+            "primary": ["int"],
+            "primary_any": False,
+            "multiclass_armor": ["light", "medium", "shield"],
+            "multiclass_skills": 0,
+            "multiclass_tools": [],
+            "spell_list": {"0": ["Acid Splash"]},
+            "subclasses": [],
+        },
+    }
+    spellcasting = {
+        "type": "feature",
+        "id": "doc-feature-test-spellcasting",
+        "name": "Spellcasting",
+        "feature_type": "trait",
+        "tag": "class:test-artificer",
+        "rank": 1,
+        "description": "You cast spells using Intelligence.",
+    }
+    fixed_template = {
+        **template,
+        "features": ["doc-feature-test-spellcasting", "doc-feature-test-training"],
+    }
+    training = {
+        "type": "feature",
+        "id": "doc-feature-test-training",
+        "name": "Artificer Training",
+        "feature_type": "trait",
+        "tag": "class:test-artificer",
+        "rank": 1,
+        "description": "You gain training with light and medium armor and shields.",
+        "armor_training": ["light", "medium", "shield"],
+        "weapon_training": ["simple"],
+        "tool_training": ["Tinker's Tools"],
+    }
+    calls: list[tuple[list[dict], list[str]]] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        calls.append((messages, names))
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "An Artificer class.",
+                "contents": ["character_option"],
+                "entries": [{"title": "Artificer", "kind": "character_option", "excerpt": 1}],
+                "character_excerpts": [1],
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        options = (
+            [fixed_template, training]
+            if "REPAIR TASK:" in messages[0]["content"]
+            else [template, spellcasting]
+        )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": [{"definition": item} for item in options]}),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 3
+    assert entry["repaired_options"] == 2
+    assert entry["failed_options"] == 0
+    repair_calls = [call for call in calls if "REPAIR TASK:" in call[0][0]["content"]]
+    assert len(repair_calls) == 1
+    assert "Class text mentions armor training" in repair_calls[0][0][1]["content"]
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    restored = state.custom_content["feature:doc-feature-test-training"]
+    assert restored["armor_training"] == ["light", "medium", "shield"]
+    assert restored["weapon_training"] == ["simple"]
+    assert restored["tool_training"] == ["Tinker's Tools"]
+    stored_template = state.custom_content["template:doc-class-test-artificer"]
+    assert "doc-feature-test-training" in stored_template["features"]
 
 
 def test_index_entries_are_stored_and_searchable_by_the_gm(
@@ -949,6 +1162,10 @@ def _artificer_options() -> list[dict]:
             "tag": "class:artificer",
             "rank": 1,
             "description": "You cast Artificer spells using Intelligence.",
+            "effects": [
+                {"op": "counter", "id": "cantrip_picks", "delta": 2},
+                {"op": "counter", "id": "spell_picks", "delta": 2},
+            ],
         },
         {
             "type": "feature",
@@ -966,10 +1183,10 @@ def _artificer_options() -> list[dict]:
             "feature_type": "trait",
             "tag": "class:artificer",
             "rank": 1,
-            "description": "You gain training with light and medium armor, shields, and simple weapons.",
-            "armor_training": ["light", "medium", "shield"],
-            "weapon_training": ["simple"],
-            "tool_training": ["Thieves' Tools", "Tinker's Tools", "Artisan's Tools"],
+            "description": (
+                "You gain training with light and medium armor and shields, simple weapons, "
+                "and proficiency with Thieves' Tools and Tinker's Tools."
+            ),
         },
         {
             "type": "feature",
@@ -997,6 +1214,21 @@ def _artificer_options() -> list[dict]:
             "tag": "subclass:alchemist",
             "rank": 3,
             "description": "You can brew experimental elixirs.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-spells",
+            "name": "Alchemist Spells",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 3,
+            "description": (
+                "When you reach an Artificer level specified in the Alchemist Spells table, "
+                "you thereafter always have the listed spells prepared."
+            ),
+            "learn_spells_by_level": {
+                "3": ["Healing Word", "Ray of Sickness"],
+            },
         },
         {
             "type": "template",
@@ -1082,7 +1314,7 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
     payload = _wait_for_index(client, campaign_id)
     entry = payload["documents"][0]
     assert entry["status"] == "ready"
-    assert entry["options"] == 8
+    assert entry["options"] == 9
     creation = client.get(f"/campaigns/{campaign_id}").text
     assert 'value="doc-class-artificer"' in creation
     assert "Artificer" in creation
@@ -1114,10 +1346,32 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
         campaign = session.get(Campaign, campaign_id)
         assert campaign is not None
         rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+        training = state.custom_content["feature:doc-feature-artificer-armor-training"]
+        assert training["armor_training"] == ["light", "medium", "shield"]
+        assert training["weapon_training"] == ["simple"]
+        assert training["tool_training"] == ["Thieves' Tools", "Tinker's Tools"]
+        spellcasting = state.custom_content["feature:doc-feature-artificer-spellcasting"]
+        assert all(
+            effect.get("op") != "counter" for effect in spellcasting.get("effects", [])
+        )
+        alchemist_spells = state.custom_content["feature:doc-feature-alchemist-spells"]
+        assert alchemist_spells["learn_spells_by_level"] == {
+            "3": ["spell-healing-word", "spell-ray-of-sickness"]
+        }
     character = state.characters["rook"]
     spec = rules.character
     assert character.templates["class"] == "doc-class-artificer"
     assert rules.character.templates["doc-class-artificer"].tables == ()
+    assert spec.features["doc-feature-artificer-armor-training"].armor_training == (
+        "light",
+        "medium",
+        "shield",
+    )
+    assert spec.features["doc-feature-artificer-armor-training"].weapon_training == ("simple",)
+    assert spec.features["doc-feature-artificer-armor-training"].tool_training == (
+        "Thieves' Tools",
+        "Tinker's Tools",
+    )
     assert character.stats["hp"] == 8 + character.modifier(spec, "con")
     assert spec.skill_level(character.skills, "arcana") >= 2
     assert spec.skill_level(character.skills, "investigation") == 2
@@ -1130,6 +1384,9 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
     assert "spell-grease" in character.features
     assert character.counters["slot_1"] == 2
     progression = rules.rule_data["progression"]
+    alchemist = progression.subclasses["doc-feature-alchemist"]
+    assert alchemist.always_prepared is True
+    assert alchemist.spells[3] == ("spell-healing-word", "spell-ray-of-sickness")
     assert dnd_srd_2024._save_bonus(character, spec, progression, "con") == (
         character.modifier(spec, "con") + 2
     )
@@ -1162,6 +1419,18 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
     dnd_srd_2024.apply_level_up("Rook", ctx)
     options = dnd_srd_2024.subclass_options("Rook", None, ctx)
     assert any(option["id"] == "doc-feature-alchemist" for option in options)
+    dnd_srd_2024.apply_subclass_pick(
+        "Rook", SimpleNamespace(counter="subclass_picks"), "doc-feature-alchemist", ctx
+    )
+    with Session(app.state.engine) as session:
+        chosen = load_state(session, campaign_id).characters["rook"]
+    assert "doc-feature-alchemist-spells" in chosen.features
+    assert "spell-healing-word" in chosen.features
+    assert "spell-ray-of-sickness" in chosen.features
+    assert set(chosen.marks.get("always_prepared", [])) >= {
+        "spell-healing-word",
+        "spell-ray-of-sickness",
+    }
 
 
 def test_extracted_feat_picks_drop_unknown_model_keys(
@@ -1487,6 +1756,20 @@ def test_the_document_profile_hook_is_owned_by_its_rule_set(app: FastAPI):
     cairn = rules["cairn2e"]
     assert dnd.document_profile is not None
     assert cairn.document_profile is None
-    assert "CLASS PROGRESSION" in _system_prompt(dnd)
-    assert "CLASS PROGRESSION" not in _system_prompt(cairn)
+    dnd_prompt = _system_prompt(dnd)
+    assert "D&D class level-progression object" in dnd_prompt
+    assert "hit_die (integer, optional): Hit Point Die size" in dnd_prompt
+    assert "Choices: none, full, half, pact" in dnd_prompt
+    assert "D&D subclass always has prepared" in dnd_prompt
+    assert "Hit Point Die size" not in _system_prompt(cairn)
+    assert "D&D subclass always has prepared" not in _system_prompt(cairn)
     assert "Class Progression" not in _glance_system_prompt(cairn)
+
+
+def test_document_guides_document_every_loader_field() -> None:
+    from cygnusloom.content import custom_guides
+    from cygnusloom.content.library import CHARACTER_DEFINITION_KEYS
+
+    for kind in ("feature", "template"):
+        documented = {field.name for field in custom_guides.guide(kind).fields}
+        assert CHARACTER_DEFINITION_KEYS[kind] <= documented

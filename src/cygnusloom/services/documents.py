@@ -120,6 +120,7 @@ class DocumentSummary:
     topics: int = 0
     options: int = 0
     skipped: int = 0
+    repaired: int = 0
     failed: int = 0
 
 
@@ -158,6 +159,7 @@ class DocumentIndex:
     entries: tuple[DocumentIndexEntry, ...] = ()
     options: tuple[dict[str, str], ...] = ()
     skipped: int = 0
+    repaired: int = 0
     failed: int = 0
     error: str = ""
 
@@ -173,6 +175,7 @@ class DocumentIndex:
             "entries": [entry.as_dict() for entry in self.entries],
             "options": [dict(option) for option in self.options],
             "skipped": self.skipped,
+            "repaired": self.repaired,
             "failed": self.failed,
         }
         if self.error:
@@ -971,6 +974,7 @@ def parse_document_index(raw: str) -> DocumentIndex:
                 }
             )
     skipped = data.get("skipped")
+    repaired = data.get("repaired")
     failed = data.get("failed")
     return DocumentIndex(
         summary=summary.strip() if isinstance(summary, str) else "",
@@ -978,6 +982,7 @@ def parse_document_index(raw: str) -> DocumentIndex:
         entries=tuple(entries),
         options=tuple(options),
         skipped=skipped if type(skipped) is int and skipped >= 0 else 0,
+        repaired=repaired if type(repaired) is int and repaired >= 0 else 0,
         failed=failed if type(failed) is int and failed >= 0 else 0,
         error=error.strip() if isinstance(error, str) else "",
     )
@@ -1141,6 +1146,7 @@ def document_summaries(engine: Engine, campaign_id: int) -> tuple[DocumentSummar
                 topics=len(index.entries),
                 options=len(index.options),
                 skipped=index.skipped,
+                repaired=index.repaired,
                 failed=index.failed,
             )
         )

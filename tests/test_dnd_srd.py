@@ -9,12 +9,14 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
 from cygnusloom.content.character import feature_choice_views
 from cygnusloom.rules import dnd_srd_2024
 from cygnusloom.services import level_up as level_up_service
 from cygnusloom.services.common import InvalidInput
 from cygnusloom.services.conditions import condition_roll_mode
+from cygnusloom.services.events import CharacterSaved, decode, events_since
 
 from .factories import (
     Rolls,
@@ -1058,15 +1060,99 @@ def test_a_class_template_gains_counters_from_its_progression() -> None:
     }
 
 
+def test_dnd_document_review_flags_missing_prose_structures() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    issues = profile.review_candidates(
+        [
+            {
+                "type": "template",
+                "id": "doc-class-test",
+                "kind": "class",
+                "name": "Test",
+                "description": "Armor Training: Light and Medium armor and Shields.",
+                "features": [],
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-test-spells",
+                "name": "Test Spells",
+                "feature_type": "trait",
+                "tag": "subclass:test",
+                "rank": 3,
+                "description": "You always have the listed spells prepared.",
+            },
+        ]
+    )
+    problems = [issue["problem"] for issue in issues]
+    assert any(
+        problem.startswith("[training]") and "armor_training" in problem
+        for problem in problems
+    )
+    assert any(
+        problem.startswith("[subclass-spells]") and "learn_spells_by_level" in problem
+        for problem in problems
+    )
+
+
+def test_dnd_document_review_flags_missing_spell_list_and_subclass_refs() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    issues = profile.review_candidates(
+        [
+            {
+                "type": "template",
+                "id": "doc-class-test",
+                "kind": "class",
+                "name": "Test",
+                "description": "A test class.",
+                "features": [],
+                "progression": {"casting": "half", "slot_table": "half"},
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-test-marker",
+                "name": "Test",
+                "feature_type": "trait",
+                "tag": "subclass",
+                "rank": 3,
+                "description": "A Test subclass.",
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-test-sub",
+                "name": "Test Sub",
+                "feature_type": "trait",
+                "tag": "subclass:test",
+                "rank": 3,
+                "description": "A subclass feature.",
+            },
+        ]
+    )
+    problems = [issue["problem"] for issue in issues]
+    assert any(problem.startswith("[spell-list]") for problem in problems)
+    assert any(
+        problem.startswith("[subclass-list]") and "doc-feature-test-marker" in problem
+        for problem in problems
+    )
+
+
 def test_a_save_uses_the_dc_and_reports_the_total(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:
-    _client, _campaign_id, ctx = _wizard(app, client_factory)
+    client, campaign_id, ctx = _wizard(app, client_factory)
     passed = dnd_srd_2024.roll_save("Wren", "dex", 12, "a falling rock", ctx, roll=12)
     assert passed["bonus"] == 2  # +2 Dexterity; a wizard is not proficient in Dexterity saves
     assert passed["total"] == 14 and passed["passed"]
     failed = dnd_srd_2024.roll_save("Wren", "str", 15, "a shove", ctx, roll=10)
     assert failed["bonus"] == -1 and not failed["passed"]
+    with Session(client.app.state.engine) as db:
+        saved = [
+            decode(row)
+            for row in events_since(db, campaign_id)
+            if row.kind == CharacterSaved.kind
+        ]
+    visible = [event.render() for event in saved if isinstance(event, CharacterSaved)]
+    assert any("12 + 2 = 14" in text and "against DC 12" in text for text in visible)
+    assert any("10 - 1 = 9" in text and "against DC 15" in text for text in visible)
 
 
 def test_death_saves_and_hit_dice(app: FastAPI, client_factory: Callable[[], TestClient]) -> None:

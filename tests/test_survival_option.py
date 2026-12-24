@@ -253,6 +253,9 @@ def test_a_dnd_long_rest_spends_rations_and_a_waterskin_use_and_tracks_hunger(
     assert after.marks.get("survival_water") is None
 
     tools.drop_item("Rook", "Waterskin")
+    for held in _character(app, campaign_id, "Rook").items:
+        if held.name.casefold().endswith("pack"):
+            tools.drop_item("Rook", held.name)
     tools.rest("long", reason="camp")
 
     hungry = _character(app, campaign_id, "Rook")
@@ -260,6 +263,44 @@ def test_a_dnd_long_rest_spends_rations_and_a_waterskin_use_and_tracks_hunger(
     assert hungry.marks.get("survival_water") == 1
     lines = dnd_srd_2024.status(None, hungry)
     assert "Hunger: day 1" in lines and "Thirst: day 1" in lines
+
+
+def test_a_starting_pack_covers_long_rest_supplies_until_they_run_out(
+    client_factory: Callable[[], TestClient],
+):
+    from tests.test_dnd_srd_play import _campaign as _dnd_campaign
+
+    client, campaign_id, ctx = _dnd_campaign(client_factory)
+    app, tools = client.app, ctx.world
+    pc = _character(app, campaign_id, "Rook")
+    packs = [held.name for held in pc.items if "pack" in held.name.casefold()]
+    assert packs, [held.name for held in pc.items]
+    for held in list(pc.items):
+        if held.name in ("Rations", "Waterskin") or (
+            "pack" in held.name.casefold() and held.name != packs[0]
+        ):
+            tools.drop_item("Rook", held.name)
+
+    for _ in range(4):
+        tools.rest("long", reason="camp")
+
+    after_four = _character(app, campaign_id, "Rook")
+    assert after_four.marks.get("survival_food") is None
+    assert after_four.marks.get("survival_water") is None
+    supplies = after_four.marks.get("pack_supplies")
+    assert isinstance(supplies, dict)
+    entry = next(iter(supplies.values()))
+    assert entry["food"] == 6 and entry["water"] == 0
+
+    tools.rest("long", reason="camp")
+
+    after_five = _character(app, campaign_id, "Rook")
+    assert after_five.marks.get("survival_food") is None
+    assert after_five.marks.get("survival_water") == 1
+    supplies = after_five.marks.get("pack_supplies")
+    assert isinstance(supplies, dict)
+    assert next(iter(supplies.values()))["food"] == 5
+    assert any("pack" in held.name.casefold() for held in after_five.items)
 
 
 def test_the_gm_state_says_survival_needs_are_not_tracked(

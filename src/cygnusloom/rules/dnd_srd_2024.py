@@ -10,10 +10,11 @@ level are also handled here from the validated ``progression`` rule data.
 
 from __future__ import annotations
 
+import json
 import random
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Protocol
@@ -26,6 +27,7 @@ from cygnusloom.content.character import (
     ItemTemplate,
     always_prepared_choices,
 )
+from cygnusloom.content.custom_guides import GuideField
 from cygnusloom.content.definitions import ContentError
 from cygnusloom.content.library import LevelGrants
 from cygnusloom.rules import dnd_spell_targets as spell_targets
@@ -112,6 +114,15 @@ SPELL_CLASS_MARK = "spell_class"
 # Days in a row a character has gone without food or water, shown on the sheet as a badge.
 SURVIVAL_FOOD_MARK = "survival_food"
 SURVIVAL_WATER_MARK = "survival_water"
+# Remaining food and water days in carried packs, keyed by the pack item's handle.
+PACK_SUPPLIES_MARK = "pack_supplies"
+_PACK_RATIONS = re.compile(
+    r"(?:(\d+)\s+days?\s+(?:of\s+)?rations|rations\s*\(\s*(\d+)\s+days?\s*\))",
+    re.IGNORECASE,
+)
+_PACK_WATERSKIN = re.compile(r"\bwaterskin\b", re.IGNORECASE)
+# One Waterskin in the SRD holds four pints, one per long rest.
+_PACK_WATERSKIN_USES = 4
 # The counters the use_class_resource tool may spend.
 RESOURCE_COUNTERS = frozenset(
     {
@@ -611,7 +622,33 @@ def _custom_subclass_entry(
 ) -> dict[str, Any]:
     keys = _custom_subclass_candidates(marker)
     levels: dict[str, list[str]] = {}
+    spells: dict[str, list[str]] = {}
+    always_prepared = False
+
+    def add_spells(feature: Feature) -> None:
+        nonlocal always_prepared
+        by_level: list[tuple[int, Sequence[str]]] = []
+        if feature.learn_spells_by_level:
+            by_level.extend(feature.learn_spells_by_level.items())
+        elif feature.always_prepared and feature.learn_spells:
+            level = feature.rank if 1 <= feature.rank <= max_level else 1
+            by_level.append((level, feature.learn_spells))
+        for level, ids in by_level:
+            if not 1 <= level <= max_level:
+                continue
+            valid = [
+                spell_id
+                for spell_id in ids
+                if getattr(character.features.get(spell_id), "feature_type", "") == "spell"
+            ]
+            if valid:
+                spells.setdefault(str(level), []).extend(valid)
+                always_prepared = True
+
     for feature in character.features.values():
+        if feature.id == marker.id:
+            add_spells(feature)
+            continue
         tag = feature.tag.strip().casefold()
         if not tag.startswith("subclass:"):
             continue
@@ -620,6 +657,7 @@ def _custom_subclass_entry(
             continue
         if 1 <= feature.rank <= max_level:
             levels.setdefault(str(feature.rank), []).append(feature.id)
+        add_spells(feature)
     return {
         "class": class_id,
         "features": {
@@ -627,8 +665,12 @@ def _custom_subclass_entry(
             for level, ids in sorted(((int(k), v) for k, v in levels.items()))
             if ids
         },
-        "spells": {},
-        "always_prepared": False,
+        "spells": {
+            str(level): list(dict.fromkeys(ids))
+            for level, ids in sorted(((int(k), v) for k, v in spells.items()))
+            if ids
+        },
+        "always_prepared": always_prepared,
         "land_spells": {},
         "marker": marker.id,
     }
@@ -920,6 +962,426 @@ def configure_spell_targets(
     return DndSpellTargetRules()
 
 
+def _document_field(
+    name: str,
+    type_: str,
+    description: str,
+    *,
+    required: bool = False,
+    choices: tuple[str, ...] = (),
+    fields: tuple[GuideField, ...] = (),
+    example: str = "",
+    notes: tuple[str, ...] = (),
+) -> GuideField:
+    """One documented extracted field. Kept beside the D&D progression schema below."""
+    return GuideField(
+        name=name,
+        type=type_,
+        required=required,
+        description=description,
+        choices=choices,
+        fields=fields,
+        example=example,
+        notes=notes,
+    )
+
+
+# The fields of a custom class template's `progression` object, documented inline with the
+# extraction profile that reads them (_custom_class_entry and normalize_progression).
+DND_PROGRESSION_FIELDS: tuple[GuideField, ...] = (
+    _document_field(
+        "hit_die",
+        "integer",
+        "Hit Point Die size (1-20, e.g. 8 for a d8). Inferred from `Hit Point Die` prose "
+        "when omitted.",
+    ),
+    _document_field(
+        "saves",
+        "string[]",
+        'Exactly two saving-throw ability ids, lowercase (e.g. ["con", "int"]). Never a '
+        "sentence.",
+        choices=ABILITY_ORDER,
+    ),
+    _document_field(
+        "casting",
+        "string",
+        'Caster type: "none", "full", "half", or "pact".',
+        choices=CASTING_KINDS,
+    ),
+    _document_field(
+        "ability",
+        "string",
+        "Spellcasting ability id (str, dex, con, int, wis, cha) or empty when none.",
+        choices=ABILITY_ORDER,
+    ),
+    _document_field(
+        "slot_table",
+        "string",
+        'Spell slot table: "none", "full", "half", or "pact"; defaults to `casting`.',
+        choices=CASTING_KINDS,
+    ),
+    _document_field(
+        "prepares_from_list",
+        "boolean",
+        "True when the class prepares spells from its class spell list rather than learning "
+        "a fixed list.",
+    ),
+    _document_field(
+        "subclass_level",
+        "integer",
+        "Class level where the class chooses a subclass (usually 3).",
+    ),
+    _document_field(
+        "asi_levels",
+        "integer[]",
+        "Class levels that grant Ability Score Improvements, e.g. [4, 8, 12, 16, 19].",
+    ),
+    _document_field(
+        "fighting_style_levels",
+        "integer[]",
+        "Class levels that grant Fighting Style choices; [] when none.",
+    ),
+    _document_field(
+        "expertise_levels",
+        "integer[]",
+        "Class levels that grant Expertise choices; [] when none.",
+    ),
+    _document_field(
+        "cantrips",
+        "integer[]",
+        "20 whole numbers from the class Features table: cantrips known at class levels 1-20 "
+        "(0 where none).",
+    ),
+    _document_field(
+        "spells",
+        "integer[]",
+        "20 whole numbers from the class Features table: spells known, or spells prepared "
+        "when `prepares_from_list` is true, at class levels 1-20 (0 where none).",
+    ),
+    _document_field(
+        "primary",
+        "string[]",
+        "Ability ids used as multiclass prerequisites, e.g. [\"int\"].",
+        choices=ABILITY_ORDER,
+    ),
+    _document_field(
+        "primary_any",
+        "boolean",
+        "True when any one of `primary` satisfies the multiclass prerequisite.",
+    ),
+    _document_field(
+        "multiclass_armor",
+        "string[]",
+        "Armor categories granted when multiclassing into this class: light, medium, heavy, "
+        "shield.",
+        choices=("light", "medium", "heavy", "shield"),
+    ),
+    _document_field(
+        "multiclass_skills",
+        "integer",
+        "Number of skill choices granted when multiclassing into this class; 0 when none.",
+    ),
+    _document_field(
+        "multiclass_tools",
+        "string[]",
+        "Tool names granted when multiclassing into this class.",
+        example='["Thieves\' Tools", "Tinker\'s Tools"]',
+    ),
+    _document_field(
+        "spell_list",
+        "object",
+        "Maps spell level ('0' for cantrips) to the spell names printed for the class. Read "
+        "the whole excerpt and include every printed spell-level heading (0-5), including "
+        "two-column layouts and non-SRD spells.",
+        example='{"0": ["Acid Splash"], "1": ["Cure Wounds", "Grease"]}',
+    ),
+    _document_field(
+        "subclasses",
+        "string[]",
+        "doc-... ids of this class's subclass marker features that you output.",
+        example='["doc-feature-alchemist"]',
+    ),
+    _document_field(
+        "resources",
+        "object",
+        "Maps a valid counter id to 20 whole-number maximums by class level, e.g. "
+        '{"second_wind": [2, 2, ...]}.',
+    ),
+    _document_field(
+        "always_prepared",
+        "object",
+        "Maps a class level string to spell names or ids the class always prepares at that "
+        "level.",
+        example='{"1": ["Detect Magic"]}',
+    ),
+    _document_field("metamagic_levels", "integer[]", "Levels that grant Metamagic options."),
+    _document_field("metamagic_counts", "integer[]", "Number of Metamagic options per grant."),
+    _document_field("invocations", "integer[]", "Eldritch Invocations known by class level."),
+    _document_field(
+        "ritual_adept",
+        "boolean",
+        "True when the class can ritual-cast its spells without preparing them.",
+    ),
+)
+
+# D&D-specific meaning annotated inline onto the generic guide fields for document extraction.
+_DND_FIELD_OVERLAYS: Mapping[str, Mapping[str, Mapping[str, Any]]] = {
+    "template": {
+        "progression": {
+            "description": (
+                "D&D class level-progression object. Include the fields the excerpt supports; "
+                "templates with the same kind and name merge across excerpts."
+            ),
+            "fields": DND_PROGRESSION_FIELDS,
+        },
+        "stats": {
+            "notes": (
+                ("For a D&D class: `hp` = hit_die - 1 and `attack_bonus` = 1."),
+            ),
+        },
+        "counters": {
+            "notes": (
+                (
+                    "For a D&D class, fill starting counters from the level-1 Features table: "
+                    "`hit_dice`: 1, `slot_1` (2 for full/half casters, 1 for pact), "
+                    "`cantrip_picks`, `spell_picks`, and resource counters from valid counter ids."
+                ),
+                (
+                    "Do not duplicate these pick counters as `counter` effects on the "
+                    "Spellcasting feature; template counters are the starting values."
+                ),
+            ),
+        },
+        "skill_picks": {
+            "notes": (
+                (
+                    "For D&D class skills, create a `table` of valid skill ids and use id "
+                    '`class_skills` (e.g. count 2, table "<doc-table-id>", max_level 2).'
+                ),
+            ),
+        },
+        "tables": {
+            "notes": (
+                (
+                    "Only player choice tables belong here. Keep class/reference tables such as "
+                    "Magic Item Plans out of `tables`."
+                ),
+            ),
+        },
+        "grant": {
+            "notes": (
+                (
+                    "For D&D equipment, use catalogue item names in `items`/`equip`; put "
+                    "money in `silver` (1 GP = 10 silver, so 16 GP = 160). Use `grant.options` "
+                    "for either/or starting kits."
+                ),
+            ),
+        },
+    },
+    "feature": {
+        "tag": {
+            "notes": (
+                (
+                    "D&D class features use `class:<class-slug>`; a subclass marker uses "
+                    "`subclass`; subclass features use `subclass:<subclass-slug>` (e.g. "
+                    "`subclass:battle-smith`)."
+                ),
+            ),
+        },
+        "rank": {
+            "notes": (
+                (
+                    "For D&D, class and subclass feature rank is the class level from the "
+                    "Features table; a spell's rank is its spell level; leave 0 when unranked."
+                ),
+            ),
+        },
+        "armor_training": {
+            "description": "Armor categories this D&D feature trains its holder in.",
+            "choices": ("light", "medium", "heavy", "shield"),
+        },
+        "weapon_training": {
+            "description": "Weapon training this D&D feature grants.",
+            "choices": ("simple", "martial"),
+        },
+        "tool_training": {
+            "description": "Tool proficiency names this D&D feature grants.",
+        },
+        "learn_spells": {
+            "description": (
+                "Spell ids or printed spell names this feature teaches immediately; the "
+                "extractor resolves standard names to spell ids."
+            ),
+        },
+        "learn_spells_by_level": {
+            "description": (
+                "Maps class levels (strings) to the spell ids or printed names a D&D subclass "
+                "always has prepared from that level."
+            ),
+            "example": '{"3": ["Magic Missile", "Thunderwave"], "5": ["Mirror Image"]}',
+            "notes": (
+                (
+                    "For a D&D subclass always-prepared table, add this to the subclass feature "
+                    "(or marker) that grants the table, with `always_prepared: true`, and include "
+                    "every row of the table. Create `doc-spell-<name>` features (feature_type "
+                    "`spell`, school as tag, spell level as rank, full rules in description) for "
+                    "new spells whose stat blocks are printed."
+                ),
+            ),
+        },
+        "always_prepared": {
+            "description": "Spells this feature teaches are always prepared.",
+        },
+        "effects": {
+            "notes": (
+                (
+                    "Do not add `counter` effects for `cantrip_picks`, `spell_picks`, or other "
+                    "starting counts already present in a D&D class template's `counters`."
+                ),
+            ),
+        },
+        "picks": {
+            "notes": (
+                (
+                    "D&D ability-score choices use kind `stat`, grant `score`, amount 1, count 3, "
+                    "max_value 20, allowed ability ids in `choices`, and patterns "
+                    "`[[1, 1, 1], [2, 1]]`."
+                ),
+            ),
+        },
+    },
+}
+
+
+_DND_TOOL_PATTERN = re.compile(
+    r"([A-Z][A-Za-z'’\-]+(?: [A-Z][A-Za-z'’\-]+)* (?:Tools|Supplies|Kit|Utensils|Instrument))"
+)
+
+
+def _document_training_sentences(text: str, noun: str) -> str:
+    """The sentences in some text that mention training or proficiency with `noun`."""
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
+    return " ".join(
+        part
+        for part in parts
+        if noun in part.casefold()
+        and ("train" in part.casefold() or "proficien" in part.casefold())
+    )
+
+
+def _document_armor_training(text: str, name: str = "") -> list[str]:
+    """Read armor training categories from printed training prose, or return an empty list."""
+    lower = f"{name}\n{text}".casefold()
+    context = text if "armor training" in lower else _document_training_sentences(text, "armor")
+    if not context:
+        return []
+    lower_context = context.casefold()
+    values = [
+        value
+        for value in ("light", "medium", "heavy", "shield")
+        if re.search(rf"\b{value}s?\b", lower_context)
+    ]
+    if not values and re.search(r"\ball armor\b", lower_context):
+        values = ["light", "medium", "heavy", "shield"]
+    return values
+
+
+def _document_weapon_training(text: str, name: str = "") -> list[str]:
+    """Read simple/martial weapon training from printed training prose."""
+    lower = f"{name}\n{text}".casefold()
+    context = text if "weapon training" in lower else _document_training_sentences(text, "weapon")
+    if not context:
+        return []
+    lower_context = context.casefold()
+    return [
+        value
+        for value in ("simple", "martial")
+        if re.search(rf"\b{value}\b", lower_context)
+    ]
+
+
+def _document_tool_training(text: str, name: str = "") -> list[str]:
+    """Read named tool proficiencies from printed training prose."""
+    lower = f"{name}\n{text}".casefold()
+    context = (
+        text
+        if "tool training" in lower or "tool proficienc" in lower
+        else _document_training_sentences(text, "tool")
+    )
+    if not context:
+        return []
+    values: list[str] = []
+    for match in _DND_TOOL_PATTERN.finditer(context):
+        value = match.group(1).replace("’", "'").strip()
+        if value not in values:
+            values.append(value)
+    return values
+
+
+def _document_training_list(value: object, kind: str) -> list[str]:
+    """Normalize an authored training array to the category values the engine checks."""
+    raw: list[str] = []
+    if isinstance(value, str):
+        raw = [value]
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        raw = [str(item).strip() for item in value if str(item).strip()]
+    if kind == "armor":
+        found: set[str] = set()
+        for item in raw:
+            lower = item.casefold()
+            if "shield" in lower:
+                found.add("shield")
+            for category in ("light", "medium", "heavy"):
+                if re.search(rf"\b{category}\b", lower):
+                    found.add(category)
+        return [value for value in ("light", "medium", "heavy", "shield") if value in found]
+    if kind == "weapon":
+        found = set()
+        for item in raw:
+            lower = item.casefold()
+            for category in ("simple", "martial"):
+                if re.search(rf"\b{category}\b", lower):
+                    found.add(category)
+            if not any(category in lower for category in ("simple", "martial")):
+                found.add(lower)
+        return sorted(found)
+    return list(dict.fromkeys(item.replace("’", "'") for item in raw))
+
+
+def _document_spells_by_level(value: object) -> dict[str, list[str]]:
+    """Normalize a level-to-spells map from extracted feature data."""
+    if not isinstance(value, Mapping):
+        return {}
+    result: dict[str, list[str]] = {}
+    for raw_level, raw_spells in value.items():
+        try:
+            level = int(raw_level)
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= level <= 20:
+            continue
+        if isinstance(raw_spells, str):
+            items = [part.strip() for part in re.split(r"[,;\n]", raw_spells) if part.strip()]
+        elif isinstance(raw_spells, Sequence) and not isinstance(raw_spells, (str, bytes)):
+            items = [str(item).strip() for item in raw_spells if str(item).strip()]
+        else:
+            continue
+        if items:
+            result[str(level)] = list(dict.fromkeys(items))
+    return result
+
+
+def _always_prepared_text(text: str) -> bool:
+    """Whether printed text describes a subclass always-prepared spell table."""
+    lower = text.casefold()
+    return bool(
+        re.search(r"always (?:have|has) [^.]{0,120}spells? prepared", lower)
+        or "always-prepared" in lower
+        or "always prepared" in lower
+        or re.search(r"\bspells\b[^.]{0,80}\btable\b", lower)
+    )
+
+
 @dataclass(frozen=True)
 class DndDocumentProfile:
     """D&D-specific guidance and normalization for uploaded source documents.
@@ -937,77 +1399,348 @@ class DndDocumentProfile:
 
     def extraction_guidance(self) -> str:
         return (
-            "SRD 5.2.1 (5E compatible) CLASS PROGRESSION:\n"
-            'When an excerpt defines a playable class, create its `template` with kind "class" '
-            "and include a `progression` object:\n"
-            "{\n"
-            '  "hit_die": 8,\n'
-            '  "saves": ["con", "int"],\n'
-            '  "casting": "half",\n'
-            '  "ability": "int",\n'
-            '  "slot_table": "half",\n'
-            '  "prepares_from_list": true,\n'
-            '  "subclass_level": 3,\n'
-            '  "asi_levels": [4, 8, 12, 16, 19],\n'
-            '  "fighting_style_levels": [],\n'
-            '  "expertise_levels": [],\n'
-            '  "cantrips": [20 whole numbers by class level],\n'
-            '  "spells": [20 whole numbers by class level],\n'
-            '  "primary": ["int"],\n'
-            '  "primary_any": false,\n'
-            '  "multiclass_armor": ["light", "medium", "shield"],\n'
-            '  "multiclass_skills": 0,\n'
-            '  "multiclass_tools": ["Thieves\' Tools", "Tinker\'s Tools"],\n'
-            '  "spell_list": {"0": ["Acid Splash", ...], "1": ["Cure Wounds", ...]},\n'
-            '  "subclasses": ["doc-feature-alchemist", ...]\n'
-            "}\n"
-            '- `casting` and `slot_table` are "none", "full", "half", or "pact". '
-            '`ability` is the spellcasting ability id (int, wis, cha, ...) or "".\n'
-            "- `cantrips` and `spells` are 20 entries from the class Features table: cantrips "
-            "known and spells known (or prepared spells when `prepares_from_list` is true) at "
-            "each class level; use 0 where none. `saves` names the two saving-throw abilities "
-            "using stat ids.\n"
-            '- `spell_list` maps spell level ("0" for cantrips) to the spell names printed in '
-            "the source; include every spell level heading the excerpt shows (0 through 5), "
-            "reading the whole excerpt because the source may print spell levels in two "
-            "columns. A later level heading can appear beside an earlier level's spell rows or "
-            "beside unrelated column text, so scan every level heading instead of stopping at "
-            "the first column break. `subclasses` lists the doc-... ids of the class's "
-            "subclass marker features that you output.\n"
-            "- If the excerpt contains a new spell stat block that belongs to the class list "
-            '(for example a new level 2 spell), create a feature with feature_type "spell", '
-            'id "doc-spell-<name>", tag equal to its school, rank equal to its spell level, '
-            "and its full rules in `description`, so the class spell list can reference it.\n"
-            "- Set the class template's `stats` from the hit die (`hp` = hit_die - 1, "
-            "`attack_bonus` = 1) and its `counters` from the class's level-1 table: `hit_dice`: 1, "
-            "any `slot_N` counts, `cantrip_picks`, `spell_picks`, and resource counters from valid "
-            "counter ids.\n"
-            "- Create the class's level-1 feature definitions (for example Spellcasting, Tinker's "
-            'Magic, Armor Training) with feature_type "trait", tag "class:<class-name-slug>", '
-            "rank 1, and list their ids in the template's `features`. Put `armor_training`, "
-            "`weapon_training`, and `tool_training` arrays on the training feature (for example "
-            'armor_training ["light", "medium", "shield"], weapon_training ["simple"]).\n'
-            "- Give every higher-level class feature the same class tag and its class level from "
-            'the Features table as `rank`. Give a subclass marker feature tag "subclass" and rank '
-            "equal to the subclass level; give its subclass features tag "
-            '"subclass:<subclass-name-slug>" (for example "subclass:battle-smith") and rank '
-            "equal to the level that grants each one.\n"
-            "- For class skill choices, create a `table` whose options are valid skill ids and a "
-            'template `skill_picks` entry using that table id (for example id "class_skills", '
-            'count 2, table "<table-id>", max_level 2). Do not also add that pick table or '
-            "any description/reference table (such as Magic Item Plans) to the template's "
-            "`tables`; `tables` is only for tables the player chooses a value from at "
-            "creation.\n"
-            "- Put starting equipment in the template's `grant.options` as choices with id, "
-            "label, items, equip, and silver, using catalogue item names. Money is in silver "
-            "with 1 GP = 10 silver (so 16 GP = 160).\n"
+            "SRD 5.2.1 (5E compatible) EXTRACTION WORKFLOW:\n"
+            "- A playable class is a `template` with kind `class`, its `progression` object, "
+            "and references to its feature definitions. The accepted progression fields, "
+            "choices, and meanings are documented inline under `progression` in TEMPLATE GUIDE; "
+            "fill the ones the excerpt prints and omit unknown ones.\n"
+            "- Extract the level-1 class features (Spellcasting, training, and so on), every "
+            "higher-level class feature, and subclass markers/features. Feature tags, ranks, "
+            "and training arrays are documented inline under FEATURE GUIDE. Read the Core "
+            "Traits table as well as the level features so printed training is not lost.\n"
+            "- Subclass always-prepared spell tables use `learn_spells_by_level` as documented "
+            "inline under FEATURE GUIDE; include every row, not only the level-3 row.\n"
+            "- When a new spell's stat block is printed, create a `feature` with feature_type "
+            "`spell`, id `doc-spell-<name>`, its school as `tag`, and its spell level as `rank`, "
+            "so class and subclass spell lists can reference it.\n"
+            "- Extract backgrounds completely: template kind `background`, skill choices, saved "
+            "skills, tool training on a referenced feature, origin feat or feat pick, and "
+            "starting equipment. Do not return a bare background shell or a feat that is only "
+            "named without its description.\n"
             "- Output the class template and its features first, before any equipment or "
-            "magic-item tables. Write `saves` and `ability` as lowercase stat ids (such as "
-            '["con", "int"]), never as a sentence.\n'
-            "- If this excerpt shows only part of a class (for example its spell list or subclass "
-            "table), still output a template with the class's kind and name and the progression "
-            "fields you can read; templates with the same name and kind are merged."
+            "magic-item tables. If an excerpt shows only part of an option, still output the "
+            "fields you can read; only the extractor merges same-named template fragments."
         )
+
+    def guide_fields(
+        self, kind: str, fields: Sequence[GuideField]
+    ) -> tuple[GuideField, ...]:
+        """Annotate generic guide fields with D&D meanings inline in the extraction prompt."""
+        overlays = _DND_FIELD_OVERLAYS.get(kind.casefold(), {})
+        result: list[GuideField] = []
+        for item in fields:
+            changes = overlays.get(item.name)
+            if changes:
+                result.append(replace(item, **changes))
+            else:
+                result.append(item)
+        return tuple(result)
+
+    def normalize_feature(self, data: Mapping[str, Any]) -> dict[str, Any]:
+        """Infer and clean D&D training arrays and level-keyed spell grants on a feature."""
+        feature = dict(data)
+        name = str(feature.get("name") or "")
+        description = str(feature.get("description") or "")
+        for key, kind, infer in (
+            ("armor_training", "armor", _document_armor_training),
+            ("weapon_training", "weapon", _document_weapon_training),
+            ("tool_training", "tool", _document_tool_training),
+        ):
+            raw = feature.get(key)
+            if raw in (None, "", [], ()):
+                inferred = infer(description, name)
+                if inferred:
+                    feature[key] = inferred
+                else:
+                    feature.pop(key, None)
+            else:
+                cleaned = _document_training_list(raw, kind)
+                if cleaned:
+                    feature[key] = cleaned
+                else:
+                    feature.pop(key, None)
+        if "learn_spells" in feature:
+            raw = feature.get("learn_spells")
+            if isinstance(raw, str):
+                spells = [raw.strip()] if raw.strip() else []
+            elif isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+                spells = [str(item).strip() for item in raw if str(item).strip()]
+            else:
+                spells = []
+            if spells:
+                feature["learn_spells"] = list(dict.fromkeys(spells))
+            else:
+                feature.pop("learn_spells", None)
+        if "learn_spells_by_level" in feature:
+            by_level = _document_spells_by_level(feature.get("learn_spells_by_level"))
+            if by_level:
+                feature["learn_spells_by_level"] = by_level
+                feature["always_prepared"] = True
+            else:
+                feature.pop("learn_spells_by_level", None)
+        return feature
+
+    def normalize_candidates(
+        self, definitions: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Remove class-feature counter effects that duplicate template starting counters."""
+        result = [dict(item) for item in definitions if isinstance(item, Mapping)]
+        by_id = {
+            str(item.get("id")): item
+            for item in result
+            if str(item.get("type", "")) == "feature"
+        }
+        for template in result:
+            if str(template.get("type", "")) != "template":
+                continue
+            if str(template.get("kind", "")).casefold() != "class":
+                continue
+            counters = template.get("counters")
+            if not isinstance(counters, Mapping):
+                continue
+            counters = dict(counters)
+            changed_counters = False
+            for ref in template.get("features", []) or []:
+                feature_id = (
+                    ref if isinstance(ref, str) else ref.get("feature") if isinstance(ref, Mapping) else ""
+                )
+                feature = by_id.get(str(feature_id))
+                if feature is None:
+                    continue
+                effects = feature.get("effects")
+                if not isinstance(effects, list):
+                    continue
+                kept: list[Any] = []
+                changed = False
+                for effect in effects:
+                    if isinstance(effect, Mapping) and effect.get("op") == "counter":
+                        counter = str(effect.get("id") or "")
+                        current = counters.get(counter)
+                        if isinstance(current, int) and not isinstance(current, bool) and current > 0:
+                            delta = effect.get("delta")
+                            if isinstance(delta, int) and not isinstance(delta, bool) and delta > current:
+                                counters[counter] = delta
+                                changed_counters = True
+                            changed = True
+                            continue
+                    kept.append(effect)
+                if changed:
+                    if kept:
+                        feature["effects"] = kept
+                    else:
+                        feature.pop("effects", None)
+            if changed_counters:
+                template["counters"] = counters
+        return result
+
+    def review_candidates(
+        self, definitions: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Find printed D&D details that sit in prose but are missing from structured fields."""
+        items = [dict(item) for item in definitions if isinstance(item, Mapping)]
+        features = {
+            str(item.get("id")): item
+            for item in items
+            if str(item.get("type", "")) == "feature"
+        }
+        issues: list[dict[str, Any]] = []
+
+        def add(definition: Mapping[str, Any], problem: str, topic: str) -> None:
+            ident = str(definition.get("id") or definition.get("name") or "")
+            if any(
+                item["problem"].startswith(f"[{topic}]")
+                and str(item["definition"].get("id") or item["definition"].get("name") or "")
+                == ident
+                for item in issues
+            ):
+                return
+            issues.append({"definition": dict(definition), "problem": f"[{topic}] {problem}"})
+
+        def snippet(texts: Sequence[str], keyword: str) -> str:
+            for unit in texts:
+                lower = unit.casefold()
+                at = lower.find(keyword)
+                if at >= 0:
+                    return " ".join(unit[max(0, at - 160) : at + 340].split())
+            return ""
+
+        class_templates = [
+            item
+            for item in items
+            if str(item.get("type", "")) == "template"
+            and str(item.get("kind", "")).casefold() == "class"
+        ]
+        single_class = len(class_templates) == 1
+        for template in class_templates:
+            refs: list[dict[str, Any]] = []
+            for ref in template.get("features", []) or []:
+                feature_id = (
+                    ref if isinstance(ref, str) else ref.get("feature") if isinstance(ref, Mapping) else ""
+                )
+                feature = features.get(str(feature_id))
+                if feature is not None:
+                    refs.append(feature)
+            texts = [
+                f"{template.get('name', '')} {template.get('description', '')}",
+                *[
+                    f"{feature.get('name', '')} {feature.get('description', '')}"
+                    for feature in refs
+                ],
+            ]
+            lowered = tuple(text.casefold() for text in texts)
+
+            def mentioned(noun: str, units: tuple[str, ...] = lowered) -> bool:
+                return any(
+                    noun in unit and ("train" in unit or "proficien" in unit)
+                    for unit in units
+                )
+
+            training_target = next(
+                (
+                    feature
+                    for feature in refs
+                    if "train" in str(feature.get("name", "")).casefold()
+                    or "proficien" in str(feature.get("name", "")).casefold()
+                ),
+                template,
+            )
+            if not any(feature.get("armor_training") for feature in refs) and mentioned(
+                "armor"
+            ):
+                add(
+                    training_target,
+                    "Class text mentions armor training but no class feature has an "
+                    "`armor_training` array. Return the corrected class training feature "
+                    "(and the class template if its feature list needs it) with lowercase "
+                    "`armor_training` values from light, medium, heavy, shield. Printed text: "
+                    + snippet(texts, "armor"),
+                    "training",
+                )
+            if not any(feature.get("weapon_training") for feature in refs) and mentioned(
+                "weapon"
+            ):
+                add(
+                    training_target,
+                    "Class text mentions weapon proficiency or training but no class feature has "
+                    "a `weapon_training` array. Return the corrected class training feature "
+                    "(and the class template if its feature list needs it) with lowercase "
+                    "`weapon_training` values simple and/or martial. Printed text: "
+                    + snippet(texts, "weapon"),
+                    "training",
+                )
+            if not any(feature.get("tool_training") for feature in refs) and mentioned("tool"):
+                add(
+                    training_target,
+                    "Class text mentions tool proficiency or training but no class feature has "
+                    "a `tool_training` array. Return the corrected class training feature "
+                    "(and the class template if its feature list needs it) with the printed "
+                    "tool names in `tool_training`. Printed text: " + snippet(texts, "tool"),
+                    "training",
+                )
+
+            progression = template.get("progression")
+            if isinstance(progression, Mapping):
+                casting = str(
+                    progression.get("slot_table") or progression.get("casting") or "none"
+                ).casefold()
+                spell_list = progression.get("spell_list")
+                if casting != "none" and (
+                    not isinstance(spell_list, Mapping)
+                    or not any(
+                        isinstance(spells, Sequence)
+                        and not isinstance(spells, (str, bytes))
+                        and spells
+                        for spells in spell_list.values()
+                    )
+                ):
+                    add(
+                        template,
+                        "Class casting is "
+                        f"`{casting}` but progression.spell_list is missing or empty. Read "
+                        "every printed spell-level heading in the source excerpt (levels 0-5, "
+                        "including two-column layouts and non-SRD spells) and return the "
+                        "complete corrected class template with progression.spell_list "
+                        'mapping level strings to spell names (e.g. {"0": ["Acid Splash"], '
+                        '"1": ["Cure Wounds", "Grease"]}).',
+                        "spell-list",
+                    )
+                marker_ids = [
+                    str(feature.get("id"))
+                    for feature in features.values()
+                    if str(feature.get("tag", "")).strip().casefold() == "subclass"
+                    and not name_key(str(feature.get("name", ""))).endswith(" subclass")
+                    and (
+                        single_class
+                        or name_key(str(template.get("name", "")))
+                        in name_key(
+                            f"{feature.get('name', '')} {feature.get('description', '')}"
+                        )
+                    )
+                ]
+                listed_subclasses = progression.get("subclasses")
+                if marker_ids and (
+                    not isinstance(listed_subclasses, Sequence)
+                    or isinstance(listed_subclasses, (str, bytes))
+                    or not listed_subclasses
+                ):
+                    add(
+                        template,
+                        "Class has subclass marker features but progression.subclasses is "
+                        "empty. Return the complete corrected class template with "
+                        f"progression.subclasses set to: {json.dumps(marker_ids)}.",
+                        "subclass-list",
+                    )
+
+        subclass_features = [
+            feature
+            for feature in features.values()
+            if str(feature.get("tag", "")).strip().casefold().startswith("subclass")
+        ]
+        for feature in subclass_features:
+            text = f"{feature.get('name', '')} {feature.get('description', '')}"
+            if not _always_prepared_text(text):
+                continue
+            tag = str(feature.get("tag", "")).strip().casefold()
+            suffix = tag.split(":", 1)[1].strip() if ":" in tag else ""
+            wanted = _slug(suffix or str(feature.get("name", "")))
+            related = [feature]
+            for other in features.values():
+                if other is feature:
+                    continue
+                other_tag = str(other.get("tag", "")).strip().casefold()
+                other_name = _slug(str(other.get("name", "")))
+                if other_tag == tag and tag and tag != "subclass":
+                    related.append(other)
+                elif other_tag.startswith("subclass:"):
+                    other_suffix = other_tag.split(":", 1)[1].strip()
+                    matches_group = _slug(other_suffix) == wanted
+                    matches_marker = tag == "subclass" and _slug(other_suffix) == _slug(
+                        str(feature.get("name", ""))
+                    )
+                    if matches_group or matches_marker:
+                        related.append(other)
+                elif other_tag == "subclass" and (
+                    (suffix and other_name == _slug(suffix))
+                    or (tag == "subclass" and other_name == wanted)
+                ):
+                    related.append(other)
+            if any(
+                other.get("learn_spells_by_level")
+                or (other.get("always_prepared") and other.get("learn_spells"))
+                for other in related
+            ):
+                continue
+            add(
+                feature,
+                "Subclass text describes an always-prepared spell table but the subclass "
+                "feature has no structured spell grant. Add `learn_spells_by_level` mapping "
+                'class level strings to spell names (for example {"3": ["Magic Missile", '
+                '"Thunderwave"], "5": [...]}) and `always_prepared: true` to this feature (or '
+                "its subclass marker), and create `doc-spell-...` definitions for any new "
+                "spells whose stat blocks are printed. Printed text: " + snippet([text], "spell"),
+                "subclass-spells",
+            )
+        return issues
 
     def normalize_template(self, data: Mapping[str, Any]) -> dict[str, Any]:
         """Fill a class template's level-1 counters from its extracted progression."""
@@ -2651,6 +3384,7 @@ def damage_taken(
                 score=dc,
                 passed=passed,
                 cause=f"concentration ({label})",
+                bonus=bonus,
             ),
         )
         record(
@@ -2880,6 +3614,7 @@ def roll_save(
                 passed=passed,
                 cause=cause,
                 automatic=auto_fail,
+                bonus=bonus,
             ),
         )
         record(
@@ -4633,6 +5368,71 @@ def _consume_supply(hc: HookContext, character: Any, names: Sequence[str]) -> bo
     return False
 
 
+def _pack_initial_supplies(held: Any) -> dict[str, int] | None:
+    """The food and water days a pack description says it contains, or None for other items."""
+    name = str(getattr(held, "name", "") or "")
+    if "pack" not in name.casefold():
+        return None
+    text = f"{name}\n{getattr(held, 'text', '') or ''}"
+    match = _PACK_RATIONS.search(text)
+    if match is None:
+        return None
+    food = int(match.group(1) or match.group(2) or 0)
+    if food < 1:
+        return None
+    water = _PACK_WATERSKIN_USES if _PACK_WATERSKIN.search(text) else 0
+    return {"food": food, "water": water}
+
+
+def _consume_pack_supply(
+    hc: HookContext,
+    character: Any,
+    *,
+    fed: bool,
+    watered: bool,
+) -> tuple[bool, bool]:
+    """Spend food or water from a carried starting pack when no standalone item was used."""
+    if fed and watered:
+        return fed, watered
+    raw = character.marks.get(PACK_SUPPLIES_MARK)
+    supplies: dict[str, Any] = dict(raw) if isinstance(raw, Mapping) else {}
+    changed = False
+    refs: set[str] = set()
+    for held in character.items:
+        initial = _pack_initial_supplies(held)
+        if initial is None:
+            continue
+        key = str(getattr(held, "ref", "") or held.name)
+        refs.add(key)
+        entry = supplies.get(key)
+        if not isinstance(entry, Mapping):
+            entry = initial
+        food = max(0, int(entry.get("food", 0) or 0))
+        water = max(0, int(entry.get("water", 0) or 0))
+        if not fed and food > 0:
+            food -= 1
+            fed = True
+            changed = True
+        if not watered and water > 0:
+            water -= 1
+            watered = True
+            changed = True
+        supplies[key] = {"food": food, "water": water, "name": str(held.name)}
+    stale = set(supplies) - refs
+    if stale:
+        for key in stale:
+            supplies.pop(key, None)
+        changed = True
+    if changed:
+        hc.set_mark(
+            character.name,
+            PACK_SUPPLIES_MARK,
+            supplies,
+            f"{character.name} uses supplies from a carried pack.",
+        )
+    return fed, watered
+
+
 def before_rest(hc: HookContext, length: str, start: int, hours_per_part: int) -> None:
     """Spend a day's food and water from each party member's pack on a long rest, and mark
     hunger or thirst when the pack cannot cover it. Survival needs off, or a rest a host
@@ -4656,6 +5456,7 @@ def before_rest(hc: HookContext, length: str, start: int, hours_per_part: int) -
     for character in party:
         fed = _consume_supply(hc, character, food_names)
         watered = _consume_supply(hc, character, water_names)
+        fed, watered = _consume_pack_supply(hc, character, fed=fed, watered=watered)
         for kind, mark, ok in (
             ("food", SURVIVAL_FOOD_MARK, fed),
             ("water", SURVIVAL_WATER_MARK, watered),

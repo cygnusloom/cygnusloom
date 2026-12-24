@@ -52,6 +52,7 @@ class DocumentJob:
     detail: str = ""
     added: int = 0
     skipped: int = 0
+    repaired: int = 0
     failed: int = 0
     topics: int = 0
     options: int = 0
@@ -80,6 +81,7 @@ class DocumentJob:
                 "detail": self.detail,
                 "added": self.added,
                 "skipped": self.skipped,
+                "repaired": self.repaired,
                 "failed": self.failed,
                 "topics": self.topics,
                 "options": self.options,
@@ -162,6 +164,7 @@ class DocumentJob:
                 detail="",
                 added=len(result.added),
                 skipped=result.skipped,
+                repaired=len(result.repaired),
                 failed=len(result.failed),
                 topics=len(result.index.entries),
                 options=len(result.index.options),

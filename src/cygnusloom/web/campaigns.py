@@ -3096,6 +3096,7 @@ def _document_views(
         detail = ""
         added = 0
         skipped = summary.skipped
+        repaired_options = summary.repaired
         failed_options = summary.failed
         topics = summary.topics
         options = summary.options
@@ -3111,6 +3112,7 @@ def _document_views(
             detail = str(snapshot.get("detail") or "")
             added = int(snapshot.get("added") or 0)
             skipped = int(snapshot.get("skipped") or 0)
+            repaired_options = int(snapshot.get("repaired") or 0)
             failed_options = int(snapshot.get("failed") or 0)
             topics = int(snapshot.get("topics") or topics)
             options = int(snapshot.get("options") or options)
@@ -3121,6 +3123,7 @@ def _document_views(
             if job_status == "done" and snapshot is not None:
                 added = int(snapshot.get("added") or 0)
                 skipped = int(snapshot.get("skipped") or 0)
+                repaired_options = int(snapshot.get("repaired") or 0)
                 failed_options = int(snapshot.get("failed") or 0)
                 topics = int(snapshot.get("topics") or topics)
                 options = int(snapshot.get("options") or options)
@@ -3144,6 +3147,7 @@ def _document_views(
                 "options": options,
                 "added": added,
                 "skipped": skipped,
+                "repaired_options": repaired_options,
                 "failed_options": failed_options,
                 "status": status,
                 "stage": stage,

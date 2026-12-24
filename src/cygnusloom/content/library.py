@@ -4849,6 +4849,7 @@ CHARACTER_DEFINITION_KEYS: Mapping[str, frozenset[str]] = {
             "weapon_damage_reroll",
             "turn_resource",
             "learn_spells",
+            "learn_spells_by_level",
             "always_prepared",
             "free_cast",
             "requires_feature",
