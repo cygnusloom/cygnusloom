@@ -1,8 +1,8 @@
 [
-  {
-    "type": "rule_data",
-    "id": "document_profile",
-    "python_module": "dnd_srd_2024",
-    "configure": "configure_document_profile"
-  }
+    {
+        "type": "rule_data",
+        "id": "document_profile",
+        "python_module": "dnd_srd_2024",
+        "configure": "configure_document_profile"
+    }
 ]

@@ -296,9 +296,7 @@ def import_campaign(
                 db.add(row)
         db.flush()
         for document_name, prepared, index_data in source_documents:
-            documents_service.store_document(
-                db, campaign.id, prepared, document_name, index_data
-            )
+            documents_service.store_document(db, campaign.id, prepared, document_name, index_data)
         state = None
         if not opaque:
             try:

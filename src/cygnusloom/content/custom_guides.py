@@ -309,8 +309,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "step",
                 "string",
-                "`state` (default), `narration`, or `all`: which GM step receives the "
-                "prompt.",
+                "`state` (default), `narration`, or `all`: which GM step receives the prompt.",
             ),
             _opt(
                 "opening_only",
@@ -320,8 +319,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "unwritten_only",
                 "boolean",
-                "When true, include the prompt only when the campaign has no published "
-                "world.",
+                "When true, include the prompt only when the campaign has no published world.",
             ),
             _opt(
                 "supersedes",
@@ -496,9 +494,9 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
         },
         [
             "A choice that increases named stats is a supporting feature with `picks`: "
-            "`[{\"id\": \"scores\", \"kind\": \"stat\", \"label\": \"Stats\", "
-            "\"grant\": \"score\", \"amount\": 1, \"count\": 3, \"max_value\": 20, "
-            "\"choices\": [stat ids], \"patterns\": [[1, 1, 1], [2, 1]]}]`; reference that "
+            '`[{"id": "scores", "kind": "stat", "label": "Stats", '
+            '"grant": "score", "amount": 1, "count": 3, "max_value": 20, '
+            '"choices": [stat ids], "patterns": [[1, 1, 1], [2, 1]]}]`; reference that '
             "feature from the template. Use the stat ids, value range, and allocation "
             "patterns this rule set defines.",
             "`effects` are creation-time ops, not the generic effect ops: `stat` (`id`, "
@@ -546,20 +544,20 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "features",
                 "object[]",
-                "Features the option grants: feature ids, or objects `{\"feature\": id, "
-                "\"choices\": {...}}` fixing that feature's picks. Every feature id must "
+                'Features the option grants: feature ids, or objects `{"feature": id, '
+                '"choices": {...}}` fixing that feature\'s picks. Every feature id must '
                 "exist in the effective rule set.",
             ),
             _opt(
                 "items",
                 "object[]",
                 "Extra items granted at creation, each a catalogue item name or id or "
-                "`{\"item\": name, \"quantity\": 1}`.",
+                '`{"item": name, "quantity": 1}`.',
             ),
             _opt(
                 "stats",
                 "object",
-                "Starting stat bonuses by stat id, such as `{\"str\": 1}`.",
+                'Starting stat bonuses by stat id, such as `{"str": 1}`.',
             ),
             _opt(
                 "counters",
@@ -570,7 +568,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                 "skills",
                 "object",
                 "Skill levels added by skill id, each 1 or more, such as "
-                "`{\"insight\": 1}`; every skill must exist in the rule set.",
+                '`{"insight": 1}`; every skill must exist in the rule set.',
             ),
             _opt(
                 "skill_picks",
@@ -658,7 +656,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "grant": {
                 "items": ["Carpenter's Tools"],
                 "options": [
-                    {"id": "a", "label": "A: tools and 8 gp", "items": ["Carpenter's Tools"], "silver": 80},
+                    {
+                        "id": "a",
+                        "label": "A: tools and 8 gp",
+                        "items": ["Carpenter's Tools"],
+                        "silver": 80,
+                    },
                     {"id": "b", "label": "B: 50 gp", "silver": 500},
                 ],
             },
@@ -692,8 +695,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "size",
                 "string",
-                "Item size id the rule set defines (`normal` is common); defaults to "
-                "`normal`.",
+                "Item size id the rule set defines (`normal` is common); defaults to `normal`.",
             ),
             _opt(
                 "uses",
@@ -717,14 +719,12 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "mastery",
                 "string",
-                "Optional weapon mastery property name when this rule set uses weapon "
-                "masteries.",
+                "Optional weapon mastery property name when this rule set uses weapon masteries.",
             ),
             _opt(
                 "weapon_category",
                 "string",
-                "Weapon category name in this rule set, or empty when categories are not "
-                "used.",
+                "Weapon category name in this rule set, or empty when categories are not used.",
             ),
             _opt(
                 "weapon_properties",
@@ -823,8 +823,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "currency",
                 "boolean",
-                "True for a coin item; its amount is tracked as a count, not a carried "
-                "object.",
+                "True for a coin item; its amount is tracked as a count, not a carried object.",
             ),
             _opt("harm", "integer", "Fixed harm for PbtA-style weapons; 0 uses damage dice."),
             _opt("piercing", "boolean", "True when harm ignores armor."),
@@ -836,8 +835,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "rules",
                 "string[]",
-                "Ids of rules attached to the item; their text reaches the GM while it is "
-                "carried.",
+                "Ids of rules attached to the item; their text reaches the GM while it is carried.",
             ),
             _opt(
                 "icon",
@@ -920,7 +918,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "modifier_dice",
                 "object",
-                "Dice added to attack, check, or save rolls, such as `{\"attack\": \"1d4\"}`; "
+                'Dice added to attack, check, or save rolls, such as `{"attack": "1d4"}`; '
                 "a leading minus subtracts the roll.",
             ),
             _opt(
@@ -1142,7 +1140,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _req(
                 "rows",
                 "object[]",
-                'Rows covering the full range in order: objects `{roll, result, text?}` or '
+                "Rows covering the full range in order: objects `{roll, result, text?}` or "
                 'compact arrays `[roll, result]` / `[roll, result, text]`; `roll` is "4" or '
                 '"2-3".',
             ),
@@ -1186,8 +1184,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "role",
                 "string",
-                "`oracle` (default), `setting`, `site`, or `module`: when the table is "
-                "rolled.",
+                "`oracle` (default), `setting`, `site`, or `module`: when the table is rolled.",
             ),
             _opt(
                 "genres",
@@ -1198,8 +1195,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "source",
                 "string",
-                "Credit or source note for the entries; checked at load but not shown to "
-                "the GM.",
+                "Credit or source note for the entries; checked at load but not shown to the GM.",
             ),
         ],
         {
@@ -1372,14 +1368,13 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "slots",
                 "object",
-                "Map of vehicle_slot id to count, for example `{\"cabin\": 1, "
-                "\"hold\": 2}`.",
+                'Map of vehicle_slot id to count, for example `{"cabin": 1, "hold": 2}`.',
             ),
             _opt(
                 "layout",
                 "object[]",
                 "Rows of equal width naming fixed parts (wheel, frame, engine, seat, "
-                "windshield), slot ids, or null/\"\" for open space.",
+                'windshield), slot ids, or null/"" for open space.',
             ),
             _opt(
                 "km_per_fuel",
@@ -1458,8 +1453,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "type": "vehicle_fault",
             "id": "custom-clogged-filter",
             "name": "Clogged Filter",
-            "description": "The engine coughs and drinks more fuel until the filter is "
-            "cleared.",
+            "description": "The engine coughs and drinks more fuel until the filter is cleared.",
             "blocks_travel": False,
             "wear_per_leg": 1,
             "fuel_per_leg": 1,
@@ -1693,8 +1687,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "set; `skill` must name a skill id.",
             "Inputs are consumed whether the check succeeds or fails; on success the output "
             "is granted with its `uses` and `condition`, and on failure `risk` is reported.",
-            "`difficulty` defaults to 8 and `hours` to 1; the maker must be carrying every "
-            "tool.",
+            "`difficulty` defaults to 8 and `hours` to 1; the maker must be carrying every tool.",
             "The example uses Hordes ids (`mechanics`, `flashlight`, `batteries`, `toolkit`); "
             "substitute ids from your campaign's rule set.",
         ],
@@ -1758,8 +1751,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             "type": "faction_asset",
             "id": "custom-lantern-spies",
             "label": "Lantern Spies",
-            "description": "Watchers on the harbour roofs report the movement of rival "
-            "crews.",
+            "description": "Watchers on the harbour roofs report the movement of rival crews.",
             "category": "cunning",
             "rating": 1,
             "cost": 2,
@@ -1888,9 +1880,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
                     "label": "7-9",
                     "min": 7,
                     "text": "You make it, but something strains.",
-                    "effects": [
-                        {"op": "note", "text": "The rigging groans under the strain."}
-                    ],
+                    "effects": [{"op": "note", "text": "The rigging groans under the strain."}],
                 },
                 {
                     "label": "6-",
@@ -1934,8 +1924,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "thresholds",
                 "object",
-                "Map of counter value (string key) to an effect list run when crossed "
-                "upward.",
+                "Map of counter value (string key) to an effect list run when crossed upward.",
             ),
         ],
         {
@@ -2177,8 +2166,7 @@ def list_text() -> str:
     lines.extend(
         [
             "",
-            "Use describe_content_type with a type name for its fields, notes, and JSON "
-            "example.",
+            "Use describe_content_type with a type name for its fields, notes, and JSON example.",
         ]
     )
     return "\n".join(lines)
@@ -2196,8 +2184,7 @@ EXCLUDED_TYPES: Mapping[str, str] = {
     # Rule-set schema and engine rules.
     "rule_set": "Declares a rule set and its capabilities; selected per campaign rather than "
     "created by the GM.",
-    "stat": "A character-schema stat; changing it alters every sheet and check in the rule "
-    "set.",
+    "stat": "A character-schema stat; changing it alters every sheet and check in the rule set.",
     "skill": "A character-schema skill; changing it alters progression and picks.",
     "character_field": "Schema for character creation and edit fields.",
     "campaign_field": "Schema for campaign options shown at creation and in settings.",

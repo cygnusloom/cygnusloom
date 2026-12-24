@@ -485,9 +485,7 @@ async def create(request: Request) -> Response:
                 open_source=True,
             )
         documents_service.discard_upload(upload_token)
-        _start_document_indexing(
-            request, campaign, [summary for summary, _price in added]
-        )
+        _start_document_indexing(request, campaign, [summary for summary, _price in added])
         charged = sum(price for _summary, price in added)
         characters = sum(summary.characters for summary, _price in added)
         names = ", ".join(summary.name for summary, _price in added)
@@ -1147,9 +1145,7 @@ async def submit_advancement(request: Request, campaign_id: int) -> Response:
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
-    world = custom_content.world_content_for_campaign(
-        library, campaign, state, rule_set=rule_set
-    )
+    world = custom_content.world_content_for_campaign(library, campaign, state, rule_set=rule_set)
     viewer_pc = state.player_character(user.id)
     requested = str(form.get("character", "")).strip()
     target = None
@@ -2181,9 +2177,7 @@ async def add_campaign_documents(request: Request, campaign_id: int) -> Response
     documents_service.discard_upload(upload_token)
     for summary, _price in added:
         documents_service.record_added(engine, campaign.id or campaign_id, summary)
-    _start_document_indexing(
-        request, campaign, [summary for summary, _price in added]
-    )
+    _start_document_indexing(request, campaign, [summary for summary, _price in added])
     names = ", ".join(summary.name for summary, _price in added)
     noun = "document" if len(added) == 1 else "documents"
     pronoun = "it" if len(added) == 1 else "them"
@@ -2208,17 +2202,11 @@ def campaign_document_status(request: Request, campaign_id: int) -> Response:
     summaries = documents_service.document_summaries(engine, campaign.id or campaign_id)
     if campaign.owner_id == user.id:
         _start_document_indexing(request, campaign, summaries)
-    return JSONResponse(
-        _document_payload(
-            summaries, request.app.state.document_jobs, campaign_id
-        )
-    )
+    return JSONResponse(_document_payload(summaries, request.app.state.document_jobs, campaign_id))
 
 
 @router.post("/{campaign_id}/documents/{document_id}/index")
-async def index_campaign_document(
-    request: Request, campaign_id: int, document_id: int
-) -> Response:
+async def index_campaign_document(request: Request, campaign_id: int, document_id: int) -> Response:
     """Retry automatic indexing for a source document whose index failed."""
     user = page_user(request)
     await verify_csrf(request)
@@ -2226,33 +2214,25 @@ async def index_campaign_document(
     registry = request.app.state.document_jobs
     try:
         campaign = get_owned_campaign(engine, user.id, campaign_id)
-        rows = documents_service.campaign_document_headers(
-            engine, campaign.id or campaign_id
-        )
+        rows = documents_service.campaign_document_headers(engine, campaign.id or campaign_id)
         row = next((item for item in rows if item.id == document_id), None)
         if row is None:
             raise InvalidInput("there is no such source document")
         snapshot = registry.snapshot(document_id)
         if snapshot is not None and snapshot.get("status") in ("queued", "working"):
             _flash(request, f"{row.name} is already being indexed.")
-            return RedirectResponse(
-                f"/campaigns/{campaign_id}#view-settings", status_code=303
-            )
+            return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
         summary = next(
             (
                 item
-                for item in documents_service.document_summaries(
-                    engine, campaign.id or campaign_id
-                )
+                for item in documents_service.document_summaries(engine, campaign.id or campaign_id)
                 if item.id == document_id
             ),
             None,
         )
         if summary is not None and summary.indexed:
             _flash(request, f"{row.name} is already indexed.")
-            return RedirectResponse(
-                f"/campaigns/{campaign_id}#view-settings", status_code=303
-            )
+            return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
         documents_service.clear_document_index(engine, document_id)
         started = registry.start(
             engine,
@@ -2274,7 +2254,9 @@ async def index_campaign_document(
 
 
 @router.post("/{campaign_id}/documents/{document_id}/remove")
-async def remove_campaign_document(request: Request, campaign_id: int, document_id: int) -> Response:
+async def remove_campaign_document(
+    request: Request, campaign_id: int, document_id: int
+) -> Response:
     """Remove one source document from a campaign the owner controls."""
     user = page_user(request)
     await verify_csrf(request)
@@ -2285,7 +2267,10 @@ async def remove_campaign_document(request: Request, campaign_id: int, document_
     except InvalidInput as exc:
         return _campaign_page(request, user, campaign_id, 400, str(exc))
     documents_service.record_removed(engine, campaign.id or campaign_id, summary)
-    _flash(request, f"Removed source document {summary.name}. The GM will stop using it from the next reply.")
+    _flash(
+        request,
+        f"Removed source document {summary.name}. The GM will stop using it from the next reply.",
+    )
     return RedirectResponse(f"/campaigns/{campaign_id}#view-settings", status_code=303)
 
 
@@ -2363,9 +2348,7 @@ async def grant_debug_advancement(request: Request, campaign_id: int) -> Respons
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
-    world = custom_content.world_content_for_campaign(
-        library, campaign, state, rule_set=rule_set
-    )
+    world = custom_content.world_content_for_campaign(library, campaign, state, rule_set=rule_set)
     raw = form_text(form, "amount").strip()
     try:
         amount = int(raw) if raw else 0
@@ -2950,9 +2933,7 @@ def _advancement_page(
         return _campaign_page(
             request, user, campaign_id, 400, "that rule set is no longer available"
         )
-    world = custom_content.world_content_for_campaign(
-        library, campaign, state, rule_set=rule_set
-    )
+    world = custom_content.world_content_for_campaign(library, campaign, state, rule_set=rule_set)
     try:
         pages = level_up_service.pages_for_player(engine, campaign.id, rule_set, world, user.id)
     except InvalidInput as exc:
@@ -3067,9 +3048,7 @@ def _document_views(
             status = "failed"
             stage = "Could not index"
             error = str(
-                (snapshot.get("error") if snapshot else "")
-                or summary.error
-                or "indexing failed"
+                (snapshot.get("error") if snapshot else "") or summary.error or "indexing failed"
             )
         views.append(
             {
@@ -3220,9 +3199,7 @@ def _campaign_page(
     source_documents = documents_service.document_summaries(engine, campaign.id)
     if is_owner:
         _start_document_indexing(request, campaign, source_documents)
-    document_views = _document_views(
-        source_documents, request.app.state.document_jobs
-    )
+    document_views = _document_views(source_documents, request.app.state.document_jobs)
     members = list_members(engine, campaign.id, world.state)
     invites = list_invites(engine, campaign.id) if is_owner else []
     removed_members = list_removed_members(engine, campaign.id, world.state) if is_owner else []
@@ -3398,9 +3375,7 @@ def _campaign_page(
     messages = list_messages(engine, campaign.id)
     transcript = campaign_transcript(engine, user.id, campaign.id)
     world_content = (
-        custom_content.world_content_for_campaign(
-            library, campaign, world.state, rule_set=rule_set
-        )
+        custom_content.world_content_for_campaign(library, campaign, world.state, rule_set=rule_set)
         if rule_set is not None
         else library.world_content_for(world_template, campaign.rule_set)
     )
@@ -3439,9 +3414,9 @@ def _campaign_page(
     credit_price = credit_service.model_price(engine, campaign.model)
     credit_balance = credit_service.balance(engine, campaign.owner_id)
     credits_exempt = credit_price <= 0 or credit_service.is_exempt(engine, settings, campaign)
-    document_pricing_label = documents_service.document_pricing(
-        engine, campaign.model
-    ).describe(credit_price)
+    document_pricing_label = documents_service.document_pricing(engine, campaign.model).describe(
+        credit_price
+    )
     custom_options = [
         {
             "type": str(data.get("type", "")),

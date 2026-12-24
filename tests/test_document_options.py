@@ -194,7 +194,9 @@ def _wait_for_index(
     raise AssertionError(f"document indexing did not finish: {payload}")
 
 
-def _state_index(app: FastAPI, campaign_id: int, document_id: int) -> documents_service.DocumentIndex:
+def _state_index(
+    app: FastAPI, campaign_id: int, document_id: int
+) -> documents_service.DocumentIndex:
     with Session(app.state.engine) as session:
         row = session.get(CampaignDocument, document_id)
         assert row is not None
@@ -277,9 +279,7 @@ def test_upload_indexes_document_and_adds_character_options_for_creation_and_lev
         campaign = session.get(Campaign, campaign_id)
         assert campaign is not None
         rules = custom_content.effective_rule_set(app.state.content, campaign, state)
-        world = custom_content.effective_world_content(
-            app.state.content, campaign, state, rules
-        )
+        world = custom_content.effective_world_content(app.state.content, campaign, state, rules)
     ctx = level_up.tool_context(app.state.engine, campaign_id, rules, world)
     tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
     for amount in (300, 600):
@@ -380,7 +380,8 @@ def test_a_document_with_no_options_is_indexed_without_a_separate_charge(
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
     text = (
         "# Introduction: How to Use a Monster\n\n"
-        "A monster entry explains statistics and tactics for the Game Master. " * 4
+        "A monster entry explains statistics and tactics for the Game Master. "
+        * 4
         + "\n# Appendix A: Animals\n\nA list of animals. "
     )
     _add_document(client, campaign_id, text)
@@ -850,11 +851,7 @@ def test_a_large_document_is_glanced_indexed_and_only_selected_excerpts_are_extr
     client = signed_in_client(client_factory)
     campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
     paragraphs = [
-        (
-            "EMBER KIT "
-            if index == 9
-            else f"FILLER SEGMENT {index} "
-        )
+        ("EMBER KIT " if index == 9 else f"FILLER SEGMENT {index} ")
         + ("quiet road and empty hills " * 400)
         for index in range(MAX_SCAN_CHUNKS + 1)
     ]
@@ -1055,12 +1052,8 @@ def _artificer_options() -> list[dict]:
                 "asi_levels": [4, 8, 12, 16, 19],
                 "fighting_style_levels": [],
                 "expertise_levels": [],
-                "cantrips": [
-                    2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4
-                ],
-                "spells": [
-                    2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14
-                ],
+                "cantrips": [2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4],
+                "spells": [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14],
                 "primary": ["int"],
                 "primary_any": False,
                 "multiclass_armor": ["light", "medium", "shield"],
@@ -1156,9 +1149,7 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
         campaign = session.get(Campaign, campaign_id)
         assert campaign is not None
         rules = custom_content.effective_rule_set(app.state.content, campaign, state)
-        world = custom_content.effective_world_content(
-            app.state.content, campaign, state, rules
-        )
+        world = custom_content.effective_world_content(app.state.content, campaign, state, rules)
     ctx = level_up.tool_context(app.state.engine, campaign_id, rules, world)
     tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
     tools.adjust_counter("Rook", "xp", 300)
@@ -1403,9 +1394,7 @@ def test_extraction_runs_with_bounded_concurrency_and_preserves_order(
                     ToolRequest(
                         id="extract",
                         name=TOOL_NAME,
-                        arguments=json.dumps(
-                            {"options": [{"definition": option}]}
-                        ),
+                        arguments=json.dumps({"options": [{"definition": option}]}),
                     ),
                 ),
             )

@@ -255,9 +255,7 @@ class CampaignDocument(SQLModel, table=True):
     credits: int = Field(default=0)
     text: str = Field(default="", sa_column=Column(Text, nullable=False))
     sections: str = Field(default="[]", sa_column=Column(Text, nullable=False))
-    index_data: str = Field(
-        default="", sa_column=Column(Text, nullable=False, server_default="")
-    )
+    index_data: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
     created_at: datetime = Field(default_factory=utcnow)
 
 

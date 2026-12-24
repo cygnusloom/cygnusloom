@@ -786,9 +786,7 @@ def test_a_new_campaign_can_store_multiple_sources(
         "# Marsh Creatures\n\nFen hags haunt the reeds with pale lanterns.\n\n"
         "## Fen Hag\n\nA fen hag speaks in a drowned voice and fears clean iron."
     )
-    response = _new_campaign_many(
-        client, [("adventure.md", adventure), ("bestiary.md", bestiary)]
-    )
+    response = _new_campaign_many(client, [("adventure.md", adventure), ("bestiary.md", bestiary)])
     campaign_id = _campaign_id(response)
     rows = _stored_documents(app, campaign_id)
     assert [row.name for row in rows] == ["adventure.md", "bestiary.md"]
@@ -978,9 +976,7 @@ def test_mid_game_document_changes_reach_the_next_gm_turn(
     assert "Treat added documents as canon from now on" in added_notice
 
     bestiary_id = next(
-        row.id
-        for row in _stored_documents(app, campaign_id)
-        if row.name == "bestiary.md"
+        row.id for row in _stored_documents(app, campaign_id) if row.name == "bestiary.md"
     )
     assert _remove_source(client, campaign_id, bestiary_id or 0).status_code == 303
     fake.calls.clear()

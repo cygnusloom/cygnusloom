@@ -5099,8 +5099,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
             found = state.by_ref(ref.strip())
             if found is None or found.kind_of not in {"character", "place"}:
                 raise InvalidInput(
-                    f"there is no character or place with ref {ref!r}; "
-                    "use find to get one"
+                    f"there is no character or place with ref {ref!r}; use find to get one"
                 )
             existing = state.named(wanted)
             if existing is not None and existing is not found:
@@ -5444,9 +5443,7 @@ class WorldTools(RecordToolsMixin, PlacesMixin, PeopleMixin, TravelMixin, Docume
         from cygnusloom.services import custom_content
 
         with session_scope(self.engine) as db:
-            return custom_content.grant_custom_feature(
-                db, self.campaign_id, character, feature
-            )
+            return custom_content.grant_custom_feature(db, self.campaign_id, character, feature)
 
     def lookup_index(self) -> dict[str, list[dict[str, Any]]]:
         with session_scope(self.engine) as db:

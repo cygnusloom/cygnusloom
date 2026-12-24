@@ -2123,8 +2123,7 @@ def load_feature(
         raise ContentError(f"{label}: 'casting_ability' must be a stat id")
     if casting_ability and stats and casting_ability not in stats:
         raise ContentError(
-            f"{label}: 'casting_ability' names no stat in this rule set "
-            f"({casting_ability!r})"
+            f"{label}: 'casting_ability' names no stat in this rule set ({casting_ability!r})"
         )
     flat_hp_bonus = data.get("flat_hp_bonus", 0)
     if isinstance(flat_hp_bonus, bool) or not isinstance(flat_hp_bonus, int) or flat_hp_bonus < 0:
@@ -2238,16 +2237,12 @@ def load_feature(
         or not isinstance(temporary_defense_bonus, int)
         or temporary_defense_bonus < 0
     ):
-        raise ContentError(
-            f"{label}: 'temporary_defense_bonus' must be a whole number, 0 or more"
-        )
+        raise ContentError(f"{label}: 'temporary_defense_bonus' must be a whole number, 0 or more")
     temporary_immunities = data.get("temporary_immunities", [])
     if not isinstance(temporary_immunities, list) or not all(
         isinstance(entry, str) and entry.strip() for entry in temporary_immunities
     ):
-        raise ContentError(
-            f"{label}: 'temporary_immunities' must be a list of damage source names"
-        )
+        raise ContentError(f"{label}: 'temporary_immunities' must be a list of damage source names")
     if len(set(temporary_immunities)) != len(temporary_immunities):
         raise ContentError(f"{label}: 'temporary_immunities' names a source more than once")
     temporary_hit_points = data.get("temporary_hit_points", "")
@@ -2411,9 +2406,7 @@ def load_item(
     if not isinstance(timer, str) or (timer and not timer.strip()):
         raise ContentError(f"{label}: 'timer' must be a timer definition id")
     use_effects = data.get("use_effects", [])
-    if not isinstance(use_effects, list) or not all(
-        isinstance(op, Mapping) for op in use_effects
-    ):
+    if not isinstance(use_effects, list) or not all(isinstance(op, Mapping) for op in use_effects):
         raise ContentError(f"{label}: 'use_effects' must be a list of effect objects")
     triggers = _raw_triggers(data.get("triggers", []), label)
     category = data.get("category", "")

@@ -218,9 +218,7 @@ class DocumentJobRegistry:
         if running is loop:
             job.start(loop, engine, library, providers, campaign)
         else:
-            loop.call_soon_threadsafe(
-                job.start, loop, engine, library, providers, campaign
-            )
+            loop.call_soon_threadsafe(job.start, loop, engine, library, providers, campaign)
         return job
 
     def ensure_many(
@@ -246,6 +244,5 @@ class DocumentJobRegistry:
         with self._lock:
             jobs = list(self._jobs.values())
         return any(
-            job.campaign_id == campaign_id and job.status in ("queued", "working")
-            for job in jobs
+            job.campaign_id == campaign_id and job.status in ("queued", "working") for job in jobs
         )

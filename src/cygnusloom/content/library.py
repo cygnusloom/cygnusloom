@@ -3226,9 +3226,7 @@ class ContentLibrary:
             if module.rule_set is not None:
                 if module.rule_set not in family:
                     continue
-            elif module.recommended_rule_sets and family.isdisjoint(
-                module.recommended_rule_sets
-            ):
+            elif module.recommended_rule_sets and family.isdisjoint(module.recommended_rule_sets):
                 continue
             offered.append(module)
         return tuple(offered)
@@ -3325,15 +3323,11 @@ class ContentLibrary:
                 return loaded[bundle.id]
             if bundle.id in loading:
                 chain = " -> ".join([*loading, bundle.id])
-                raise ContentError(
-                    f"{bundle.id}: base_rule_set cycle: {chain}"
-                )
+                raise ContentError(f"{bundle.id}: base_rule_set cycle: {chain}")
             loading.append(bundle.id)
             try:
                 head = _single(bundle.definitions, "rule_set", bundle.id)
-                base_id = _optional_text(
-                    head.data, "base_rule_set", f"{bundle.id}: rule_set"
-                )
+                base_id = _optional_text(head.data, "base_rule_set", f"{bundle.id}: rule_set")
                 base: RuleSet | None = None
                 if base_id is not None:
                     if base_id == CORE_RULE_SET:
@@ -3399,8 +3393,7 @@ class ContentLibrary:
         for rule_set in rule_sets.values():
             if rule_set.variant_of is not None and rule_set.variant_of not in rule_sets:
                 raise ContentError(
-                    f"{rule_set.id}: base_rule_set names unknown rule set "
-                    f"{rule_set.variant_of!r}"
+                    f"{rule_set.id}: base_rule_set names unknown rule set {rule_set.variant_of!r}"
                 )
             for world_id in rule_set.recommended_worlds:
                 world = worlds.get(world_id)
@@ -3464,20 +3457,14 @@ class ContentLibrary:
         return issues
 
 
-def _rule_set_family(
-    rule_sets: Mapping[str, RuleSet], rule_set: str
-) -> tuple[str, ...]:
+def _rule_set_family(rule_sets: Mapping[str, RuleSet], rule_set: str) -> tuple[str, ...]:
     """A rule set and the rule sets it derives from, nearest first. Stops on a cycle so
     validation can report the cycle instead of looping."""
     family: list[str] = []
     current = rule_sets.get(rule_set)
     while current is not None and current.id not in family:
         family.append(current.id)
-        current = (
-            rule_sets.get(current.variant_of)
-            if current.variant_of is not None
-            else None
-        )
+        current = rule_sets.get(current.variant_of) if current.variant_of is not None else None
     return tuple(family)
 
 
@@ -5844,9 +5831,7 @@ def _build_rule_set(
     )
     counter_ids = frozenset(counters)
     timers = _load_timers(definitions, character, stored_conditions, counter_ids, template)
-    triggers = _load_triggers(
-        definitions, character, stored_conditions, counter_ids, template
-    )
+    triggers = _load_triggers(definitions, character, stored_conditions, counter_ids, template)
     character = _validate_character_hooks(
         character, stored_conditions, counter_ids, timers, template
     )
@@ -8911,8 +8896,7 @@ def _check_trigger_when(value: object, on: str, label: str) -> Mapping[str, Any]
         values = expected if isinstance(expected, list) else [expected]
         if not values or not all(_trigger_scalar(item) for item in values):
             raise ContentError(
-                f"{label}: trigger filter {key!r} must be a scalar or a non-empty list "
-                "of scalars"
+                f"{label}: trigger filter {key!r} must be a scalar or a non-empty list of scalars"
             )
         result[key] = copy.deepcopy(expected)
     return result
@@ -9070,9 +9054,7 @@ def _validate_item_hooks(
                 counters=counters,
             )
         if item.timer and item.timer not in timers:
-            raise ContentError(
-                f"{template}: item {item.id!r} starts unknown timer {item.timer!r}"
-            )
+            raise ContentError(f"{template}: item {item.id!r} starts unknown timer {item.timer!r}")
         triggers = tuple(
             _trigger_from_data(
                 raw,
@@ -9099,9 +9081,7 @@ def _validate_character_hooks(
     features = _validate_feature_triggers(
         character.features, character, conditions, counters, template
     )
-    items = _validate_item_hooks(
-        character.items, character, conditions, counters, timers, template
-    )
+    items = _validate_item_hooks(character.items, character, conditions, counters, timers, template)
     return replace(character, features=features, items=items)
 
 
@@ -9491,9 +9471,7 @@ def _load_vehicle_faults(
     return faults
 
 
-def _load_vehicle_slots(
-    definitions: list[Definition], template: str
-) -> dict[str, VehicleSlot]:
+def _load_vehicle_slots(definitions: list[Definition], template: str) -> dict[str, VehicleSlot]:
     """The kinds of space a vehicle has, by id, which the vehicle panel draws as tiles."""
     slots: dict[str, VehicleSlot] = {}
     for d in definitions:
@@ -9616,9 +9594,7 @@ def _load_vehicles(
             },
             label,
         )
-        layout, layout_slots = _vehicle_layout(
-            d.data.get("layout"), label, vehicle_slots
-        )
+        layout, layout_slots = _vehicle_layout(d.data.get("layout"), label, vehicle_slots)
         slots = _slot_counts(d.data.get("slots"), label, vehicle_slots)
         if layout:
             # A kind the outline shows must match its capacity. A kind the outline does not
@@ -9649,9 +9625,7 @@ def _load_vehicles(
             noise=_whole(d.data, "noise", label, 0) if "noise" in d.data else 2,
             slots=slots,
             layout=layout,
-            km_per_fuel=(
-                _whole(d.data, "km_per_fuel", label, 0) if "km_per_fuel" in d.data else 0
-            ),
+            km_per_fuel=(_whole(d.data, "km_per_fuel", label, 0) if "km_per_fuel" in d.data else 0),
             travel_mode=_optional_text(d.data, "travel_mode", label) or "",
             icon=_definition_icon(d.data, label, "backpack"),
         )
@@ -9815,9 +9789,7 @@ def _load_improvements(
             adds_slots=_slot_counts(
                 d.data.get("adds_slots"), label, vehicle_slots, key="adds_slots"
             ),
-            adds_fuel=_whole(d.data, "adds_fuel", label, 0)
-            if "adds_fuel" in d.data
-            else 0,
+            adds_fuel=_whole(d.data, "adds_fuel", label, 0) if "adds_fuel" in d.data else 0,
             origin=_optional_text(d.data, "origin", label) or "",
             icon=_definition_icon(d.data, label, "campfire"),
         )

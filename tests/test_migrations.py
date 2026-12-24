@@ -297,8 +297,7 @@ def test_a_legacy_long_revision_id_is_rewritten(tmp_path, monkeypatch):
     assert "show_internal_thinking" in user_columns
     assert "campaign_document" in inspect(make_engine(url)).get_table_names()
     document_columns = {
-        column["name"]
-        for column in inspect(make_engine(url)).get_columns("campaign_document")
+        column["name"] for column in inspect(make_engine(url)).get_columns("campaign_document")
     }
     assert "index_data" in document_columns
 

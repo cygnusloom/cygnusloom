@@ -25,9 +25,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     with op.batch_alter_table("campaign_document") as batch:
-        batch.add_column(
-            sa.Column("index_data", sa.Text(), nullable=False, server_default="")
-        )
+        batch.add_column(sa.Column("index_data", sa.Text(), nullable=False, server_default=""))
 
 
 def downgrade() -> None:

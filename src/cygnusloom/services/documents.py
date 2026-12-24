@@ -1067,9 +1067,7 @@ def campaign_documents(engine: Engine, campaign_id: int) -> tuple[CampaignDocume
         return tuple(rows)
 
 
-def campaign_document_headers(
-    engine: Engine, campaign_id: int
-) -> tuple[DocumentHeader, ...]:
+def campaign_document_headers(engine: Engine, campaign_id: int) -> tuple[DocumentHeader, ...]:
     """The campaign's document metadata, oldest first, without loading any document text."""
     with session_scope(engine) as db:
         rows = db.execute(
@@ -1099,9 +1097,7 @@ def campaign_document_headers(
     )
 
 
-def _document_row(
-    engine: Engine, campaign_id: int, document_id: int
-) -> CampaignDocument | None:
+def _document_row(engine: Engine, campaign_id: int, document_id: int) -> CampaignDocument | None:
     with session_scope(engine) as db:
         row = db.get(CampaignDocument, document_id)
         if row is None or row.campaign_id != campaign_id:
@@ -1233,8 +1229,7 @@ def state_text(rows: Sequence[DocumentSummary | CampaignDocument]) -> str:
         "removed one. Do not invent a different setting around the documents. The players may "
         "know an adventure, so never reveal what they have not learned in play. Where a source "
         "and the world or rule set disagree, the source settles the story and the rule set "
-        "settles the rules.\n"
-        + listed
+        "settles the rules.\n" + listed
     )
 
 
@@ -1273,9 +1268,7 @@ class DocumentToolsMixin:
             if index.ready:
                 entry["summary"] = index.summary
                 entry["contents"] = list(index.contents)
-                entry["index"] = [
-                    item.as_dict() for item in index.entries[:LISTED_INDEX_ENTRIES]
-                ]
+                entry["index"] = [item.as_dict() for item in index.entries[:LISTED_INDEX_ENTRIES]]
                 entry["options"] = [dict(option) for option in index.options]
             if index.error:
                 entry["index_error"] = index.error
@@ -1343,10 +1336,7 @@ class DocumentToolsMixin:
         else:
             rows = campaign_documents(self.engine, self.campaign_id)
         phrase = wanted.casefold()
-        row_meta = {
-            (row.id or 0): (document_sections(row), document_index(row))
-            for row in rows
-        }
+        row_meta = {(row.id or 0): (document_sections(row), document_index(row)) for row in rows}
         found: list[tuple[int, int, CampaignDocument]] = []
         index_matches: list[dict[str, Any]] = []
         for row in rows:

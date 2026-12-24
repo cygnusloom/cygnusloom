@@ -240,9 +240,7 @@ def _ability_ids(value: object) -> list[str]:
 
 
 def _slug(value: str) -> str:
-    text = "".join(
-        character if character.isalnum() else "-" for character in value.casefold()
-    )
+    text = "".join(character if character.isalnum() else "-" for character in value.casefold())
     while "--" in text:
         text = text.replace("--", "-")
     return text.strip("-") or "class"
@@ -281,9 +279,7 @@ def _level_set(value: object, default: Sequence[int], max_level: int) -> list[in
         {
             item
             for item in source
-            if isinstance(item, int)
-            and not isinstance(item, bool)
-            and 1 <= item <= max_level
+            if isinstance(item, int) and not isinstance(item, bool) and 1 <= item <= max_level
         }
     )
 
@@ -416,11 +412,7 @@ def _custom_class_features(
             for item in raw_ids:
                 if isinstance(item, str):
                     add(level, item)
-    return {
-        str(level): sorted(set(ids))
-        for level, ids in sorted(levels.items())
-        if ids
-    }
+    return {str(level): sorted(set(ids)) for level, ids in sorted(levels.items()) if ids}
 
 
 def _custom_always_prepared(
@@ -485,9 +477,7 @@ def _custom_class_entry(
         else _level_set(None, default_asi, max_level)
     )
     counters = dict(template.counters)
-    cantrips = _level_array(
-        spec.get("cantrips"), counters.get("cantrip_picks", 0), max_level
-    )
+    cantrips = _level_array(spec.get("cantrips"), counters.get("cantrip_picks", 0), max_level)
     spells = _level_array(spec.get("spells"), counters.get("spell_picks", 0), max_level)
     features = _custom_class_features(template, spec, character, max_level)
     class_feature_objs = [
@@ -505,22 +495,19 @@ def _custom_class_entry(
                 continue
             resources[name] = _level_array(values, 0, max_level, maximum=100)
     for counter, value in counters.items():
-        if (
-            counter in RESOURCE_COUNTERS
-            and isinstance(value, int)
-            and not isinstance(value, bool)
-        ):
-            resources.setdefault(
-                counter, [max(0, min(100, value))] * max_level
-            )
+        if counter in RESOURCE_COUNTERS and isinstance(value, int) and not isinstance(value, bool):
+            resources.setdefault(counter, [max(0, min(100, value))] * max_level)
     metamagic_levels = _level_set(spec.get("metamagic_levels"), (), max_level)
-    metamagic_counts = [
-        max(0, min(20, item))
-        for item in spec.get("metamagic_counts", [])
-        if isinstance(item, int) and not isinstance(item, bool)
-    ] if isinstance(spec.get("metamagic_counts"), Sequence) and not isinstance(
-        spec.get("metamagic_counts"), (str, bytes)
-    ) else []
+    metamagic_counts = (
+        [
+            max(0, min(20, item))
+            for item in spec.get("metamagic_counts", [])
+            if isinstance(item, int) and not isinstance(item, bool)
+        ]
+        if isinstance(spec.get("metamagic_counts"), Sequence)
+        and not isinstance(spec.get("metamagic_counts"), (str, bytes))
+        else []
+    )
     invocations = _level_array(spec.get("invocations"), 0, max_level)
     raw_primary = spec.get("primary")
     primary: list[str] = []
@@ -533,18 +520,14 @@ def _custom_class_entry(
         primary = [ability]
     raw_armor = spec.get("multiclass_armor")
     if isinstance(raw_armor, Sequence) and not isinstance(raw_armor, (str, bytes)):
-        multiclass_armor = [
-            str(item).strip() for item in raw_armor if str(item).strip()
-        ]
+        multiclass_armor = [str(item).strip() for item in raw_armor if str(item).strip()]
     else:
         multiclass_armor = sorted(
             {entry for feature in class_feature_objs for entry in feature.armor_training}
         )
     raw_tools = spec.get("multiclass_tools")
     if isinstance(raw_tools, Sequence) and not isinstance(raw_tools, (str, bytes)):
-        multiclass_tools = [
-            str(item).strip() for item in raw_tools if str(item).strip()
-        ]
+        multiclass_tools = [str(item).strip() for item in raw_tools if str(item).strip()]
     else:
         multiclass_tools = sorted(
             {entry for feature in class_feature_objs for entry in feature.tool_training}
@@ -552,8 +535,7 @@ def _custom_class_entry(
     raw_multiclass_skills = spec.get("multiclass_skills")
     multiclass_skills = (
         max(0, min(5, raw_multiclass_skills))
-        if isinstance(raw_multiclass_skills, int)
-        and not isinstance(raw_multiclass_skills, bool)
+        if isinstance(raw_multiclass_skills, int) and not isinstance(raw_multiclass_skills, bool)
         else 0
     )
     return {
@@ -563,9 +545,7 @@ def _custom_class_entry(
         "ability": ability,
         "subclass_level": subclass_level,
         "asi_levels": asi_levels,
-        "fighting_style_levels": _level_set(
-            spec.get("fighting_style_levels"), (), max_level
-        ),
+        "fighting_style_levels": _level_set(spec.get("fighting_style_levels"), (), max_level),
         "expertise_levels": _level_set(spec.get("expertise_levels"), (), max_level),
         "cantrips": cantrips,
         "spells": spells,
@@ -649,20 +629,13 @@ def _subclass_markers_for_class(
             for item in listed
             if isinstance(item, (str, int)) and str(item).strip()
         }
-        wanted_tokens = {
-            token
-            for value in wanted
-            for token in _slug(value).split("-")
-            if token
-        }
+        wanted_tokens = {token for value in wanted for token in _slug(value).split("-") if token}
         for marker in markers:
             if marker.id in claimed:
                 continue
             candidates = _custom_subclass_candidates(marker) | {marker.name.casefold()}
             marker_tokens = set(_slug(marker.name).split("-"))
-            if (candidates & wanted) or (
-                marker_tokens and marker_tokens <= wanted_tokens
-            ):
+            if (candidates & wanted) or (marker_tokens and marker_tokens <= wanted_tokens):
                 chosen.append(marker)
         if chosen:
             return chosen
@@ -701,13 +674,9 @@ def _progression_with_custom_classes(
         else 20
     )
     classes = dict(base_classes)
-    base_subclasses = (
-        data.get("subclasses") if isinstance(data.get("subclasses"), Mapping) else {}
-    )
+    base_subclasses = data.get("subclasses") if isinstance(data.get("subclasses"), Mapping) else {}
     subclasses = dict(base_subclasses)
-    base_markers = {
-        _subclass_marker_from_id(str(subclass_id)) for subclass_id in base_subclasses
-    }
+    base_markers = {_subclass_marker_from_id(str(subclass_id)) for subclass_id in base_subclasses}
     custom_markers = [
         feature
         for feature in character.features.values()
@@ -810,9 +779,7 @@ def _document_saving_stats(value: object, description: str = "") -> list[str]:
     if len(saves) >= 2:
         return saves[:2]
     for text in (description,):
-        match = re.search(
-            r"Saving\s+Throws?\s*[:\-]\s*([^\n.;]+)", text or "", re.IGNORECASE
-        )
+        match = re.search(r"Saving\s+Throws?\s*[:\-]\s*([^\n.;]+)", text or "", re.IGNORECASE)
         if match is not None:
             saves = _ability_ids(match.group(1))
             if len(saves) >= 2:
@@ -822,11 +789,7 @@ def _document_saving_stats(value: object, description: str = "") -> list[str]:
 
 def _document_hit_die(progression: dict[str, Any], description: str) -> None:
     hit_die = progression.get("hit_die")
-    if (
-        isinstance(hit_die, bool)
-        or not isinstance(hit_die, int)
-        or not 1 <= hit_die <= 20
-    ):
+    if isinstance(hit_die, bool) or not isinstance(hit_die, int) or not 1 <= hit_die <= 20:
         match = re.search(
             r"Hit\s+(?:Point\s+)?Die\s*[:.]?\s*(?:D|d)?\s*(\d{1,2})",
             description or "",
@@ -956,36 +919,36 @@ class DndDocumentProfile:
     def extraction_guidance(self) -> str:
         return (
             "SRD 5.2.1 (5E compatible) CLASS PROGRESSION:\n"
-            "When an excerpt defines a playable class, create its `template` with kind \"class\" "
+            'When an excerpt defines a playable class, create its `template` with kind "class" '
             "and include a `progression` object:\n"
             "{\n"
-            "  \"hit_die\": 8,\n"
-            "  \"saves\": [\"con\", \"int\"],\n"
-            "  \"casting\": \"half\",\n"
-            "  \"ability\": \"int\",\n"
-            "  \"slot_table\": \"half\",\n"
-            "  \"prepares_from_list\": true,\n"
-            "  \"subclass_level\": 3,\n"
-            "  \"asi_levels\": [4, 8, 12, 16, 19],\n"
-            "  \"fighting_style_levels\": [],\n"
-            "  \"expertise_levels\": [],\n"
-            "  \"cantrips\": [20 whole numbers by class level],\n"
-            "  \"spells\": [20 whole numbers by class level],\n"
-            "  \"primary\": [\"int\"],\n"
-            "  \"primary_any\": false,\n"
-            "  \"multiclass_armor\": [\"light\", \"medium\", \"shield\"],\n"
-            "  \"multiclass_skills\": 0,\n"
-            "  \"multiclass_tools\": [\"Thieves' Tools\", \"Tinker's Tools\"],\n"
-            "  \"spell_list\": {\"0\": [\"Acid Splash\", ...], \"1\": [\"Cure Wounds\", ...]},\n"
-            "  \"subclasses\": [\"doc-feature-alchemist\", ...]\n"
+            '  "hit_die": 8,\n'
+            '  "saves": ["con", "int"],\n'
+            '  "casting": "half",\n'
+            '  "ability": "int",\n'
+            '  "slot_table": "half",\n'
+            '  "prepares_from_list": true,\n'
+            '  "subclass_level": 3,\n'
+            '  "asi_levels": [4, 8, 12, 16, 19],\n'
+            '  "fighting_style_levels": [],\n'
+            '  "expertise_levels": [],\n'
+            '  "cantrips": [20 whole numbers by class level],\n'
+            '  "spells": [20 whole numbers by class level],\n'
+            '  "primary": ["int"],\n'
+            '  "primary_any": false,\n'
+            '  "multiclass_armor": ["light", "medium", "shield"],\n'
+            '  "multiclass_skills": 0,\n'
+            '  "multiclass_tools": ["Thieves\' Tools", "Tinker\'s Tools"],\n'
+            '  "spell_list": {"0": ["Acid Splash", ...], "1": ["Cure Wounds", ...]},\n'
+            '  "subclasses": ["doc-feature-alchemist", ...]\n'
             "}\n"
-            "- `casting` and `slot_table` are \"none\", \"full\", \"half\", or \"pact\". "
-            "`ability` is the spellcasting ability id (int, wis, cha, ...) or \"\".\n"
+            '- `casting` and `slot_table` are "none", "full", "half", or "pact". '
+            '`ability` is the spellcasting ability id (int, wis, cha, ...) or "".\n'
             "- `cantrips` and `spells` are 20 entries from the class Features table: cantrips "
             "known and spells known (or prepared spells when `prepares_from_list` is true) at "
             "each class level; use 0 where none. `saves` names the two saving-throw abilities "
             "using stat ids.\n"
-            "- `spell_list` maps spell level (\"0\" for cantrips) to the spell names printed in "
+            '- `spell_list` maps spell level ("0" for cantrips) to the spell names printed in '
             "the source; include every spell level heading the excerpt shows (0 through 5), "
             "reading the whole excerpt because the source may print spell levels in two "
             "columns. A later level heading can appear beside an earlier level's spell rows or "
@@ -993,26 +956,26 @@ class DndDocumentProfile:
             "the first column break. `subclasses` lists the doc-... ids of the class's "
             "subclass marker features that you output.\n"
             "- If the excerpt contains a new spell stat block that belongs to the class list "
-            "(for example a new level 2 spell), create a feature with feature_type \"spell\", "
-            "id \"doc-spell-<name>\", tag equal to its school, rank equal to its spell level, "
+            '(for example a new level 2 spell), create a feature with feature_type "spell", '
+            'id "doc-spell-<name>", tag equal to its school, rank equal to its spell level, '
             "and its full rules in `description`, so the class spell list can reference it.\n"
             "- Set the class template's `stats` from the hit die (`hp` = hit_die - 1, "
             "`attack_bonus` = 1) and its `counters` from the class's level-1 table: `hit_dice`: 1, "
             "any `slot_N` counts, `cantrip_picks`, `spell_picks`, and resource counters from valid "
             "counter ids.\n"
             "- Create the class's level-1 feature definitions (for example Spellcasting, Tinker's "
-            "Magic, Armor Training) with feature_type \"trait\", tag \"class:<class-name-slug>\", "
+            'Magic, Armor Training) with feature_type "trait", tag "class:<class-name-slug>", '
             "rank 1, and list their ids in the template's `features`. Put `armor_training`, "
             "`weapon_training`, and `tool_training` arrays on the training feature (for example "
-            "armor_training [\"light\", \"medium\", \"shield\"], weapon_training [\"simple\"]).\n"
+            'armor_training ["light", "medium", "shield"], weapon_training ["simple"]).\n'
             "- Give every higher-level class feature the same class tag and its class level from "
-            "the Features table as `rank`. Give a subclass marker feature tag \"subclass\" and rank "
+            'the Features table as `rank`. Give a subclass marker feature tag "subclass" and rank '
             "equal to the subclass level; give its subclass features tag "
-            "\"subclass:<subclass-name-slug>\" (for example \"subclass:battle-smith\") and rank "
+            '"subclass:<subclass-name-slug>" (for example "subclass:battle-smith") and rank '
             "equal to the level that grants each one.\n"
             "- For class skill choices, create a `table` whose options are valid skill ids and a "
-            "template `skill_picks` entry using that table id (for example id \"class_skills\", "
-            "count 2, table \"<table-id>\", max_level 2). Do not also add that pick table or "
+            'template `skill_picks` entry using that table id (for example id "class_skills", '
+            'count 2, table "<table-id>", max_level 2). Do not also add that pick table or '
             "any description/reference table (such as Magic Item Plans) to the template's "
             "`tables`; `tables` is only for tables the player chooses a value from at "
             "creation.\n"
@@ -1021,7 +984,7 @@ class DndDocumentProfile:
             "with 1 GP = 10 silver (so 16 GP = 160).\n"
             "- Output the class template and its features first, before any equipment or "
             "magic-item tables. Write `saves` and `ability` as lowercase stat ids (such as "
-            "[\"con\", \"int\"]), never as a sentence.\n"
+            '["con", "int"]), never as a sentence.\n'
             "- If this excerpt shows only part of a class (for example its spell list or subclass "
             "table), still output a template with the class's kind and name and the progression "
             "fields you can read; templates with the same name and kind are merged."
@@ -1215,9 +1178,7 @@ def parse_progression(data: Mapping[str, Any], label: str = "progression") -> Dn
             prepares_from_list=_boolean(
                 entry.get("prepares_from_list", False), f"{class_label}.prepares_from_list"
             ),
-            ritual_adept=_boolean(
-                entry.get("ritual_adept", False), f"{class_label}.ritual_adept"
-            ),
+            ritual_adept=_boolean(entry.get("ritual_adept", False), f"{class_label}.ritual_adept"),
             primary=_texts(entry.get("primary", []), f"{class_label}.primary"),
             primary_any=_boolean(entry.get("primary_any", False), f"{class_label}.primary_any"),
             multiclass_armor=_texts(

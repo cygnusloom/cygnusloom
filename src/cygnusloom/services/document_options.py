@@ -311,8 +311,7 @@ def _section_atoms(
 ) -> list[tuple[int, int]]:
     """Atomic ranges between section starts, with oversized sections split by paragraphs."""
     points = sorted(
-        {0, len(text)}
-        | {section.offset for section in ordered if 0 < section.offset < len(text)}
+        {0, len(text)} | {section.offset for section in ordered if 0 < section.offset < len(text)}
     )
     atoms: list[tuple[int, int]] = []
     for start, end in pairwise(points):
@@ -350,7 +349,7 @@ def _usable_sections(
         line_end = text.find("\n", section.offset, min(len(text), section.offset + 400))
         if line_end == -1:
             line_end = min(len(text), section.offset + 400)
-        line = text[section.offset:line_end].strip()
+        line = text[section.offset : line_end].strip()
         if len(line) > 240:
             continue
         usable.append(section)
@@ -390,9 +389,7 @@ def split_passages(
         spans = []
         current: tuple[int, int] | None = None
         for start, end in atoms:
-            if current is not None and (
-                end - current[0] > chunk_chars or start in major_starts
-            ):
+            if current is not None and (end - current[0] > chunk_chars or start in major_starts):
                 spans.append(current)
                 current = None
             current = (current[0], end) if current is not None else (start, end)
@@ -402,9 +399,7 @@ def split_passages(
     for start, end in spans:
         inside = tuple(
             dict.fromkeys(
-                section.title
-                for section in ordered
-                if max(0, start - 16) <= section.offset < end
+                section.title for section in ordered if max(0, start - 16) <= section.offset < end
             )
         )
         title = inside[0] if inside else ""
@@ -527,13 +522,9 @@ def _existing_summary(rule_set: RuleSet) -> str:
         if example is not None:
             pattern: list[str] = []
             if example.stats:
-                pattern.append(
-                    "stats=" + json.dumps(dict(example.stats), ensure_ascii=False)
-                )
+                pattern.append("stats=" + json.dumps(dict(example.stats), ensure_ascii=False))
             if example.counters:
-                pattern.append(
-                    "counters=" + json.dumps(dict(example.counters), ensure_ascii=False)
-                )
+                pattern.append("counters=" + json.dumps(dict(example.counters), ensure_ascii=False))
             if example.skill_picks:
                 picks = [
                     {
@@ -567,9 +558,7 @@ def _existing_summary(rule_set: RuleSet) -> str:
             "existing feature id when it grants that feature):"
         )
     for feature_type in sorted(by_type):
-        features = sorted(
-            by_type[feature_type], key=lambda item: (item.name.casefold(), item.id)
-        )
+        features = sorted(by_type[feature_type], key=lambda item: (item.name.casefold(), item.id))
         limit = len(features) if len(features) <= 100 else 60
         listed = ", ".join(f"{item.id} ({item.name})" for item in features[:limit])
         if len(features) > limit:
@@ -645,11 +634,7 @@ def _fallback_entries(
         page = section.page
         if page is None:
             page = next(
-                (
-                    passage.page
-                    for passage in passages
-                    if passage.start <= offset < passage.end
-                ),
+                (passage.page for passage in passages if passage.start <= offset < passage.end),
                 None,
             )
         entries.append(
@@ -702,9 +687,7 @@ def _index_entries(
             keywords = (
                 tuple(
                     dict.fromkeys(
-                        str(word).strip()[:60]
-                        for word in keywords_raw
-                        if str(word).strip()
+                        str(word).strip()[:60] for word in keywords_raw if str(word).strip()
                     )
                 )[:8]
                 if isinstance(keywords_raw, list)
@@ -779,9 +762,7 @@ def _glance_from_reply(
     if data is None:
         raise InvalidInput("the AI model did not return a document index")
     raw_summary = data.get("summary")
-    summary = (
-        " ".join(raw_summary.split())[:600] if isinstance(raw_summary, str) else ""
-    )
+    summary = " ".join(raw_summary.split())[:600] if isinstance(raw_summary, str) else ""
     entries = _index_entries(data.get("entries"), passages, sections)
     contents = _index_contents(data.get("contents"), entries)
     excerpts = _chosen_excerpts(data.get("character_excerpts"), len(passages))
@@ -791,11 +772,7 @@ def _glance_from_reply(
             if entry.kind != "character_option":
                 continue
             passage = next(
-                (
-                    item
-                    for item in passages
-                    if item.start <= entry.offset < item.end
-                ),
+                (item for item in passages if item.start <= entry.offset < item.end),
                 None,
             )
             if passage is not None and passage.index not in inferred:
@@ -907,8 +884,8 @@ def _system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
         "not assume this rule set uses any particular vocabulary; use the template kinds and "
         "feature types listed under RULE SET CONTEXT.\n\n"
         f"Call the {TOOL_NAME} tool exactly once with an `options` array. Every entry is "
-        "{\"definition\": {...}} where the definition includes its `type` (\"template\", "
-        "\"feature\", or \"table\"), `id`, and `name`. Do not answer with prose, markdown, "
+        '{"definition": {...}} where the definition includes its `type` ("template", '
+        '"feature", or "table"), `id`, and `name`. Do not answer with prose, markdown, '
         "or options that are not supported by the excerpt.\n\n"
         "Extraction rules:\n"
         "- Create `template`, `feature`, and `table` definitions. A template fills one of this "
@@ -922,8 +899,8 @@ def _system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
         "grants starting features, list their ids in `features` and create separate feature "
         "definitions for them so advancement and choices can find them. Do not return only "
         "the features of an option and omit the template.\n"
-        "- Use ids that start with \"doc-\", such as \"doc-option-ash-runner\" or "
-        "\"doc-feature-steady-hands\". Never reuse an existing standard or custom id.\n"
+        '- Use ids that start with "doc-", such as "doc-option-ash-runner" or '
+        '"doc-feature-steady-hands". Never reuse an existing standard or custom id.\n'
         "- Skip an option already in the existing lists only when both its name and its "
         "category or tag match; the same feature name under a new option's tag is a new "
         "feature for that option. Do not invent mechanics or options absent from the "
@@ -970,8 +947,7 @@ def _system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
         "FEATURE GUIDE:\n"
         f"{feature_guide}\n\n"
         "TABLE GUIDE:\n"
-        f"{table_guide}\n\n"
-        + (f"{profile_guidance}\n\n" if profile_guidance else "")
+        f"{table_guide}\n\n" + (f"{profile_guidance}\n\n" if profile_guidance else "")
     )
 
 
@@ -1179,9 +1155,7 @@ def _wearable(item: Any) -> bool:
     )
 
 
-def _sanitize_grant(
-    grant: dict[str, Any], catalogue: Sequence[Any]
-) -> dict[str, Any]:
+def _sanitize_grant(grant: dict[str, Any], catalogue: Sequence[Any]) -> dict[str, Any]:
     """Bind grant items to catalogue names and keep worn armor/shields in `equip`."""
     if not catalogue:
         return grant
@@ -1228,9 +1202,7 @@ def _sanitize_grant(
     return cleaned
 
 
-def _clean_grant(
-    value: object, catalogue: Sequence[Any] = ()
-) -> dict[str, Any] | None:
+def _clean_grant(value: object, catalogue: Sequence[Any] = ()) -> dict[str, Any] | None:
     if not isinstance(value, Mapping):
         return None
     result: dict[str, Any] = {}
@@ -1290,7 +1262,7 @@ def _prepare_candidates(
     raw: Sequence[tuple[str, Mapping[str, Any]]],
     rule_set: RuleSet,
     existing_keys: set[tuple[str, str]],
-) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, str]]]: 
+) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, str]]]:
     """Normalize, rename, sanitize, and deduplicate model-proposed definitions.
 
     Returns candidate definitions, skipped option records, and failed records. Validation
@@ -1375,9 +1347,7 @@ def _prepare_candidates(
                     (isinstance(option, str) and option.strip())
                     or (
                         isinstance(option, Mapping)
-                        and str(
-                            option.get("name") or option.get("description") or ""
-                        ).strip()
+                        and str(option.get("name") or option.get("description") or "").strip()
                     )
                 )
                 for option in options
@@ -1444,7 +1414,9 @@ def _prepare_candidates(
             else:
                 data["description"] = description.strip()
         allowed = _allowed_keys(kind)
-        data = {key: value for key, value in data.items() if key in allowed or key in {"type", "id"}}
+        data = {
+            key: value for key, value in data.items() if key in allowed or key in {"type", "id"}
+        }
         if kind == "template":
             data["order"] = _as_int(data.get("order"), 100 + index)
             if data["order"] < 0:
@@ -1611,9 +1583,7 @@ def _prepare_candidates(
                             continue
                         default_pick_id = "skills"
                         pick_id = (
-                            getattr(profile, "default_skill_pick_id", None)
-                            if profile
-                            else None
+                            getattr(profile, "default_skill_pick_id", None) if profile else None
                         )
                         if callable(pick_id):
                             profile_pick_id = pick_id()
@@ -1633,19 +1603,14 @@ def _prepare_candidates(
                             ):
                                 pick.pop("max_level", None)
                             else:
-                                progression = getattr(
-                                    rule_set.character, "skill_progression", None
-                                )
+                                progression = getattr(rule_set.character, "skill_progression", None)
                                 low = max(
                                     1,
                                     int(getattr(progression, "first_level", 1) or 1),
                                 )
                                 high = max(
                                     low,
-                                    int(
-                                        getattr(progression, "creation_maximum", low)
-                                        or low
-                                    ),
+                                    int(getattr(progression, "creation_maximum", low) or low),
                                 )
                                 pick["max_level"] = max(low, min(high, max_level))
                         if "exclude" in pick:
@@ -1683,11 +1648,7 @@ def _prepare_candidates(
                         count = pick.get("count")
                         if not isinstance(ident, str) or not ident.strip():
                             continue
-                        if (
-                            isinstance(count, bool)
-                            or not isinstance(count, int)
-                            or count < 1
-                        ):
+                        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
                             continue
                         pick["id"] = ident.strip()[:64]
                         tag = pick.get("tag", "")
@@ -1748,9 +1709,7 @@ def _prepare_candidates(
                     for table_ref in data.get("tables", [])
                     if table_ref not in pick_tables
                 ]
-                keep_table = (
-                    getattr(profile, "keep_template_table", None) if profile else None
-                )
+                keep_table = getattr(profile, "keep_template_table", None) if profile else None
                 if callable(keep_table):
                     table_kind = str(data.get("kind", ""))
                     kept_tables = [
@@ -1798,11 +1757,11 @@ def _prepare_candidates(
         if dedupe in seen:
             if kind == "template":
                 position = seen[dedupe]
-                unique[position] = _merge_templates(
-                    unique[position], data, profile=profile
-                )
+                unique[position] = _merge_templates(unique[position], data, profile=profile)
                 continue
-            skipped.append({"type": kind, "id": str(data["id"]), "reason": "duplicate in this extraction"})
+            skipped.append(
+                {"type": kind, "id": str(data["id"]), "reason": "duplicate in this extraction"}
+            )
             continue
         seen[dedupe] = len(unique)
         unique.append(data)
@@ -1841,11 +1800,7 @@ def _merge_progression(
                     if item not in combined:
                         combined.append(item)
                 result[key] = combined
-        elif (
-            key == "description"
-            and isinstance(value, str)
-            and len(value) > len(str(current))
-        ):
+        elif key == "description" and isinstance(value, str) and len(value) > len(str(current)):
             result[key] = value
     return result
 
@@ -1868,11 +1823,19 @@ def _merge_templates(
             merged[key] = combined
         elif key == "progression" and isinstance(current, Mapping) and isinstance(value, Mapping):
             merged[key] = _merge_progression(current, value, profile)
-        elif key in {"stats", "counters"} and isinstance(current, Mapping) and isinstance(value, Mapping):
+        elif (
+            key in {"stats", "counters"}
+            and isinstance(current, Mapping)
+            and isinstance(value, Mapping)
+        ):
             combined = dict(value)
             combined.update(current)
             merged[key] = combined
-        elif key in {"skill_picks", "feat_picks", "tables"} and isinstance(current, list) and isinstance(value, list):
+        elif (
+            key in {"skill_picks", "feat_picks", "tables"}
+            and isinstance(current, list)
+            and isinstance(value, list)
+        ):
             combined = list(current)
             for item in value:
                 if item not in combined:
@@ -2006,7 +1969,9 @@ async def _with_db_retry(operation: Callable[[], Any], attempts: int = 6) -> Any
     raise AssertionError("unreachable")
 
 
-def _passage_index_at(starts: Sequence[int], passages: Sequence[ScanPassage], offset: int) -> int | None:
+def _passage_index_at(
+    starts: Sequence[int], passages: Sequence[ScanPassage], offset: int
+) -> int | None:
     """The passage containing a character offset, found without scanning every passage."""
     if not passages:
         return None
@@ -2047,9 +2012,7 @@ def _select_excerpts(
 ) -> list[int]:
     """Choose bounded excerpts to extract, using the glance plus deterministic anchors."""
     starts = [passage.start for passage in passages]
-    recommended = [
-        index for index in glance.excerpts if 0 <= index < len(passages)
-    ]
+    recommended = [index for index in glance.excerpts if 0 <= index < len(passages)]
     entry_anchors: list[int] = []
     for entry in glance.entries:
         if entry.kind != "character_option":
@@ -2057,9 +2020,7 @@ def _select_excerpts(
         passage_index = _passage_index_at(starts, passages, entry.offset)
         if passage_index is not None and passage_index not in entry_anchors:
             entry_anchors.append(passage_index)
-    option_signal = bool(
-        recommended or entry_anchors or "character_option" in glance.contents
-    )
+    option_signal = bool(recommended or entry_anchors or "character_option" in glance.contents)
     # A small document is cheaper to read in full than to risk missing a split option,
     # but only when the glance actually found a playable-option signal.
     if len(passages) <= MAX_SCAN_CHUNKS:
@@ -2071,7 +2032,11 @@ def _select_excerpts(
     ordered_anchors = (
         [index for index in recommended if index in anchor_set]
         + [index for index in entry_anchors if index not in recommended]
-        + [index for index in local_anchors if index not in recommended and index not in entry_anchors]
+        + [
+            index
+            for index in local_anchors
+            if index not in recommended and index not in entry_anchors
+        ]
     )
     selected: list[int] = []
     for index in ordered_anchors:
@@ -2134,9 +2099,7 @@ async def _extract_chunk(
     if not parts:
         return []
     if on_retry is not None:
-        on_retry(
-            f"Retrying excerpt {position} of {total} in smaller parts ({chunk.title})"
-        )
+        on_retry(f"Retrying excerpt {position} of {total} in smaller parts ({chunk.title})")
     part_results = await asyncio.gather(
         *(
             _extract_chunk(
@@ -2170,9 +2133,7 @@ async def index_document(
     campaign_id = campaign.id or 0
     _report(progress, "Reading the document", 0.02)
 
-    def _load_document() -> tuple[
-        str, str, list[DocumentSection], RuleSet, set[tuple[str, str]]
-    ]:
+    def _load_document() -> tuple[str, str, list[DocumentSection], RuleSet, set[tuple[str, str]]]:
         with session_scope(engine) as db:
             row = db.get(CampaignDocument, document_id)
             if row is None or row.campaign_id != campaign_id:
@@ -2320,8 +2281,7 @@ async def index_document(
             f"Reading {total} excerpts",
         )
         workers = [
-            asyncio.create_task(_worker())
-            for _ in range(min(MAX_CONCURRENT_EXTRACTIONS, total))
+            asyncio.create_task(_worker()) for _ in range(min(MAX_CONCURRENT_EXTRACTIONS, total))
         ]
         try:
             await asyncio.gather(*workers)
@@ -2343,14 +2303,12 @@ async def index_document(
         0.92,
         f"{len(raw_candidates)} candidates",
     )
-    existing_keys = (
-        {
-            (definition.type, definition.id)
-            for definition in library.rule_sets[campaign.rule_set].definitions
-        }
-        | existing_custom_keys
-    )
+    existing_keys = {
+        (definition.type, definition.id)
+        for definition in library.rule_sets[campaign.rule_set].definitions
+    } | existing_custom_keys
     prepared, skipped, failed = _prepare_candidates(raw_candidates, effective, existing_keys)
+
     def _import_prepared() -> Mapping[str, Any]:
         with session_scope(engine) as db:
             return import_custom_definitions(
@@ -2370,18 +2328,13 @@ async def index_document(
         known_features = set(effective.character.features) | {
             entry["id"] for entry in added if entry["type"] == "feature"
         }
-        by_key = {
-            (str(data["type"]), str(data["id"])): data
-            for data in prepared
-        }
+        by_key = {(str(data["type"]), str(data["id"])): data for data in prepared}
         failed_pairs = {
             (str(failure.get("type", "")), str(failure.get("id", "")))
             for failure in remaining_failures
         }
         known_features |= {
-            ident
-            for kind, ident in failed_pairs
-            if kind == "feature" and ident in by_key
+            ident for kind, ident in failed_pairs if kind == "feature" and ident in by_key
         }
         for minimal in (False, True):
             for failure in remaining_failures:
@@ -2410,6 +2363,7 @@ async def index_document(
             ]
             if not fallbacks:
                 break
+
             def _import_fallbacks(
                 batch: list[dict[str, Any]] = fallbacks,
             ) -> Mapping[str, Any]:
