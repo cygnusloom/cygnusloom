@@ -5335,6 +5335,18 @@ def always_prepared_choices(spec: CharacterSpec, character: Any) -> set[str]:
     return result
 
 
+def always_prepared_spells(spec: CharacterSpec, character: Any) -> set[str]:
+    """Spell ids the character always has prepared: held feature picks and features that
+    grant named spells as always prepared."""
+    result = always_prepared_choices(spec, character)
+    held = getattr(character, "features", None) or {}
+    for feature_id in held:
+        feature = spec.features.get(feature_id)
+        if feature is not None and feature.always_prepared:
+            result.update(str(spell) for spell in feature.learn_spells)
+    return result
+
+
 def _feature_choice_source(feature: Feature, pick: FeaturePick) -> FeaturePick | None:
     if not pick.groups_from:
         return None

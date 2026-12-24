@@ -286,6 +286,59 @@ def test_unrequired_optional_template_kind_can_be_left_blank():
     assert submitted["templates"] == {"profession": "warrior"}
 
 
+def test_creation_view_lists_only_starting_class_features():
+    def feature(ident: str, name: str, rank: int) -> Definition:
+        return Definition(
+            "feature",
+            ident,
+            {
+                "type": "feature",
+                "id": ident,
+                "name": name,
+                "feature_type": "trait",
+                "tag": "class:artificer",
+                "rank": rank,
+                "description": f"{name} description.",
+            },
+        )
+
+    spec = build_character(
+        [
+            feature("artificer-spellcasting", "Spellcasting", 1),
+            feature("artificer-replicate", "Replicate Magic Item", 2),
+            Definition(
+                "template",
+                "artificer",
+                {
+                    "type": "template",
+                    "id": "artificer",
+                    "kind": "class",
+                    "name": "Artificer",
+                    "description": "A master of invention.",
+                    "features": ["artificer-spellcasting", "artificer-replicate"],
+                },
+            ),
+        ],
+        {},
+        {},
+        "class-feature-form-test",
+    )
+
+    view = creation_view(spec, {})
+    template = next(
+        item
+        for kind in view["kinds"]
+        for item in kind["templates"]
+        if item["id"] == "artificer"
+    )
+
+    assert template["features"] == ["artificer-spellcasting"]
+    assert template["feature_choice_defaults"] == {}
+    summary = " ".join(template["grants"])
+    assert "Spellcasting" in summary
+    assert "Replicate Magic Item" not in summary
+
+
 def test_creation_view_exposes_skill_grants_progression_and_pick_caps():
     view = creation_view(_skill_spec(), {})
     templates = {

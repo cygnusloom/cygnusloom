@@ -58,6 +58,7 @@ MAX_SPLIT_RETRY_DEPTH = 3
 MAX_AI_REPAIR_ROUNDS = 2
 MAX_REPAIR_ITEMS = 12
 REPAIR_EXCERPT_CHARS = 6000
+MAX_REPAIR_REQUEST_CHARS = 48_000
 MAX_INDEX_ENTRIES = 50
 PREVIEW_CHARS = 420
 MAX_PREVIEW_CHUNKS = 160
@@ -1212,6 +1213,22 @@ def _item_key(name: str) -> str:
     return name_key(name.split("(", 1)[0]) or name_key(name)
 
 
+def _item_tokens(name: str) -> frozenset[str]:
+    """A loose set of item-name words, ignoring order, articles, and simple plurals."""
+    base = name.split("(", 1)[0].replace("\u2019", "'").casefold()
+    base = base.replace("'s", "s")
+    words: list[str] = []
+    for word in re.split(r"[^a-z0-9]+", base):
+        if not word or word in {"a", "an", "the", "of", "or", "and"}:
+            continue
+        if len(word) > 3 and word.endswith("es"):
+            word = word[:-2]
+        elif len(word) > 2 and word.endswith("s") and not word.endswith("ss"):
+            word = word[:-1]
+        words.append(word)
+    return frozenset(words)
+
+
 def _resolve_grant_item(name: str, catalogue: Sequence[Any]) -> Any | None:
     key = _item_key(name)
     if not key:
@@ -1219,6 +1236,18 @@ def _resolve_grant_item(name: str, catalogue: Sequence[Any]) -> Any | None:
     for item in catalogue:
         if _item_key(str(getattr(item, "name", "") or "")) == key:
             return item
+    # Printed equipment often reverses a catalogue name ("Bullseye Lantern" for
+    # "Lantern, Bullseye" or "Traveler's Clothes" for "Clothes, Traveler's"). Match the same
+    # words in any order only when exactly one catalogue item fits.
+    tokens = _item_tokens(name)
+    if tokens:
+        matches = [
+            item
+            for item in catalogue
+            if _item_tokens(str(getattr(item, "name", "") or "")) == tokens
+        ]
+        if len(matches) == 1:
+            return matches[0]
     return None
 
 
@@ -1344,6 +1373,31 @@ def _spell_reference_key(value: str) -> str:
     return key
 
 
+def _spell_reference_keys(value: str) -> list[str]:
+    """Loose keys for a printed spell name, including 2024 renames of named spells."""
+    text = str(value or "").replace("\u2019", "'").strip()
+    candidates = [text]
+    base = text.split("(", 1)[0].strip()
+    if base and base != text:
+        candidates.append(base)
+    if "'s " in base:
+        candidates.append(base.split("'s ", 1)[1].strip())
+    slug = _SLUG.sub("", text.casefold())
+    if slug == "bigbyshand":
+        candidates.append("Arcane Hand")
+    elif slug == "mordenkainenssword":
+        candidates.append("Arcane Sword")
+    keys: list[str] = []
+    for candidate in candidates:
+        key = _spell_reference_key(candidate)
+        if key and key not in keys:
+            keys.append(key)
+    for alias, actual in (("melfsacidarrow", "acidarrow"),):
+        if slug == alias and actual not in keys:
+            keys.append(actual)
+    return keys
+
+
 def _resolve_feature_spells(
     definitions: Sequence[dict[str, Any]],
     rule_set: RuleSet,
@@ -1387,11 +1441,13 @@ def _resolve_feature_spells(
             return mapped
         if mapped.casefold() in spell_by_casefold:
             return spell_by_casefold[mapped.casefold()]
-        key = _spell_reference_key(text)
-        if key in lookup:
-            return lookup[key]
-        mapped_key = _spell_reference_key(mapped)
-        return lookup.get(mapped_key, "")
+        for key in _spell_reference_keys(text):
+            if key in lookup:
+                return lookup[key]
+        for key in _spell_reference_keys(mapped):
+            if key in lookup:
+                return lookup[key]
+        return ""
 
     for data in definitions:
         if str(data.get("type")) != "feature":
@@ -1995,13 +2051,16 @@ def _prepare_candidates(
                 continue
         prepared.append(data)
     # Merge templates repeated across excerpts (an option's traits may sit in one passage
-    # and its choices or supporting lists in another); non-template duplicates keep the first.
+    # and its choices or supporting lists in another). A feature repeated across excerpts
+    # keeps the richer copy, and an option table repeated with the same choices (for example
+    # the same skill list read again with different capitalization) joins it.
     unique: list[dict[str, Any]] = []
     seen: dict[tuple[str, str, str], int] = {}
     for data in prepared:
         kind = str(data["type"])
         if kind == "table":
-            dedupe = (kind, "", name_key(str(data["name"])))
+            options_key = _table_option_key(data)
+            dedupe = (kind, "", options_key or name_key(str(data["name"])))
         elif kind == "template":
             dedupe = (kind, str(data.get("kind", "")).casefold(), name_key(str(data["name"])))
         else:
@@ -2017,51 +2076,479 @@ def _prepare_candidates(
                 position = seen[dedupe]
                 unique[position] = _merge_templates(unique[position], data, profile=profile)
                 continue
-            kept = unique[seen[dedupe]]
-            dropped_ids[str(data["id"])] = str(kept["id"])
+            if kind == "feature":
+                position = seen[dedupe]
+                unique[position] = _merge_feature(unique[position], data)
+                dropped_ids[str(data["id"])] = str(unique[position]["id"])
+            else:
+                kept = unique[seen[dedupe]]
+                dropped_ids[str(data["id"])] = str(kept["id"])
             skipped.append(
                 {"type": kind, "id": str(data["id"]), "reason": "duplicate in this extraction"}
             )
             continue
         seen[dedupe] = len(unique)
         unique.append(data)
-    # Point every template at the surviving copy of a feature whose duplicate was dropped.
-    for data in unique:
-        if str(data.get("type")) != "template":
-            continue
-        refs = data.get("features")
-        if not isinstance(refs, list):
-            continue
-        remapped: list[Any] = []
-        for entry in refs:
-            if isinstance(entry, str):
-                mapped = dropped_ids.get(entry, entry)
-                if mapped not in remapped:
-                    remapped.append(mapped)
-            elif isinstance(entry, Mapping):
-                ref = entry.get("feature")
-                if isinstance(ref, str):
-                    mapped = dropped_ids.get(ref, ref)
-                    if not any(
-                        (existing == mapped)
-                        if isinstance(existing, str)
-                        else (isinstance(existing, Mapping) and existing.get("feature") == mapped)
-                        for existing in remapped
-                    ):
-                        remapped.append({**entry, "feature": mapped})
-        if remapped:
-            data["features"] = remapped
-        else:
-            data.pop("features", None)
-    _resolve_feature_spells(unique, rule_set, id_map, dropped_ids, issues)
+    _remap_prepared_references(unique, dropped_ids)
+    _filter_template_choice_tables(unique, rule_set, profile)
     candidate_normalizer = getattr(profile, "normalize_candidates", None) if profile else None
     if callable(candidate_normalizer):
-        normalized_candidates = candidate_normalizer(unique)
+        try:
+            normalized_candidates = candidate_normalizer(unique, rule_set=rule_set)
+        except TypeError:
+            normalized_candidates = candidate_normalizer(unique)
         if isinstance(normalized_candidates, Sequence) and not isinstance(
             normalized_candidates, (str, bytes)
         ):
             unique = [dict(item) for item in normalized_candidates if isinstance(item, Mapping)]
+    unique = _finalize_prepared(unique, rule_set, catalogue, skipped)
+    _resolve_feature_spells(unique, rule_set, id_map, dropped_ids, issues)
     return unique, skipped, failed
+
+
+def _table_option_key(data: Mapping[str, Any]) -> str:
+    """A stable key for a table's choices, ignoring phrasing case and order."""
+    options = data.get("options")
+    if not isinstance(options, list):
+        return ""
+    keys: list[str] = []
+    for option in options:
+        if isinstance(option, Mapping):
+            text = str(option.get("name") or option.get("description") or "")
+        else:
+            text = str(option or "")
+        key = name_key(text)
+        if key:
+            keys.append(key)
+    return "|".join(sorted(keys))
+
+
+def _merge_feature(existing: dict[str, Any], incoming: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep the richer description of a feature repeated across excerpts under its first id."""
+    merged = dict(existing)
+    for key, value in incoming.items():
+        if key in ("type", "id"):
+            continue
+        current = merged.get(key)
+        if key == "description":
+            if len(str(value or "")) > len(str(current or "")):
+                merged[key] = value
+        elif current in (None, "", [], {}):
+            if value not in (None, "", [], {}):
+                merged[key] = value
+        elif key == "learn_spells" and isinstance(current, list) and isinstance(value, list):
+            combined = list(current)
+            for item in value:
+                if item not in combined:
+                    combined.append(item)
+            merged[key] = combined
+        elif (
+            key == "learn_spells_by_level"
+            and isinstance(current, Mapping)
+            and isinstance(value, Mapping)
+        ):
+            combined_levels = {
+                str(level): list(items) if isinstance(items, list) else items
+                for level, items in current.items()
+            }
+            for level, items in value.items():
+                target = combined_levels.setdefault(str(level), [])
+                if isinstance(target, list) and isinstance(items, list):
+                    for item in items:
+                        if item not in target:
+                            target.append(item)
+            merged[key] = combined_levels
+    return merged
+
+
+def _merge_repaired_definition(
+    existing: Mapping[str, Any],
+    incoming: Mapping[str, Any],
+    *,
+    profile: object | None = None,
+) -> dict[str, Any]:
+    """Apply an AI repair without discarding fields the repair answer left out."""
+    kind = str(existing.get("type", ""))
+    merged = dict(existing)
+    if kind == "template":
+        for key, value in incoming.items():
+            if key in {"type", "id"} or value in (None, "", [], {}):
+                continue
+            if key in {"name", "kind"} and merged.get(key) not in (None, ""):
+                continue
+            current = merged.get(key)
+            if key == "features" and isinstance(current, list) and isinstance(value, list):
+                combined = list(current)
+                for entry in value:
+                    if entry not in combined:
+                        combined.append(entry)
+                merged[key] = combined
+            elif (
+                key == "progression"
+                and isinstance(current, Mapping)
+                and isinstance(value, Mapping)
+            ):
+                merged[key] = _merge_progression(current, value, profile=profile)
+            elif (
+                key in {"skill_picks", "feat_picks"}
+                and isinstance(current, list)
+                and isinstance(value, list)
+            ):
+                by_id: dict[str, Any] = {}
+                order: list[str] = []
+                for entry in current:
+                    if isinstance(entry, Mapping):
+                        ident = str(entry.get("id", ""))
+                        if ident not in by_id:
+                            order.append(ident)
+                        by_id[ident] = entry
+                extras = [entry for entry in current if not isinstance(entry, Mapping)]
+                for entry in value:
+                    if isinstance(entry, Mapping):
+                        ident = str(entry.get("id", ""))
+                        if ident not in by_id:
+                            order.append(ident)
+                        by_id[ident] = entry
+                    elif entry not in extras:
+                        extras.append(entry)
+                merged[key] = [*[by_id[ident] for ident in order], *extras]
+            elif (
+                key in {"tables", "items", "names"}
+                and isinstance(current, list)
+                and isinstance(value, list)
+            ):
+                combined = list(value)
+                for entry in current:
+                    if entry not in combined:
+                        combined.append(entry)
+                merged[key] = combined
+            elif key == "description" and isinstance(current, str) and current:
+                if len(str(value)) > len(current):
+                    merged[key] = value
+            else:
+                merged[key] = value
+        return merged
+    if kind == "feature":
+        for key, value in incoming.items():
+            if key in {"type", "id"} or value in (None, "", [], {}):
+                continue
+            if key in {"name", "tag", "rank", "feature_type"} and merged.get(key) not in (
+                None,
+                "",
+            ):
+                continue
+            current = merged.get(key)
+            if key == "description":
+                if not current or len(str(value)) >= len(str(current)):
+                    merged[key] = value
+            elif key == "learn_spells" and isinstance(current, list) and isinstance(value, list):
+                merged[key] = list(dict.fromkeys([*current, *value]))
+            elif (
+                key == "learn_spells_by_level"
+                and isinstance(current, Mapping)
+                and isinstance(value, Mapping)
+            ):
+                combined_levels = {
+                    str(level): list(items) if isinstance(items, list) else items
+                    for level, items in current.items()
+                }
+                for level, items in value.items():
+                    combined_levels[str(level)] = (
+                        list(items) if isinstance(items, list) else items
+                    )
+                merged[key] = combined_levels
+            else:
+                merged[key] = value
+        return merged
+    merged.update(
+        {
+            key: value
+            for key, value in incoming.items()
+            if key not in {"type", "id"} and value not in (None, "", [], {})
+        }
+    )
+    return merged
+
+
+def _remap_prepared_references(
+    unique: Sequence[dict[str, Any]], dropped_ids: Mapping[str, str]
+) -> None:
+    """Point references at the surviving copy of a feature or table that was merged or dropped."""
+    if not dropped_ids:
+        return
+    for data in unique:
+        kind = str(data.get("type", ""))
+        if kind == "template":
+            refs = data.get("features")
+            if isinstance(refs, list):
+                remapped: list[Any] = []
+                for entry in refs:
+                    if isinstance(entry, str):
+                        mapped = dropped_ids.get(entry, entry)
+                        if mapped not in remapped:
+                            remapped.append(mapped)
+                    elif isinstance(entry, Mapping) and isinstance(entry.get("feature"), str):
+                        mapped = dropped_ids.get(str(entry["feature"]), str(entry["feature"]))
+                        if not any(
+                            existing == mapped
+                            if isinstance(existing, str)
+                            else isinstance(existing, Mapping)
+                            and existing.get("feature") == mapped
+                            for existing in remapped
+                        ):
+                            remapped.append({**entry, "feature": mapped})
+                if remapped:
+                    data["features"] = remapped
+                else:
+                    data.pop("features", None)
+            tables = data.get("tables")
+            if isinstance(tables, list):
+                remapped_tables: list[str] = []
+                for table in tables:
+                    if isinstance(table, str):
+                        mapped = dropped_ids.get(table, table)
+                        if mapped not in remapped_tables:
+                            remapped_tables.append(mapped)
+                if remapped_tables:
+                    data["tables"] = remapped_tables
+                else:
+                    data.pop("tables", None)
+            skill_picks = data.get("skill_picks")
+            if isinstance(skill_picks, list):
+                for pick in skill_picks:
+                    if isinstance(pick, dict) and isinstance(pick.get("table"), str):
+                        pick["table"] = dropped_ids.get(pick["table"], pick["table"])
+            feat_picks = data.get("feat_picks")
+            if isinstance(feat_picks, list):
+                for pick in feat_picks:
+                    if isinstance(pick, dict) and isinstance(pick.get("table"), str):
+                        pick["table"] = dropped_ids.get(pick["table"], pick["table"])
+        elif kind == "feature":
+            picks = data.get("picks")
+            if isinstance(picks, list):
+                for pick in picks:
+                    if isinstance(pick, dict) and isinstance(pick.get("table"), str):
+                        pick["table"] = dropped_ids.get(pick["table"], pick["table"])
+            for key in ("learn_spells", "learn_spells_by_level"):
+                value = data.get(key)
+                if isinstance(value, list):
+                    data[key] = [
+                        dropped_ids.get(item, item) if isinstance(item, str) else item
+                        for item in value
+                    ]
+                elif isinstance(value, Mapping):
+                    data[key] = {
+                        level: [
+                            dropped_ids.get(item, item) if isinstance(item, str) else item
+                            for item in items
+                        ]
+                        if isinstance(items, list)
+                        else items
+                        for level, items in value.items()
+                    }
+
+
+def _filter_template_choice_tables(
+    unique: Sequence[dict[str, Any]], rule_set: RuleSet, profile: object | None
+) -> None:
+    """Drop template-level tables that a granted feature already picks from.
+
+    A feature pick with a `table` shows the choice in its own panel; keeping the same table on
+    the template asks the player to choose it a second time. Reference tables are also filtered
+    by the rule set's profile hook.
+    """
+    candidate_features = {
+        str(data.get("id")): data
+        for data in unique
+        if str(data.get("type")) == "feature"
+    }
+    pick_tables: dict[str, set[str]] = {}
+    for ident, data in candidate_features.items():
+        tables: set[str] = set()
+        picks = data.get("picks")
+        if isinstance(picks, list):
+            for pick in picks:
+                if isinstance(pick, Mapping) and isinstance(pick.get("table"), str):
+                    tables.add(pick["table"])
+        pick_tables[ident] = tables
+    for ident, feature in rule_set.character.features.items():
+        tables = {pick.table for pick in feature.picks if getattr(pick, "table", "")}
+        if tables:
+            pick_tables.setdefault(ident, set()).update(tables)
+    keep_hook = getattr(profile, "keep_template_table", None) if profile else None
+    for data in unique:
+        if str(data.get("type")) != "template":
+            continue
+        tables = data.get("tables")
+        if not isinstance(tables, list):
+            continue
+        refs = data.get("features") if isinstance(data.get("features"), list) else []
+        used: set[str] = set()
+        for entry in refs:
+            ref = entry if isinstance(entry, str) else entry.get("feature") if isinstance(entry, Mapping) else None
+            if isinstance(ref, str):
+                used.update(pick_tables.get(ref, set()))
+        kept = [table for table in tables if isinstance(table, str) and table not in used]
+        if callable(keep_hook):
+            table_kind = str(data.get("kind", ""))
+            kept = [table for table in kept if keep_hook(table_kind, table)]
+        if kept:
+            data["tables"] = kept
+        else:
+            data.pop("tables", None)
+
+
+def _template_has_mechanics(data: Mapping[str, Any]) -> bool:
+    """Whether an extracted template offers anything a character can use."""
+    for key in (
+        "features",
+        "tables",
+        "stats",
+        "counters",
+        "skills",
+        "skill_picks",
+        "feat_picks",
+        "items",
+        "item_grants",
+        "progression",
+    ):
+        if data.get(key):
+            return True
+    grant = data.get("grant")
+    if isinstance(grant, Mapping) and any(
+        grant.get(key) for key in ("items", "silver", "equip", "options")
+    ):
+        return True
+    return bool(data.get("choose"))
+
+
+def _known_table_ref(value: object, known_table_ids: set[str]) -> str:
+    """Resolve a table reference, tolerating an AI-invented numeric suffix."""
+    if not isinstance(value, str) or not value:
+        return ""
+    if value in known_table_ids:
+        return value
+    base = re.sub(r"-\d+$", "", value)
+    if base in known_table_ids:
+        return base
+    lowered = value.casefold()
+    base_lowered = base.casefold()
+    for table_id in known_table_ids:
+        if table_id.casefold() in {lowered, base_lowered}:
+            return table_id
+    return ""
+
+
+def _finalize_prepared(
+    unique: Sequence[dict[str, Any]],
+    rule_set: RuleSet,
+    catalogue: Sequence[Any],
+    skipped: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    """Clean grants the profile completed and drop templates with no playable mechanics."""
+    custom_feature_ids = {
+        str(item.get("id")) for item in unique if str(item.get("type")) == "feature"
+    }
+    known_feature_ids = set(rule_set.character.features) | custom_feature_ids
+    known_table_ids = set(rule_set.character.tables) | {
+        str(item.get("id")) for item in unique if str(item.get("type")) == "table"
+    }
+    result: list[dict[str, Any]] = []
+    for data in unique:
+        if str(data.get("type")) != "template":
+            picks = data.get("picks")
+            if isinstance(picks, list):
+                cleaned_picks: list[Any] = []
+                for pick in picks:
+                    if not isinstance(pick, Mapping):
+                        continue
+                    copy = dict(pick)
+                    table = copy.get("table")
+                    if isinstance(table, str) and table:
+                        resolved = _known_table_ref(table, known_table_ids)
+                        if resolved:
+                            copy["table"] = resolved
+                        elif str(copy.get("kind", "")).casefold() == "option":
+                            continue
+                    cleaned_picks.append(copy)
+                if cleaned_picks:
+                    data["picks"] = cleaned_picks
+                else:
+                    data.pop("picks", None)
+            result.append(data)
+            continue
+        if "grant" in data:
+            grant = _clean_grant(data.get("grant"), catalogue)
+            if grant is not None:
+                data["grant"] = grant
+            else:
+                data.pop("grant", None)
+        features = data.get("features")
+        if isinstance(features, list):
+            refs: list[Any] = []
+            for entry in features:
+                ref = (
+                    entry
+                    if isinstance(entry, str)
+                    else entry.get("feature")
+                    if isinstance(entry, Mapping)
+                    else None
+                )
+                if not isinstance(ref, str) or ref not in known_feature_ids:
+                    continue
+                if str(data.get("kind", "")).casefold() == "class" and ref not in custom_feature_ids:
+                    built_in = rule_set.character.features.get(ref)
+                    if built_in is not None and built_in.feature_type in {"feat", "spell"}:
+                        continue
+                value = ref if isinstance(entry, str) else {**entry, "feature": ref}
+                if value not in refs:
+                    refs.append(value)
+            if refs:
+                data["features"] = refs
+            else:
+                data.pop("features", None)
+        tables = _clean_strings(data.get("tables"))
+        if tables:
+            resolved_tables: list[str] = []
+            for table in tables:
+                resolved = _known_table_ref(table, known_table_ids)
+                if resolved and resolved not in resolved_tables:
+                    resolved_tables.append(resolved)
+            if resolved_tables:
+                data["tables"] = resolved_tables
+            else:
+                data.pop("tables", None)
+        skill_picks = data.get("skill_picks")
+        if isinstance(skill_picks, list):
+            cleaned_skill_picks: list[dict[str, Any]] = []
+            seen_skill_picks: set[str] = set()
+            for pick in skill_picks:
+                if not isinstance(pick, Mapping):
+                    continue
+                resolved = _known_table_ref(pick.get("table"), known_table_ids)
+                if not resolved:
+                    continue
+                copy = {**pick, "table": resolved}
+                pick_id = str(copy.get("id") or "")
+                if pick_id and pick_id in seen_skill_picks:
+                    continue
+                seen_skill_picks.add(pick_id)
+                cleaned_skill_picks.append(copy)
+            if cleaned_skill_picks:
+                data["skill_picks"] = cleaned_skill_picks
+            else:
+                data.pop("skill_picks", None)
+        if not _template_has_mechanics(data):
+            skipped.append(
+                {
+                    "type": "template",
+                    "id": str(data.get("id", "")),
+                    "reason": "no playable mechanics",
+                }
+            )
+            continue
+        result.append(data)
+    return result
 
 
 def _merge_progression(
@@ -2193,18 +2680,18 @@ def _fallback_definition(
                         refs.append(mapped)
         if refs:
             fallback["features"] = refs
-        if minimal:
-            mapping_keys: tuple[str, ...] = ()
-            list_keys: tuple[str, ...] = ()
-        else:
-            mapping_keys = ("skills", "stats", "counters", "grant", "progression")
-            list_keys = (
+        mapping_keys = ("skills", "stats", "counters", "grant", "progression")
+        list_keys = (
+            ()
+            if minimal
+            else (
                 "skill_picks",
                 "feat_picks",
                 "tables",
                 "items",
                 "names",
             )
+        )
         for key in mapping_keys:
             value = data.get(key)
             if isinstance(value, Mapping) and value:
@@ -2468,19 +2955,14 @@ def _repair_rows(
     return rows
 
 
-async def _request_repair(
+async def _repair_reply(
     provider: Provider,
     model_name: str,
     system: str,
     document_name: str,
-    issues: Sequence[Mapping[str, Any]],
-    source_by_name: Mapping[str, str],
-    source_by_id: Mapping[str, str],
-) -> list[Mapping[str, Any]]:
-    """Ask the model to repair invalid or incomplete definitions; return its replacements."""
-    rows = _repair_rows(issues, source_by_name, source_by_id)
-    if not rows:
-        return []
+    rows: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]] | None:
+    """One repair request; None when the model gave no usable definitions."""
     user = (
         f"Source document: {document_name}\n\n"
         "Repair the following extracted definitions. Each item gives the problem, the current "
@@ -2502,10 +2984,71 @@ async def _request_repair(
         )
         return []
     found, malformed = _options_reply_checked(reply)
-    if malformed:
-        logger.warning("document repair request returned a malformed submission")
-        return []
+    if malformed or not found:
+        return None
     return [dict(item) for item in found if isinstance(item, Mapping)]
+
+
+async def _repair_batch(
+    provider: Provider,
+    model_name: str,
+    system: str,
+    document_name: str,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    retry_single: bool = True,
+) -> list[Mapping[str, Any]]:
+    """Send one repair request, splitting or retrying when the model's reply is unusable.
+
+    A single response holding many corrected definitions can exceed the model's output limit
+    and come back as truncated JSON. Splitting the rows keeps each answer small enough, and a
+    retry gives a lone item a second chance instead of silently dropping it.
+    """
+    if not rows:
+        return []
+    size = len(json.dumps(rows, ensure_ascii=False))
+    if len(rows) > 1 and size > MAX_REPAIR_REQUEST_CHARS:
+        half = len(rows) // 2
+        return [
+            *await _repair_batch(provider, model_name, system, document_name, rows[:half]),
+            *await _repair_batch(provider, model_name, system, document_name, rows[half:]),
+        ]
+    result = await _repair_reply(provider, model_name, system, document_name, rows)
+    if result is not None:
+        return result
+    if len(rows) > 1:
+        logger.warning(
+            "document repair request returned a malformed submission; splitting %d items",
+            len(rows),
+        )
+        half = len(rows) // 2
+        return [
+            *await _repair_batch(provider, model_name, system, document_name, rows[:half]),
+            *await _repair_batch(provider, model_name, system, document_name, rows[half:]),
+        ]
+    if retry_single:
+        logger.warning("document repair request returned a malformed submission; retrying")
+        return await _repair_batch(
+            provider, model_name, system, document_name, rows, retry_single=False
+        )
+    logger.warning("document repair request returned a malformed submission")
+    return []
+
+
+async def _request_repair(
+    provider: Provider,
+    model_name: str,
+    system: str,
+    document_name: str,
+    issues: Sequence[Mapping[str, Any]],
+    source_by_name: Mapping[str, str],
+    source_by_id: Mapping[str, str],
+) -> list[Mapping[str, Any]]:
+    """Ask the model to repair invalid or incomplete definitions; return its replacements."""
+    rows = _repair_rows(issues, source_by_name, source_by_id)
+    if not rows:
+        return []
+    return await _repair_batch(provider, model_name, system, document_name, rows)
 
 
 def _profile_review_issues(
@@ -2837,11 +3380,28 @@ async def index_target(
         raw_candidates, effective, existing_keys, issues=structural_issues
     )
     structural_failures = list(failed)
+    source_texts = [chunk.text for chunk in chunks]
+    effective_profile = _document_profile(effective)
+    complete_candidates = (
+        getattr(effective_profile, "complete_from_source", None)
+        if effective_profile is not None
+        else None
+    )
+
+    def _complete_from_source(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        if not callable(complete_candidates):
+            return [dict(item) for item in items if isinstance(item, Mapping)]
+        completed = complete_candidates(items, source_texts)
+        if isinstance(completed, Sequence) and not isinstance(completed, (str, bytes)):
+            return [dict(item) for item in completed if isinstance(item, Mapping)]
+        return [dict(item) for item in items if isinstance(item, Mapping)]
+
+    prepared = _complete_from_source(prepared)
     review_issues = list(structural_issues) + _profile_review_issues(
         effective,
         prepared,
         source_by_name,
-        [chunk.text for chunk in chunks],
+        source_texts,
     )
     review_repaired_keys: set[tuple[str, str]] = set()
     if review_issues:
@@ -2860,16 +3420,162 @@ async def index_target(
             source_by_name,
             source_by_id,
         )
+        if not repaired_raw:
+            logger.warning(
+                "%s: %d review issue(s) were not repaired: %s",
+                target.label,
+                len(review_issues),
+                "; ".join(
+                    f"{issue['definition'].get('id') or issue['definition'].get('name')}: "
+                    f"{str(issue.get('problem') or '').split(']')[0]}]"
+                    for issue in review_issues[:5]
+                ),
+            )
         if repaired_raw:
+            target_ids = {
+                (
+                    str(issue["definition"].get("type", "")),
+                    str(issue["definition"].get("id", "")),
+                )
+                for issue in review_issues
+                if isinstance(issue.get("definition"), Mapping)
+                and str(issue["definition"].get("id") or "").strip()
+            }
+            target_names = {
+                (
+                    str(issue["definition"].get("type", "")),
+                    name_key(str(issue["definition"].get("name", ""))),
+                )
+                for issue in review_issues
+                if isinstance(issue.get("definition"), Mapping)
+                and str(issue["definition"].get("name") or "").strip()
+            }
+
+            def _is_review_target(definition: Mapping[str, Any]) -> bool:
+                kind = str(definition.get("type", ""))
+                ident = str(definition.get("id", ""))
+                name = name_key(str(definition.get("name", "")))
+                return (kind, ident) in target_ids or (
+                    bool(name) and (kind, name) in target_names
+                )
+
+            prepared_by_key = {
+                (str(definition.get("type", "")), str(definition.get("id", ""))): definition
+                for definition in prepared
+            }
+            prepared_by_name: dict[tuple[str, ...], dict[str, Any]] = {}
+            for definition in prepared:
+                kind = str(definition.get("type", ""))
+                name = name_key(str(definition.get("name", "")))
+                if not name:
+                    continue
+                if kind == "template":
+                    key: tuple[str, ...] = (
+                        kind,
+                        str(definition.get("kind", "")).casefold(),
+                        name,
+                    )
+                elif kind == "feature":
+                    key = (
+                        kind,
+                        str(definition.get("feature_type", "")).casefold(),
+                        str(definition.get("tag", "")).casefold(),
+                        name,
+                    )
+                else:
+                    key = (kind, name)
+                prepared_by_name.setdefault(key, definition)
+
+            def _existing_prepared(item: Mapping[str, Any]) -> dict[str, Any] | None:
+                kind = str(item.get("type", ""))
+                ident = str(item.get("id", ""))
+                if ident:
+                    found = prepared_by_key.get((kind, ident))
+                    if found is not None:
+                        return found
+                name = name_key(str(item.get("name", "")))
+                if not name:
+                    return None
+                if kind == "template":
+                    return prepared_by_name.get(
+                        (kind, str(item.get("kind", "")).casefold(), name)
+                    )
+                if kind == "feature":
+                    return prepared_by_name.get(
+                        (
+                            kind,
+                            str(item.get("feature_type", "")).casefold(),
+                            str(item.get("tag", "")).casefold(),
+                            name,
+                        )
+                    )
+                return prepared_by_name.get((kind, name))
+
+            repair_profile = _document_profile(effective)
+            requested_new_features: set[tuple[str, str]] = set()
+            for issue in review_issues:
+                problem = str(issue.get("problem") or "")
+                match = re.search(
+                    r"Source prints (?:Level \d+: )?(.+?) for .+?, but no extracted "
+                    r"feature tagged (subclass:[a-z0-9-]+) matches it",
+                    problem,
+                )
+                if match is not None:
+                    requested_new_features.add(
+                        (match.group(2).casefold(), name_key(match.group(1)))
+                    )
+            prepared_feature_names = {
+                name_key(str(definition.get("name", "")))
+                for definition in prepared
+                if str(definition.get("type", "")) == "feature"
+                and str(definition.get("name", "")).strip()
+            }
+            prepared_template_names = {
+                (
+                    str(definition.get("kind", "")).casefold(),
+                    name_key(str(definition.get("name", ""))),
+                )
+                for definition in prepared
+                if str(definition.get("type", "")) == "template"
+                and str(definition.get("name", "")).strip()
+            }
+            accepted_repaired: list[Mapping[str, Any]] = []
+            for item in repaired_raw:
+                if not isinstance(item, Mapping):
+                    continue
+                existing = _existing_prepared(item)
+                if existing is None:
+                    kind = str(item.get("type", ""))
+                    name = name_key(str(item.get("name", "")))
+                    if kind == "feature" and name in prepared_feature_names:
+                        incoming_tag = str(item.get("tag", "")).casefold()
+                        if (incoming_tag, name) not in requested_new_features:
+                            # An echoed class feature with a new id/tag is not a missing
+                            # subclass feature the review asked to add.
+                            continue
+                    elif kind == "template" and (
+                        str(item.get("kind", "")).casefold(),
+                        name,
+                    ) in prepared_template_names:
+                        continue
+                    accepted_repaired.append(item)
+                    continue
+                if not _is_review_target(existing):
+                    # Repairs sometimes echo unrelated already-valid definitions; do not let
+                    # those echo copies replace or retag the edited extraction.
+                    continue
+                accepted_repaired.append(
+                    _merge_repaired_definition(existing, item, profile=repair_profile)
+                )
             repaired_names = {
                 name_key(str(item.get("name") or ""))
-                for item in repaired_raw
-                if isinstance(item, Mapping) and str(item.get("name") or "").strip()
+                for item in accepted_repaired
+                if str(item.get("name") or "").strip()
             }
             repaired_ids = {
                 str(item.get("id") or "").strip().casefold()
-                for item in repaired_raw
-                if isinstance(item, Mapping) and str(item.get("id") or "").strip()
+                for item in accepted_repaired
+                if str(item.get("id") or "").strip()
             }
 
             def _was_repaired(entry: tuple[str, Mapping[str, Any]]) -> bool:
@@ -2882,8 +3588,10 @@ async def index_target(
 
             kept_raw = [entry for entry in raw_candidates if not _was_repaired(entry)]
             combined_raw = [
-                (document_name, item) for item in repaired_raw if isinstance(item, Mapping)
+                (document_name, item) for item in accepted_repaired
             ] + kept_raw
+            if not accepted_repaired:
+                logger.warning("%s option repair returned no new definitions", target.label)
             before_payloads = {_definition_payload(definition) for definition in prepared}
             before_names = {
                 (str(definition.get("type", "")), name_key(str(definition.get("name", ""))))
@@ -2892,6 +3600,7 @@ async def index_target(
             candidate_prepared, candidate_skipped, candidate_failed = _prepare_candidates(
                 combined_raw, effective, existing_keys
             )
+            candidate_prepared = _complete_from_source(candidate_prepared)
             after_payloads = {_definition_payload(definition) for definition in candidate_prepared}
             if after_payloads != before_payloads:
                 review_repaired_keys = {
@@ -2909,6 +3618,66 @@ async def index_target(
                 structural_failures = list(candidate_failed)
             else:
                 logger.warning("%s option repair returned no changed definitions", target.label)
+
+    for _spell_attempt in range(2):
+        spell_issues = [
+            issue
+            for issue in _profile_review_issues(
+                effective, prepared, source_by_name, source_texts
+            )
+            if str(issue.get("problem") or "").startswith("[spell-list]")
+        ]
+        if not spell_issues:
+            break
+        repaired_spell = await _request_repair(
+            provider,
+            model_name,
+            _repair_system_prompt(effective, rule_set_context),
+            document_name,
+            spell_issues,
+            source_by_name,
+            source_by_id,
+        )
+        if not repaired_spell:
+            break
+        spell_profile = _document_profile(effective)
+        updated_prepared = list(prepared)
+        changed = False
+        for item in repaired_spell:
+            if not isinstance(item, Mapping) or str(item.get("type")) != "template":
+                continue
+            ident = str(item.get("id", ""))
+            name = name_key(str(item.get("name", "")))
+            kind = str(item.get("kind", "")).casefold()
+            target_index = next(
+                (
+                    index
+                    for index, definition in enumerate(updated_prepared)
+                    if str(definition.get("type")) == "template"
+                    and (
+                        (ident and str(definition.get("id")) == ident)
+                        or (
+                            name
+                            and str(definition.get("kind", "")).casefold() == kind
+                            and name_key(str(definition.get("name", ""))) == name
+                        )
+                    )
+                ),
+                None,
+            )
+            if target_index is None:
+                continue
+            merged = _merge_repaired_definition(
+                updated_prepared[target_index], item, profile=spell_profile
+            )
+            if _definition_payload(merged) != _definition_payload(
+                updated_prepared[target_index]
+            ):
+                updated_prepared[target_index] = merged
+                changed = True
+        if not changed:
+            break
+        prepared = updated_prepared
 
     imported = await _with_db_retry(lambda: _import_batch(prepared))
     added = list(imported["added"])

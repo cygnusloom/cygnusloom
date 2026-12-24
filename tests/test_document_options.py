@@ -29,8 +29,12 @@ from cygnusloom.services.document_options import (
     TOOL_NAME,
     ScanChunk,
     _extract_chunk,
+    _fallback_definition,
+    _finalize_prepared,
     _glance_system_prompt,
+    _merge_repaired_definition,
     _repair_rows,
+    _request_repair,
     _system_prompt,
     split_passages,
 )
@@ -41,6 +45,7 @@ from tests.factories import (
     close_opening,
     create_campaign_direct,
     create_character_direct,
+    rules_for,
     signed_in_client,
     tools_for,
 )
@@ -232,6 +237,233 @@ def test_repair_rows_merge_multiple_issues_for_one_definition() -> None:
     assert "[spell-list]" in rows[0]["problem"]
     assert "Armor Training" in rows[0]["source_excerpt"]
     assert "LEVEL 3 TEST SPELLS" in rows[0]["source_excerpt"]
+
+
+def test_ai_repair_splits_a_truncated_multi_item_reply_and_retries_each_item() -> None:
+    fake = FakeProvider()
+    rows_seen: list[int] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        user = messages[1]["content"]
+        rows = json.loads(user[user.index("[") :])
+        rows_seen.append(len(rows))
+        if len(rows) > 1:
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="truncated",
+                        name=TOOL_NAME,
+                        arguments='{"options": [{"definition":',
+                    ),
+                ),
+            )
+        fixed = {**rows[0]["definition"], "description": "Repaired by the model."}
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="fixed",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": [{"definition": fixed}]}),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    issues = [
+        {
+            "definition": {
+                "type": "feature",
+                "id": f"doc-feat-{index}",
+                "name": f"Feat {index}",
+                "feature_type": "feat",
+                "description": "Placeholder.",
+            },
+            "problem": f"[feature-text] First problem {index}.",
+            "excerpt": f"Source text for feat {index}.",
+        }
+        for index in (1, 2)
+    ]
+    repaired = asyncio.run(
+        _request_repair(
+            fake, "fake/scripted", "SYSTEM", "Test book", issues, {}, {}
+        )
+    )
+    assert rows_seen == [2, 1, 1]
+    assert [item["id"] for item in repaired] == ["doc-feat-1", "doc-feat-2"]
+    assert all(item["description"] == "Repaired by the model." for item in repaired)
+
+
+def test_ai_repair_retries_a_single_malformed_reply_once() -> None:
+    fake = FakeProvider()
+    calls = 0
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return ChatReply(text="not json at all")
+        row = json.loads(messages[1]["content"][messages[1]["content"].index("[") :])[0]
+        fixed = {**row["definition"], "description": "Repaired by the model."}
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="fixed",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": [{"definition": fixed}]}),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    repaired = asyncio.run(
+        _request_repair(
+            fake,
+            "fake/scripted",
+            "SYSTEM",
+            "Test book",
+            [
+                {
+                    "definition": {
+                        "type": "feature",
+                        "id": "doc-feat-one",
+                        "name": "Only Feat",
+                        "feature_type": "feat",
+                        "description": "Placeholder.",
+                    },
+                    "problem": "[feature-text] Repair me.",
+                }
+            ],
+            {},
+            {},
+        )
+    )
+    assert calls == 2
+    assert len(repaired) == 1
+    assert repaired[0]["description"] == "Repaired by the model."
+
+
+def test_repair_merge_keeps_extracted_class_fields_the_answer_omits() -> None:
+    existing = {
+        "type": "template",
+        "id": "doc-class-test",
+        "kind": "class",
+        "name": "Test",
+        "description": "A test class.",
+        "features": ["doc-feature-one", "doc-feature-two"],
+        "grant": {"silver": 150},
+        "progression": {"hit_die": 8, "spell_list": {"0": ["Fire Bolt"]}},
+    }
+    incoming = {
+        "type": "template",
+        "id": "doc-class-test",
+        "name": "Test",
+        "progression": {
+            "hit_die": 12,
+            "casting": "half",
+            "subclasses": ["doc-feature-marker"],
+        },
+    }
+    merged = _merge_repaired_definition(existing, incoming)
+    assert merged["features"] == ["doc-feature-one", "doc-feature-two"]
+    assert merged["grant"] == {"silver": 150}
+    assert merged["progression"]["hit_die"] == 8
+    assert merged["progression"]["spell_list"] == {"0": ["Fire Bolt"]}
+    assert merged["progression"]["casting"] == "half"
+    assert merged["progression"]["subclasses"] == ["doc-feature-marker"]
+
+    feature = _merge_repaired_definition(
+        {
+            "type": "feature",
+            "id": "doc-feat-test",
+            "name": "Test",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "rank": 1,
+            "description": "Short placeholder.",
+            "learn_spells": ["spell-mending"],
+            "always_prepared": True,
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-test",
+            "name": "Renamed",
+            "feature_type": "trait",
+            "tag": "subclass:other",
+            "rank": 9,
+            "description": "A repaired description that is longer than the placeholder.",
+            "learn_spells": ["spell-magic-weapon"],
+        },
+    )
+    assert feature["name"] == "Test"
+    assert feature["feature_type"] == "feat"
+    assert feature["tag"] == "dragonmark"
+    assert feature["rank"] == 1
+    assert feature["description"].startswith("A repaired description")
+    assert feature["learn_spells"] == ["spell-mending", "spell-magic-weapon"]
+    assert feature["always_prepared"] is True
+
+
+def test_minimal_template_fallback_keeps_its_progression_and_mechanics() -> None:
+    fallback = _fallback_definition(
+        {
+            "type": "template",
+            "id": "doc-class-test",
+            "kind": "class",
+            "name": "Test",
+            "description": "A test class.",
+            "features": ["doc-feature-one", "missing-feature"],
+            "skill_picks": [{"id": "class_skills", "table": "missing-table"}],
+            "grant": {"options": [{"id": "a", "silver": 150}]},
+            "progression": {"hit_die": 8, "casting": "half"},
+        },
+        {"doc-feature-one"},
+        {},
+        minimal=True,
+    )
+    assert fallback is not None
+    assert fallback["features"] == ["doc-feature-one"]
+    assert "skill_picks" not in fallback
+    assert fallback["grant"] == {"options": [{"id": "a", "silver": 150}]}
+    assert fallback["progression"] == {"hit_die": 8, "casting": "half"}
+
+
+def test_class_templates_drop_references_to_builtin_feats() -> None:
+    unique = [
+        {
+            "type": "template",
+            "id": "doc-class-test",
+            "kind": "class",
+            "name": "Test Class",
+            "description": "A playable class.",
+            "features": ["doc-feature-start", "feat-alert"],
+            "progression": {"hit_die": 8},
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-start",
+            "name": "Start",
+            "feature_type": "trait",
+            "tag": "class:test",
+            "rank": 1,
+            "description": "A starting trait.",
+        },
+        {
+            "type": "template",
+            "id": "doc-background-test",
+            "kind": "background",
+            "name": "Test Background",
+            "description": "A playable background.",
+            "features": ["feat-alert"],
+            "skills": {"arcana": 1},
+        },
+    ]
+    result = _finalize_prepared(unique, rules_for(RULE_SET), [], [])
+    by_id = {item["id"]: item for item in result}
+    assert by_id["doc-class-test"]["features"] == ["doc-feature-start"]
+    assert by_id["doc-background-test"]["features"] == ["feat-alert"]
 
 
 def _options() -> list[dict]:
@@ -589,7 +821,7 @@ def test_a_malformed_option_falls_back_to_a_minimal_valid_definition(
             "name": "Broken Background",
             "description": "A background whose optional mechanics are malformed.",
             "tables": ["no-such-table"],
-            "skills": {"not-a-skill": 99},
+            "skills": {"not-a-skill": 99, "insight": 1},
         },
         {
             "type": "feature",
@@ -823,6 +1055,132 @@ def test_ai_repair_adds_missing_class_training_before_import(
     assert restored["tool_training"] == ["Tinker's Tools"]
     stored_template = state.custom_content["template:doc-class-test-artificer"]
     assert "doc-feature-test-training" in stored_template["features"]
+
+
+def test_source_completion_survives_a_review_repair(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    marker = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith",
+        "name": "Battle Smith",
+        "feature_type": "trait",
+        "tag": "subclass",
+        "rank": 3,
+        "description": "A Battle Smith is a combination of protector and medic.",
+    }
+    placeholder = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith-flash-of-genius",
+        "name": "Flash of Genius",
+        "feature_type": "trait",
+        "tag": "subclass:battle-smith",
+        "rank": 7,
+        "description": "As detailed in the Artificer class description, you gain this feature.",
+    }
+    fixed = {
+        **placeholder,
+        "description": (
+            "When you or a creature you can see within 30 feet of you fails a check, you can "
+            "use a Reaction to add your Intelligence modifier to the roll."
+        ),
+    }
+    source = (
+        "# Artificer Subclasses\n\n"
+        "BATTLE SMITH\n"
+        "Command a Construct Guardian\n"
+        "A Battle Smith is a combination of protector and medic.\n"
+        "LEVEL 3: TOOLS OF THE TRADE\n"
+        "You gain the following benefits.\n"
+        "Tool Proficiency. You gain proficiency with Smith's Tools. If you already have "
+        "this proficiency, you gain proficiency with one other type of Artisan's Tools of "
+        "your choice.\n"
+        "LEVEL 7: FLASH OF GENIUS\n"
+        "When you or a creature you can see within 30 feet of you fails a check, you can "
+        "use a Reaction to add your Intelligence modifier to the roll. You can use this "
+        "Reaction a number of times equal to your Intelligence modifier, and you regain "
+        "all expended uses when you finish a Long Rest.\n"
+    )
+    repair_prompts: list[str] = []
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "Artificer subclasses.",
+                "contents": ["character_option"],
+                "entries": [
+                    {
+                        "title": "Character options",
+                        "kind": "character_option",
+                        "excerpt": 1,
+                        "summary": "Subclass features.",
+                    }
+                ],
+                "character_excerpts": [1],
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        if "REPAIR TASK:" in messages[0]["content"]:
+            repair_prompts.append(messages[1]["content"])
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="repair",
+                        name=TOOL_NAME,
+                        arguments=json.dumps({"options": [{"definition": fixed}]}),
+                    ),
+                ),
+            )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps(
+                        {"options": [{"definition": marker}, {"definition": placeholder}]}
+                    ),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, source, filename="subclasses.md")
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["failed_options"] == 0
+    assert repair_prompts, "the placeholder feature should have triggered a repair"
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    tools_feature = next(
+        (
+            item
+            for key, item in state.custom_content.items()
+            if key.startswith("feature:") and item.get("name") == "Tools of the Trade"
+        ),
+        None,
+    )
+    assert tools_feature is not None
+    assert tools_feature["tag"] == "subclass:battle-smith"
+    assert tools_feature["tool_training"] == ["Smith's Tools"]
+    assert state.custom_content["feature:doc-feature-battle-smith-flash-of-genius"][
+        "description"
+    ].startswith("When you or a creature")
 
 
 def test_index_entries_are_stored_and_searchable_by_the_gm(
@@ -1504,6 +1862,205 @@ def test_extracted_feat_picks_drop_unknown_model_keys(
         state = load_state(session, campaign_id)
     assert "label" not in state.custom_content["template:doc-species-marked"]["feat_picks"][0]
     assert state.custom_content["template:doc-species-marked"]["feat_picks"][0]["id"] == "origin"
+
+
+def test_duplicate_tables_remap_choices_and_hollow_templates_are_skipped(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    options = [
+        {
+            "type": "table",
+            "id": "doc-table-instinct-skills",
+            "name": "Instinct Skills",
+            "options": ["Deception", "Insight", "Intimidation", "Performance", "Persuasion"],
+        },
+        {
+            "type": "table",
+            "id": "doc-table-instinct-skills-b",
+            "name": "Instinct Skills",
+            "options": ["deception", "insight", "intimidation", "performance", "persuasion"],
+        },
+        {
+            "type": "table",
+            "id": "doc-table-shifting-options",
+            "name": "Shifting Options",
+            "options": [
+                {"name": "Beasthide", "description": "You gain temporary hit points."},
+                {"name": "Longtooth", "description": "You can bite as a bonus action."},
+            ],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-instincts",
+            "name": "Instincts",
+            "feature_type": "trait",
+            "tag": "species",
+            "description": "Choose two skills from the table.",
+            "picks": [
+                {
+                    "id": "instincts",
+                    "kind": "option",
+                    "label": "Instinct Skills",
+                    "count": 2,
+                    "table": "doc-table-instinct-skills-b",
+                }
+            ],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-shifting",
+            "name": "Shifting",
+            "feature_type": "trait",
+            "tag": "species",
+            "description": "Choose a shifting option when you shift.",
+        },
+        {
+            "type": "template",
+            "id": "doc-species-test",
+            "kind": "species",
+            "name": "Test Species",
+            "description": "A playable people.",
+            "features": ["doc-feature-instincts", "doc-feature-shifting"],
+            "tables": ["doc-table-instinct-skills-b", "doc-table-shifting-options"],
+        },
+        {
+            "type": "template",
+            "id": "doc-background-hollow",
+            "kind": "background",
+            "name": "Hollow Background",
+            "description": "A background shell whose mechanics never printed.",
+        },
+    ]
+    _script_index_provider(fake, options, selected=[1])
+    _add_document(client, campaign_id, _document_with_options())
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 5
+    assert entry["skipped"] == 2
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert "table:doc-table-instinct-skills" in state.custom_content
+    assert state.custom_content["table:doc-table-instinct-skills"]["options"] == [
+        "deception",
+        "insight",
+        "intimidation",
+        "performance",
+        "persuasion",
+    ]
+    assert "table:doc-table-instinct-skills-b" not in state.custom_content
+    instincts = state.custom_content["feature:doc-feature-instincts"]
+    assert instincts["picks"][0]["table"] == "doc-table-instinct-skills"
+    species = state.custom_content["template:doc-species-test"]
+    assert species["tables"] == ["doc-table-shifting-options"]
+    assert "template:doc-background-hollow" not in state.custom_content
+    creation = client.get(f"/campaigns/{campaign_id}").text
+    assert "Test Species" in creation
+    assert "Hollow Background" not in creation
+
+
+def test_feat_options_offer_dragonmark_feats_until_the_character_has_one(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    create_character_direct(client, campaign_id, name="Rook", fields=FIGHTER_FIELDS)
+    close_opening(client, campaign_id)
+    tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-mark-test",
+            "name": "Mark of Test",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "rank": 0,
+            "description": "You bear a dragonmark.",
+        }
+    )
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-mark-second",
+            "name": "Mark of Second",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "rank": 0,
+            "description": "You bear another possible dragonmark.",
+        }
+    )
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-general-test",
+            "name": "Test General Feat",
+            "feature_type": "feat",
+            "tag": "general",
+            "rank": 4,
+            "description": "A general feat.",
+        }
+    )
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-greater-test",
+            "name": "Greater Mark of Test",
+            "feature_type": "feat",
+            "tag": "general",
+            "rank": 4,
+            "description": "A greater mark feat.",
+            "requires_feature": "doc-feat-mark-test",
+        }
+    )
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-greater-second",
+            "name": "Greater Mark of Second",
+            "feature_type": "feat",
+            "tag": "general",
+            "rank": 4,
+            "description": "Another greater mark feat.",
+            "requires_feature": "doc-feat-mark-second",
+        }
+    )
+    tools.create_custom_content(
+        {
+            "type": "feature",
+            "id": "doc-feat-epic-test",
+            "name": "Test Epic Boon",
+            "feature_type": "feat",
+            "tag": "epic-boon",
+            "rank": 19,
+            "description": "An epic boon feat.",
+        }
+    )
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+        campaign = session.get(Campaign, campaign_id)
+        assert campaign is not None
+        rules = custom_content.effective_rule_set(app.state.content, campaign, state)
+        world = custom_content.effective_world_content(app.state.content, campaign, state, rules)
+    ctx = level_up.tool_context(app.state.engine, campaign_id, rules, world)
+
+    offered = {option["id"] for option in dnd_srd_2024.feat_options("Rook", None, ctx, level=4)}
+    assert {"doc-feat-mark-test", "doc-feat-mark-second", "doc-feat-general-test"} <= offered
+    assert "doc-feat-greater-test" not in offered
+    assert "doc-feat-greater-second" not in offered
+    assert "doc-feat-epic-test" not in offered
+
+    tools.grant_custom_feature("Rook", "doc-feat-mark-test")
+    offered = {option["id"] for option in dnd_srd_2024.feat_options("Rook", None, ctx, level=4)}
+    assert "doc-feat-mark-test" not in offered
+    assert "doc-feat-mark-second" not in offered
+    assert "doc-feat-general-test" in offered
+    assert "doc-feat-greater-test" in offered
+    assert "doc-feat-greater-second" not in offered
 
 
 def test_indexed_table_definitions_supply_template_skill_picks(

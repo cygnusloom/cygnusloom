@@ -146,6 +146,51 @@ def test_creating_a_wizard_spends_the_creation_picks(
     )
 
 
+def test_an_always_prepared_feat_spell_does_not_use_a_creation_spell_pick(
+    app: FastAPI, client_factory: Callable[[], TestClient]
+) -> None:
+    client = signed_in_client(client_factory)
+    campaign_id = _dnd_campaign(client)
+    fields = {
+        **creation_fields(client, campaign_id),
+        "template-species": "human",
+        "template-background": "soldier",
+        "template-class": "cleric",
+        "pick-skill-class_skills-0": "history",
+        "pick-skill-class_skills-1": "medicine",
+        "pick-skill-skillful-0": "arcana",
+        "pick-feature-divine_order-0": "divine-order-protector",
+        "feature-choice-background-asi-soldier-scores-0": "str",
+        "feature-choice-background-asi-soldier-scores-1": "dex",
+        "feature-choice-background-asi-soldier-scores-2": "con",
+        "pick-feature-versatile-0": "feat-magic-initiate",
+        "feature-choice-feat-magic-initiate-list-0": "wizard",
+        "feature-choice-feat-magic-initiate-cantrips-0": "spell-fire-bolt",
+        "feature-choice-feat-magic-initiate-cantrips-1": "spell-mage-hand",
+        "feature-choice-feat-magic-initiate-spell-0": "spell-magic-missile",
+        "feature-choice-feat-magic-initiate-ability-0": "int",
+        "creation-pick-cleric-cantrips-0": "spell-guidance",
+        "creation-pick-cleric-cantrips-1": "spell-light",
+        "creation-pick-cleric-cantrips-2": "spell-sacred-flame",
+        "creation-pick-cleric-spells-0": "spell-bless",
+        "creation-pick-cleric-spells-1": "spell-cure-wounds",
+        "creation-pick-cleric-spells-2": "spell-healing-word",
+        "creation-pick-cleric-spells-3": "spell-shield-of-faith",
+    }
+
+    response = create_character(client, campaign_id, fields=fields, start=False)
+
+    assert response.status_code == 303, _alerts(response.text)
+    pc = character_named(app, campaign_id, "Ada")
+    assert "spell-magic-missile" in pc.features
+    assert set(pc.marks["prepared"]) == {
+        "spell-bless",
+        "spell-cure-wounds",
+        "spell-healing-word",
+        "spell-shield-of-faith",
+    }
+
+
 def test_a_blank_creation_pick_is_rolled(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:

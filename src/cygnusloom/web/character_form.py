@@ -12,6 +12,7 @@ from starlette.datastructures import FormData
 from cygnusloom.content.character import (
     CampaignSpec,
     CharacterSpec,
+    Granted,
     Restriction,
     TableOption,
     Template,
@@ -116,10 +117,10 @@ def creation_view(
             "feat_picks": _feat_picks_view(spec, template),
             "creation_picks": list((creation_picks or {}).get(template.id, ())),
             "skill_grants": dict(template.skills),
-            "features": [granted.feature for granted in template.features],
+            "features": [granted.feature for granted in _creation_feature_grants(spec, template)],
             "feature_choice_defaults": {
                 granted.feature: {pick: list(values) for pick, values in granted.choices.items()}
-                for granted in template.features
+                for granted in _creation_feature_grants(spec, template)
                 if granted.choices
             },
             "grants": _template_grants(spec, template),
@@ -873,6 +874,22 @@ def _grant_summary(items: tuple[str, ...], equip: tuple[str, ...], silver: int) 
     return ", ".join(parts)
 
 
+def _creation_feature_grants(spec: CharacterSpec, template: Template) -> list[Granted]:
+    """The template's features that apply at creation.
+
+    A class template may list its higher-level features (an extracted class often lists
+    every level). Those are gained on advancement, so the creation form's summary and
+    feature-choice panels show only the starting features, matching what the sheet grants.
+    """
+    if template.kind.casefold() != "class":
+        return list(template.features)
+    return [
+        granted
+        for granted in template.features
+        if (feature := spec.features.get(granted.feature)) is None or feature.rank <= 1
+    ]
+
+
 def _template_grants(spec: CharacterSpec, template: Template) -> list[str]:
     """The short lines a player needs to compare a template with the others: what it adds to
     stats, which skills and features it gives, what it lets them pick, and what it carries."""
@@ -893,7 +910,7 @@ def _template_grants(spec: CharacterSpec, template: Template) -> list[str]:
         grants.append(", ".join(stats))
     features = [
         spec.features[granted.feature].name
-        for granted in template.features
+        for granted in _creation_feature_grants(spec, template)
         if granted.feature in spec.features
     ]
     if features:
