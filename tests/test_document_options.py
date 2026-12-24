@@ -30,6 +30,7 @@ from cygnusloom.services.document_options import (
     ScanChunk,
     _extract_chunk,
     _glance_system_prompt,
+    _repair_rows,
     _system_prompt,
     split_passages,
 )
@@ -201,6 +202,36 @@ def _state_index(
         row = session.get(CampaignDocument, document_id)
         assert row is not None
         return documents_service.document_index(row)
+
+
+def test_repair_rows_merge_multiple_issues_for_one_definition() -> None:
+    definition = {
+        "type": "template",
+        "id": "doc-class-test",
+        "kind": "class",
+        "name": "Test",
+    }
+    rows = _repair_rows(
+        [
+            {
+                "definition": definition,
+                "problem": "[training] Class text mentions armor training.",
+                "excerpt": "Armor Training: Light and Medium armor and Shields",
+            },
+            {
+                "definition": dict(definition),
+                "problem": "[spell-list] progression.spell_list skips level 3.",
+                "excerpt": "LEVEL 3 TEST SPELLS\nBlink\nHaste",
+            },
+        ],
+        {},
+        {},
+    )
+    assert len(rows) == 1
+    assert "[training]" in rows[0]["problem"]
+    assert "[spell-list]" in rows[0]["problem"]
+    assert "Armor Training" in rows[0]["source_excerpt"]
+    assert "LEVEL 3 TEST SPELLS" in rows[0]["source_excerpt"]
 
 
 def _options() -> list[dict]:

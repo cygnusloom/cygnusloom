@@ -2399,19 +2399,14 @@ def _repair_rows(
 ) -> list[dict[str, Any]]:
     """The bounded repair request rows sent back to the model."""
     rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
+    excerpts: dict[str, list[str]] = {}
     for issue in issues:
         definition = issue.get("definition")
         if not isinstance(definition, Mapping):
             continue
         payload = _definition_payload(definition)
-        if payload in seen:
-            continue
-        seen.add(payload)
-        row: dict[str, Any] = {
-            "problem": str(issue.get("problem") or "repair this definition"),
-            "definition": dict(definition),
-        }
+        problem = str(issue.get("problem") or "repair this definition").strip()
         excerpt = issue.get("excerpt")
         if not isinstance(excerpt, str) or not excerpt.strip():
             name = str(definition.get("name") or "")
@@ -2419,11 +2414,30 @@ def _repair_rows(
             excerpt = source_by_name.get(name_key(name), "") if name else ""
             if not excerpt and ident:
                 excerpt = source_by_id.get(ident.casefold(), "")
-        if excerpt:
-            row["source_excerpt"] = excerpt[:REPAIR_EXCERPT_CHARS]
-        rows.append(row)
+        if excerpt and excerpt.strip():
+            excerpt = excerpt.strip()[:REPAIR_EXCERPT_CHARS]
+        if payload in seen:
+            row = seen[payload]
+            if problem and problem not in str(row["problem"]):
+                row["problem"] = f"{row['problem']}\n- {problem}"
+            if excerpt and excerpt not in excerpts[payload]:
+                excerpts[payload].append(excerpt)
+            continue
         if len(rows) >= MAX_REPAIR_ITEMS:
-            break
+            continue
+        row = {
+            "problem": problem or "repair this definition",
+            "definition": dict(definition),
+        }
+        seen[payload] = row
+        excerpts[payload] = [excerpt] if excerpt else []
+        rows.append(row)
+    for row in rows:
+        items = excerpts.get(_definition_payload(row["definition"]), [])
+        if items:
+            row["source_excerpt"] = "\n\n---\n\n".join(items)[
+                : REPAIR_EXCERPT_CHARS * 2
+            ]
     return rows
 
 
@@ -2468,13 +2482,19 @@ async def _request_repair(
 def _profile_review_issues(
     rule_set: RuleSet,
     prepared: Sequence[Mapping[str, Any]],
+    source_by_name: Mapping[str, str] | None = None,
+    source_chunks: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
     """Ask the rule set's profile for prose-versus-schema gaps in prepared candidates."""
     profile = _document_profile(rule_set)
     reviewer = getattr(profile, "review_candidates", None) if profile is not None else None
     if not callable(reviewer):
         return []
-    reviewed = reviewer(prepared)
+    reviewed = reviewer(
+        prepared,
+        source_by_name=source_by_name or {},
+        source_chunks=source_chunks,
+    )
     if not isinstance(reviewed, Sequence) or isinstance(reviewed, (str, bytes)):
         return []
     issues: list[dict[str, Any]] = []
@@ -2484,7 +2504,14 @@ def _profile_review_issues(
         definition = item.get("definition")
         problem = item.get("problem")
         if isinstance(definition, Mapping) and isinstance(problem, str) and problem.strip():
-            issues.append({"definition": dict(definition), "problem": problem.strip()})
+            issue: dict[str, Any] = {
+                "definition": dict(definition),
+                "problem": problem.strip(),
+            }
+            excerpt = item.get("excerpt")
+            if isinstance(excerpt, str) and excerpt.strip():
+                issue["excerpt"] = excerpt.strip()
+            issues.append(issue)
     return issues
 
 
@@ -2665,7 +2692,7 @@ async def index_document(
                 continue
             chunk = chunks[position]
             chunk_titles.append(chunk.title)
-            excerpt = chunk.text[:REPAIR_EXCERPT_CHARS]
+            excerpt = chunk.text
             for item in values:
                 raw_candidates.append((chunk.title, item))
                 if not isinstance(item, Mapping):
@@ -2692,7 +2719,12 @@ async def index_document(
         raw_candidates, effective, existing_keys, issues=structural_issues
     )
     structural_failures = list(failed)
-    review_issues = list(structural_issues) + _profile_review_issues(effective, prepared)
+    review_issues = list(structural_issues) + _profile_review_issues(
+        effective,
+        prepared,
+        source_by_name,
+        [chunk.text for chunk in chunks],
+    )
     review_repaired_keys: set[tuple[str, str]] = set()
     if review_issues:
         _report(

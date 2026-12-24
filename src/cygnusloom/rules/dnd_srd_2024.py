@@ -1534,7 +1534,10 @@ class DndDocumentProfile:
         return result
 
     def review_candidates(
-        self, definitions: Sequence[Mapping[str, Any]]
+        self,
+        definitions: Sequence[Mapping[str, Any]],
+        source_by_name: Mapping[str, str] | None = None,
+        source_chunks: Sequence[str] = (),
     ) -> list[dict[str, Any]]:
         """Find printed D&D details that sit in prose but are missing from structured fields."""
         items = [dict(item) for item in definitions if isinstance(item, Mapping)]
@@ -1543,18 +1546,28 @@ class DndDocumentProfile:
             for item in items
             if str(item.get("type", "")) == "feature"
         }
+        sources = source_by_name or {}
         issues: list[dict[str, Any]] = []
 
-        def add(definition: Mapping[str, Any], problem: str, topic: str) -> None:
+        def add(
+            definition: Mapping[str, Any],
+            problem: str,
+            topic: str,
+            excerpt: str = "",
+        ) -> None:
             ident = str(definition.get("id") or definition.get("name") or "")
+            problem_text = f"[{topic}] {problem}"
             if any(
-                item["problem"].startswith(f"[{topic}]")
+                item["problem"] == problem_text
                 and str(item["definition"].get("id") or item["definition"].get("name") or "")
                 == ident
                 for item in issues
             ):
                 return
-            issues.append({"definition": dict(definition), "problem": f"[{topic}] {problem}"})
+            issue: dict[str, Any] = {"definition": dict(definition), "problem": problem_text}
+            if excerpt.strip():
+                issue["excerpt"] = excerpt.strip()
+            issues.append(issue)
 
         def snippet(texts: Sequence[str], keyword: str) -> str:
             for unit in texts:
@@ -1562,6 +1575,23 @@ class DndDocumentProfile:
                 at = lower.find(keyword)
                 if at >= 0:
                     return " ".join(unit[max(0, at - 160) : at + 340].split())
+            return ""
+
+        def spell_list_source(class_name: str) -> str:
+            name = class_name.strip()
+            if not name:
+                return ""
+            heading = re.compile(rf"{re.escape(name)}\s+spell\s+list", re.IGNORECASE)
+            for chunk in source_chunks:
+                found = heading.search(chunk)
+                if found is None:
+                    if name.casefold() not in chunk.casefold():
+                        continue
+                    found = re.search(r"spell\s+list", chunk, re.IGNORECASE)
+                if found is None:
+                    continue
+                start = max(0, found.start() - 120)
+                return chunk[start : start + 5000].strip()
             return ""
 
         class_templates = [
@@ -1588,12 +1618,49 @@ class DndDocumentProfile:
                 ],
             ]
             lowered = tuple(text.casefold() for text in texts)
+            source_texts: list[str] = []
+            for related in (template, *refs):
+                related_name = str(related.get("name") or "").strip()
+                source_text = sources.get(name_key(related_name), "") if related_name else ""
+                if source_text and source_text not in source_texts:
+                    source_texts.append(source_text)
 
             def mentioned(noun: str, units: tuple[str, ...] = lowered) -> bool:
                 return any(
                     noun in unit and ("train" in unit or "proficien" in unit)
                     for unit in units
                 )
+
+            def source_training_match(
+                noun: str, units: tuple[str, ...] = tuple(source_texts)
+            ) -> tuple[str, int, int] | None:
+                pattern = re.compile(rf"\b{re.escape(noun)}s?\b")
+                for unit in units:
+                    lower = unit.casefold()
+                    for match in pattern.finditer(lower):
+                        window = lower[
+                            max(0, match.start() - 140) : match.end() + 140
+                        ]
+                        if "train" in window or "proficien" in window:
+                            return unit, match.start(), match.end()
+                return None
+
+            def source_mentioned(noun: str) -> bool:
+                return source_training_match(noun) is not None
+
+            def training_context(noun: str, units: tuple[str, ...] = tuple(texts)) -> str:
+                found = source_training_match(noun)
+                if found is not None:
+                    unit, start, end = found
+                    return " ".join(unit[max(0, start - 160) : end + 340].split())
+                return snippet(units, noun)
+
+            def training_source_excerpt(noun: str) -> str:
+                found = source_training_match(noun)
+                if found is None:
+                    return ""
+                unit, start, end = found
+                return unit[max(0, start - 300) : end + 1000].strip()
 
             training_target = next(
                 (
@@ -1604,8 +1671,8 @@ class DndDocumentProfile:
                 ),
                 template,
             )
-            if not any(feature.get("armor_training") for feature in refs) and mentioned(
-                "armor"
+            if not any(feature.get("armor_training") for feature in refs) and (
+                mentioned("armor") or source_mentioned("armor")
             ):
                 add(
                     training_target,
@@ -1613,11 +1680,12 @@ class DndDocumentProfile:
                     "`armor_training` array. Return the corrected class training feature "
                     "(and the class template if its feature list needs it) with lowercase "
                     "`armor_training` values from light, medium, heavy, shield. Printed text: "
-                    + snippet(texts, "armor"),
+                    + training_context("armor"),
                     "training",
+                    training_source_excerpt("armor"),
                 )
-            if not any(feature.get("weapon_training") for feature in refs) and mentioned(
-                "weapon"
+            if not any(feature.get("weapon_training") for feature in refs) and (
+                mentioned("weapon") or source_mentioned("weapon")
             ):
                 add(
                     training_target,
@@ -1625,17 +1693,21 @@ class DndDocumentProfile:
                     "a `weapon_training` array. Return the corrected class training feature "
                     "(and the class template if its feature list needs it) with lowercase "
                     "`weapon_training` values simple and/or martial. Printed text: "
-                    + snippet(texts, "weapon"),
+                    + training_context("weapon"),
                     "training",
+                    training_source_excerpt("weapon"),
                 )
-            if not any(feature.get("tool_training") for feature in refs) and mentioned("tool"):
+            if not any(feature.get("tool_training") for feature in refs) and (
+                mentioned("tool") or source_mentioned("tool")
+            ):
                 add(
                     training_target,
                     "Class text mentions tool proficiency or training but no class feature has "
                     "a `tool_training` array. Return the corrected class training feature "
                     "(and the class template if its feature list needs it) with the printed "
-                    "tool names in `tool_training`. Printed text: " + snippet(texts, "tool"),
+                    "tool names in `tool_training`. Printed text: " + training_context("tool"),
                     "training",
+                    training_source_excerpt("tool"),
                 )
 
             progression = template.get("progression")
@@ -1657,13 +1729,46 @@ class DndDocumentProfile:
                         template,
                         "Class casting is "
                         f"`{casting}` but progression.spell_list is missing or empty. Read "
-                        "every printed spell-level heading in the source excerpt (levels 0-5, "
+                        "every printed spell-level heading in the source excerpt (levels 0-9, "
                         "including two-column layouts and non-SRD spells) and return the "
                         "complete corrected class template with progression.spell_list "
                         'mapping level strings to spell names (e.g. {"0": ["Acid Splash"], '
                         '"1": ["Cure Wounds", "Grease"]}).',
                         "spell-list",
+                        spell_list_source(str(template.get("name") or "")),
                     )
+                elif casting != "none" and isinstance(spell_list, Mapping):
+                    numeric_levels = sorted(
+                        {
+                            int(text_level)
+                            for raw_level in spell_list
+                            if (text_level := str(raw_level).strip()).isdigit()
+                            and 0 <= int(text_level) <= 9
+                        }
+                    )
+                    if numeric_levels:
+                        missing_levels = [
+                            level
+                            for level in range(numeric_levels[0], numeric_levels[-1] + 1)
+                            if level not in numeric_levels
+                        ]
+                        if missing_levels:
+                            missing_text = ", ".join(
+                                str(level) for level in missing_levels
+                            )
+                            add(
+                                template,
+                                "progression.spell_list skips printed spell level(s) "
+                                f"{missing_text}; present levels are "
+                                f"{', '.join(str(level) for level in numeric_levels)}. "
+                                "Read the printed spell list and return the complete "
+                                "corrected class template with every printed spell level "
+                                "filled in progression.spell_list, including the skipped "
+                                "level(s) even when the source uses two columns or "
+                                "interleaves headings.",
+                                "spell-list",
+                                spell_list_source(str(template.get("name") or "")),
+                            )
                 marker_ids = [
                     str(feature.get("id"))
                     for feature in features.values()

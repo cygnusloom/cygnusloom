@@ -1135,6 +1135,82 @@ def test_dnd_document_review_flags_missing_spell_list_and_subclass_refs() -> Non
     )
 
 
+def test_dnd_document_review_reads_source_excerpt_for_missing_training() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    source = (
+        "Core Traits\n"
+        "Weapon Proficiencies: Simple weapons\n"
+        "Tool Proficiencies: Tinker's Tools\n"
+        "Armor Training: Light and Medium armor and Shields\n"
+    )
+    issues = profile.review_candidates(
+        [
+            {
+                "type": "template",
+                "id": "doc-class-test",
+                "kind": "class",
+                "name": "Test",
+                "description": "A test class.",
+                "features": [],
+            }
+        ],
+        source_by_name={"test": source},
+    )
+    training = [issue for issue in issues if issue["problem"].startswith("[training]")]
+    assert len(training) == 3
+    problems = "\n".join(issue["problem"] for issue in training)
+    assert "`armor_training`" in problems and "Armor Training" in problems
+    assert "`weapon_training`" in problems and "Simple weapons" in problems
+    assert "`tool_training`" in problems and "Tinker's Tools" in problems
+    assert all(issue.get("excerpt") for issue in training)
+
+
+def test_dnd_document_review_flags_missing_spell_levels_from_source() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    template = {
+        "type": "template",
+        "id": "doc-class-test",
+        "kind": "class",
+        "name": "Test",
+        "description": "A test class.",
+        "features": [],
+        "progression": {
+            "casting": "half",
+            "slot_table": "half",
+            "spell_list": {
+                "0": ["Acid Splash"],
+                "1": ["Cure Wounds"],
+                "2": ["Aid"],
+                "4": ["Freedom of Movement"],
+                "5": ["Animate Objects"],
+            },
+        },
+    }
+    source = (
+        "TEST SPELL LIST\n"
+        "LEVEL 2 TEST SPELLS\nAid\n"
+        "LEVEL 3 TEST SPELLS\nBlink\nHaste\n"
+    )
+    issues = profile.review_candidates([template], source_chunks=[source])
+    spell_issues = [
+        issue for issue in issues if issue["problem"].startswith("[spell-list]")
+    ]
+    assert len(spell_issues) == 1
+    assert "3" in spell_issues[0]["problem"]
+    assert "LEVEL 3" in spell_issues[0]["excerpt"]
+    contiguous = {
+        **template,
+        "progression": {
+            **template["progression"],
+            "spell_list": {str(level): ["Spell"] for level in range(6)},
+        },
+    }
+    assert not any(
+        issue["problem"].startswith("[spell-list]")
+        for issue in profile.review_candidates([contiguous], source_chunks=[source])
+    )
+
+
 def test_a_save_uses_the_dc_and_reports_the_total(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:
