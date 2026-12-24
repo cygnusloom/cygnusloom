@@ -253,14 +253,18 @@ def classify_bundle(definitions: Sequence[Definition]) -> tuple[str, str, str]:
 def _bundle_rows(
     session: Session, user_id: int, *, exclude_id: int | None = None
 ) -> tuple[list[tuple[str, list[Definition]]], list[tuple[str, list[Definition]]]]:
-    rows = session.execute(
-        select(UserLibraryItem)
-        .where(
-            UserLibraryItem.user_id == user_id,
-            UserLibraryItem.kind.in_((ITEM_RULE_SET, ITEM_WORLD)),
+    rows = (
+        session.execute(
+            select(UserLibraryItem)
+            .where(
+                UserLibraryItem.user_id == user_id,
+                UserLibraryItem.kind.in_((ITEM_RULE_SET, ITEM_WORLD)),
+            )
+            .order_by(UserLibraryItem.id)
         )
-        .order_by(UserLibraryItem.id)
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     rule_sets: list[tuple[str, list[Definition]]] = []
     worlds: list[tuple[str, list[Definition]]] = []
     for row in rows:
@@ -307,9 +311,7 @@ def _validate_json_asset(
         return normalized, view
 
     with session_scope(engine) as db:
-        existing_rule_sets, existing_worlds = _bundle_rows(
-            db, user_id, exclude_id=replace_id
-        )
+        existing_rule_sets, existing_worlds = _bundle_rows(db, user_id, exclude_id=replace_id)
     candidate_definitions = list(definitions)
     if kind == ITEM_RULE_SET:
         if any(ident == content_id for ident, _ in existing_rule_sets):
@@ -342,9 +344,7 @@ def _variant_view(row: UserLibraryVariant) -> LibraryVariantView:
     )
 
 
-def _item_view(
-    row: UserLibraryItem, variants: Sequence[UserLibraryVariant]
-) -> LibraryItemView:
+def _item_view(row: UserLibraryItem, variants: Sequence[UserLibraryVariant]) -> LibraryItemView:
     return LibraryItemView(
         id=row.id or 0,
         user_id=row.user_id,
@@ -371,7 +371,9 @@ def list_items(engine: Engine, user_id: int) -> tuple[LibraryItemView, ...]:
                 select(UserLibraryItem)
                 .where(UserLibraryItem.user_id == user_id)
                 .order_by(UserLibraryItem.id)
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         variants = list(
             db.execute(
@@ -379,7 +381,9 @@ def list_items(engine: Engine, user_id: int) -> tuple[LibraryItemView, ...]:
                 .join(UserLibraryItem, UserLibraryVariant.item_id == UserLibraryItem.id)
                 .where(UserLibraryItem.user_id == user_id)
                 .order_by(UserLibraryVariant.rule_set_id, UserLibraryVariant.id)
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
     by_item: dict[int, list[UserLibraryVariant]] = {}
     for variant in variants:
@@ -397,7 +401,9 @@ def get_item(engine: Engine, user_id: int, item_id: int) -> LibraryItemView:
                 select(UserLibraryVariant)
                 .where(UserLibraryVariant.item_id == item_id)
                 .order_by(UserLibraryVariant.id)
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         return _item_view(row, variants)
 
@@ -498,9 +504,9 @@ def update_json_item(
         db.commit()
         db.refresh(row)
         variants = list(
-            db.execute(
-                select(UserLibraryVariant).where(UserLibraryVariant.item_id == item_id)
-            ).scalars().all()
+            db.execute(select(UserLibraryVariant).where(UserLibraryVariant.item_id == item_id))
+            .scalars()
+            .all()
         )
         return _item_view(row, variants)
 
@@ -526,9 +532,11 @@ def delete_item(
                     raise InvalidInput(
                         f"that {row.kind.replace('_', ' ')} is still used by another library item: {exc}"
                     ) from exc
-        for variant in db.execute(
-            select(UserLibraryVariant).where(UserLibraryVariant.item_id == item_id)
-        ).scalars().all():
+        for variant in (
+            db.execute(select(UserLibraryVariant).where(UserLibraryVariant.item_id == item_id))
+            .scalars()
+            .all()
+        ):
             db.delete(variant)
         db.delete(row)
         db.commit()
@@ -603,12 +611,16 @@ def world_snapshot_for_item(item: LibraryItemView) -> str:
 
 
 def _variant_row(db: Session, item_id: int, rule_set_id: str) -> UserLibraryVariant | None:
-    return db.execute(
-        select(UserLibraryVariant).where(
-            UserLibraryVariant.item_id == item_id,
-            UserLibraryVariant.rule_set_id == rule_set_id,
+    return (
+        db.execute(
+            select(UserLibraryVariant).where(
+                UserLibraryVariant.item_id == item_id,
+                UserLibraryVariant.rule_set_id == rule_set_id,
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
 
 
 def start_variant(
@@ -723,9 +735,7 @@ def store_variant_definitions(
             [dict(item) for item in definitions], ensure_ascii=False, separators=(",", ":")
         )
         if index is not None:
-            row.index_data = json.dumps(
-                index.as_dict(), ensure_ascii=False, separators=(",", ":")
-            )
+            row.index_data = json.dumps(index.as_dict(), ensure_ascii=False, separators=(",", ":"))
         row.updated_at = _now()
         db.add(row)
         db.commit()
@@ -754,13 +764,14 @@ def validate_variant_definitions(
     base = view.rule_sets.get(variant.rule_set_id)
     if base is not None:
         custom_defs = [
-            Definition(type=item["type"], id=item["id"], data=item)
-            for item in normalized
+            Definition(type=item["type"], id=item["id"], data=item) for item in normalized
         ]
         try:
             view.rule_set_with_base(base, custom_defs)
         except ContentError as exc:
-            raise InvalidInput(f"the definitions do not fit {variant.rule_set_id!r}: {exc}") from exc
+            raise InvalidInput(
+                f"the definitions do not fit {variant.rule_set_id!r}: {exc}"
+            ) from exc
     index = variant.index
     options = tuple(
         {

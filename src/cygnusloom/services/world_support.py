@@ -2197,9 +2197,7 @@ def discover_location(
     return {"discovered": "location", "name": where.name}
 
 
-def overrun_location(
-    db: Session, campaign_id: int, name: str, cause: str = ""
-) -> dict[str, Any]:
+def overrun_location(db: Session, campaign_id: int, name: str, cause: str = "") -> dict[str, Any]:
     """Mark a place lost to the horde or another disaster. The party must not still be there.
     The place stays in the record, but the world map draws it as lost and stops sizing itself by
     it. Marking it twice is a no-op."""
@@ -2725,9 +2723,7 @@ def add_note(
         # rather than throwing the fact away; page links only appear when the name matches later.
         subject_name = entry.name if entry is not None else label
     handle = state.refs.claim("note", subject_name or text[:24])
-    note_id = record(
-        db, campaign_id, NoteAdded(text=text, subject=subject_name, ref=handle)
-    )
+    note_id = record(db, campaign_id, NoteAdded(text=text, subject=subject_name, ref=handle))
     db.commit()
     return {
         "noted": True,

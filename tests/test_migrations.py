@@ -38,8 +38,7 @@ def test_migrations_create_the_full_schema(tmp_path, monkeypatch):
     assert "rule_set_bundle" in campaign_columns
     assert "world_bundle" in campaign_columns
     document_columns = {
-        column["name"]
-        for column in inspect(make_engine(url)).get_columns("campaign_document")
+        column["name"] for column in inspect(make_engine(url)).get_columns("campaign_document")
     }
     assert "library_item_id" in document_columns
     assert "setting" in campaign_columns

@@ -113,7 +113,9 @@ def _row(kind: str, ref: str, name: str, **fields: Any) -> dict[str, Any]:
 
 
 def _character_row(entity: Any, state: CampaignState) -> dict[str, Any]:
-    former = [entry for entry in state.former_names(entity) if name_key(entry) != name_key(entity.name)]
+    former = [
+        entry for entry in state.former_names(entity) if name_key(entry) != name_key(entity.name)
+    ]
     return _row(
         "character",
         entity.ref,
@@ -150,7 +152,13 @@ def _rows(state: CampaignState, kind: str) -> list[dict[str, Any]]:
         ]
     if kind == "object":
         return [
-            _row("object", entity.ref, entity.name or entity.contents, contents=entity.contents, at=entity.place)
+            _row(
+                "object",
+                entity.ref,
+                entity.name or entity.contents,
+                contents=entity.contents,
+                at=entity.place,
+            )
             for entity in state.objects.values()
         ]
     if kind == "faction":
@@ -194,10 +202,7 @@ def _rows(state: CampaignState, kind: str) -> list[dict[str, Any]]:
             for entity in state.storylines.values()
         ]
     if kind == "note":
-        return [
-            _row("note", note.ref, note.subject, text=note.text)
-            for note in state.notes
-        ]
+        return [_row("note", note.ref, note.subject, text=note.text) for note in state.notes]
     if kind == "region":
         return [_row("region", entity.ref, entity.name) for entity in state.regions.values()]
     if kind == "road":
@@ -244,12 +249,21 @@ def find(
             "and any content kind such as item or monster",
         }
     if max_price is not None and kind == "item":
-        rows = [row for row in rows if isinstance(row.get("price"), (int, float)) and row["price"] <= max_price]
+        rows = [
+            row
+            for row in rows
+            if isinstance(row.get("price"), (int, float)) and row["price"] <= max_price
+        ]
     wanted = query.strip()
     if wanted:
         scored = []
         for row in rows:
-            haystacks = [row.get("name", ""), row.get("brief", ""), row.get("at", ""), row.get("held_by", "")]
+            haystacks = [
+                row.get("name", ""),
+                row.get("brief", ""),
+                row.get("at", ""),
+                row.get("held_by", ""),
+            ]
             haystacks.extend(row.get("former_names", ()))
             ranked = score(wanted, *haystacks)
             if ranked >= MATCH_CUTOFF:
@@ -263,9 +277,8 @@ def find(
         result["more"] = total - len(shown)
     if not shown:
         creator = CREATORS.get(kind)
-        result["hint"] = (
-            f"no {kind.replace('_', ' ')} matches {wanted!r}"
-            + (f"; create one with {creator}" if creator else "")
+        result["hint"] = f"no {kind.replace('_', ' ')} matches {wanted!r}" + (
+            f"; create one with {creator}" if creator else ""
         )
     return result
 
@@ -287,8 +300,7 @@ def _content_row(kind: str, entry: Any) -> dict[str, Any]:
         fields = {
             "hit_points": getattr(entry, "hit_points", None),
             "armor": getattr(entry, "armor", None),
-            "brief": getattr(entry, "description", "")
-            or getattr(entry, "summary", ""),
+            "brief": getattr(entry, "description", "") or getattr(entry, "summary", ""),
         }
     else:
         fields = {"brief": getattr(entry, "description", "")[:200]}

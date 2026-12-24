@@ -2353,9 +2353,7 @@ async def add_campaign_library(request: Request, campaign_id: int) -> Response:
                         )
                     )
                 if form_text(form, "confirm_upload").strip() != "1":
-                    credits_text = (
-                        "1 credit" if quote.total == 1 else f"{quote.total} credits"
-                    )
+                    credits_text = "1 credit" if quote.total == 1 else f"{quote.total} credits"
                     return _upload_confirm_page(
                         request,
                         heading="Confirm library documents",
@@ -2363,9 +2361,7 @@ async def add_campaign_library(request: Request, campaign_id: int) -> Response:
                         cancel_url=f"/campaigns/{campaign_id}#view-settings",
                         token="",
                         quote=quote,
-                        fields={
-                            "library_items": ",".join(str(item) for item in selected)
-                        },
+                        fields={"library_items": ",".join(str(item) for item in selected)},
                         submit_label=f"Add from library · {credits_text}",
                         busy_label="Adding library content…",
                     )
@@ -2965,16 +2961,12 @@ async def prepare_character_spells(request: Request, campaign_id: int) -> Respon
         if tool is None or tool.function is None:
             raise InvalidInput("this rule set does not track prepared spells")
         target = state.characters.get(name_key(character_name))
-        if target is None or not character_field_service.controls_character(
-            state, user.id, target
-        ):
+        if target is None or not character_field_service.controls_character(state, user.id, target):
             raise InvalidInput("only a character you play can prepare its spells")
         content = custom_content.world_content_for_campaign(
             library, campaign, state, rule_set=rule_set
         )
-        ctx = level_up_service.tool_context(
-            engine, campaign.id or campaign_id, rule_set, content
-        )
+        ctx = level_up_service.tool_context(engine, campaign.id or campaign_id, rule_set, content)
         tool.function(character=target.name, spells=spells, ctx=ctx)
     except InvalidInput as exc:
         return _campaign_page(request, user, campaign_id, 400, str(exc))
@@ -3375,9 +3367,7 @@ def _document_payload(
     }
 
 
-def _library_choice_views(
-    request: Request, user_id: int, rule_set_id: str
-) -> list[dict[str, Any]]:
+def _library_choice_views(request: Request, user_id: int, rule_set_id: str) -> list[dict[str, Any]]:
     """The account's addable library assets, annotated for one campaign rule set."""
     engine = request.app.state.engine
     base = request.app.state.content
@@ -3725,9 +3715,7 @@ def _campaign_page(
             ),
             category_help=CREATIVE_CATEGORY_HELP,
             tone_help=TONE_HELP,
-            options=(
-                campaign_view(options, options_draft) if options_pending else None
-            ),
+            options=(campaign_view(options, options_draft) if options_pending else None),
             show_character=character_pending or adding_hireling,
             character=character,
             hireling=adding_hireling,

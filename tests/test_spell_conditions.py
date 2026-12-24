@@ -179,9 +179,7 @@ def test_shield_of_faith_raises_armor_until_concentration_ends(
 def test_faerie_fire_requires_targets_and_ends_with_concentration(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:
-    _client, campaign_id, ctx = _campaign(
-        client_factory, name="Druid", fields=_druid_fields()
-    )
+    _client, campaign_id, ctx = _campaign(client_factory, name="Druid", fields=_druid_fields())
     tools = tools_for(app, campaign_id, rule_set="dnd-srd-2024")
     tools.create_location("Grove", "A quiet grove.")
     tools.create_npc("Foe", "Grove", "A lurking foe.", hp_tier="average")

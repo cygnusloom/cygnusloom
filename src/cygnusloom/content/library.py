@@ -3160,9 +3160,7 @@ class ContentLibrary:
         """
         return self.rule_set_with_base(self.rule_sets[rule_set], definitions)
 
-    def rule_set_with_base(
-        self, base: RuleSet, definitions: Sequence[Definition]
-    ) -> RuleSet:
+    def rule_set_with_base(self, base: RuleSet, definitions: Sequence[Definition]) -> RuleSet:
         """A bundled or snapshot rule set with campaign definitions layered over it."""
         custom = tuple(sorted(definitions, key=lambda d: (d.type, d.id)))
         if not custom:
@@ -3207,8 +3205,7 @@ class ContentLibrary:
         core_definitions = list(self.core_definitions)
         if not core_definitions:
             core_definitions = [
-                Definition(type=d.type, id=d.id, data=d.data)
-                for d in self.core.definitions
+                Definition(type=d.type, id=d.id, data=d.data) for d in self.core.definitions
             ]
 
         def load_rule_set(ident: str) -> RuleSet:
@@ -3231,14 +3228,16 @@ class ContentLibrary:
                 base: RuleSet | None = None
                 if base_id is not None:
                     if base_id == self.core.id:
-                        raise ContentError(
-                            f"{ident}: base_rule_set cannot be {self.core.id!r}"
-                        )
+                        raise ContentError(f"{ident}: base_rule_set cannot be {self.core.id!r}")
                     if base_id not in extra_rule_sets and base_id not in loaded_rule_sets:
                         raise ContentError(
                             f"{ident}: base_rule_set names unknown rule set {base_id!r}"
                         )
-                    base = load_rule_set(base_id) if base_id in extra_rule_sets else loaded_rule_sets[base_id]
+                    base = (
+                        load_rule_set(base_id)
+                        if base_id in extra_rule_sets
+                        else loaded_rule_sets[base_id]
+                    )
                 built = _load_rule_set(
                     ident,
                     core_definitions,
@@ -3259,16 +3258,12 @@ class ContentLibrary:
         for ident, definitions in extra_worlds.items():
             head = _single(definitions, "world", ident)
             if head.id != ident:
-                raise ContentError(
-                    f"{ident}: world entry must use id {ident!r}, not {head.id!r}"
-                )
+                raise ContentError(f"{ident}: world entry must use id {ident!r}, not {head.id!r}")
             _assert_consumed(definitions, WORLD_DEFINITION_TYPES, ident)
             world = _build_world_template(ident, definitions)
             if world.rule_set is not None:
                 if world.rule_set not in loaded_rule_sets:
-                    raise ContentError(
-                        f"{ident}: world names unknown rule set {world.rule_set!r}"
-                    )
+                    raise ContentError(f"{ident}: world names unknown rule set {world.rule_set!r}")
                 _build_world_content(world, loaded_rule_sets[world.rule_set])
             for recommended in world.recommended_rule_sets:
                 if recommended not in loaded_rule_sets:
@@ -3321,9 +3316,7 @@ class ContentLibrary:
             return found
         head = _single(list(frozen), "rule_set", rule_set_id)
         if head.id != rule_set_id:
-            raise ContentError(
-                f"{rule_set_id}: snapshot has rule_set id {head.id!r} instead"
-            )
+            raise ContentError(f"{rule_set_id}: snapshot has rule_set id {head.id!r} instead")
         built = _build_rule_set(
             list(frozen),
             rule_set_id,

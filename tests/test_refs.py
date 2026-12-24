@@ -417,7 +417,9 @@ def test_find_lists_a_kind_and_returns_refs(
 
     state = open_campaign(app, campaign_id)
     rows = world.find("character", "")["rows"]
-    assert {row["ref"] for row in rows} == {character.ref for character in state.characters.values()}
+    assert {row["ref"] for row in rows} == {
+        character.ref for character in state.characters.values()
+    }
     assert all(row["kind"] == "character" for row in rows)
 
 
@@ -511,7 +513,9 @@ def test_a_tool_result_names_the_handle_of_what_it_made(client_factory):
     can learn them.
     """
     client = signed_in_client(client_factory)
-    campaign_id = create_campaign_direct(client, rule_set="hordes", world_template="unwritten-apocalypse")
+    campaign_id = create_campaign_direct(
+        client, rule_set="hordes", world_template="unwritten-apocalypse"
+    )
     create_character_direct(client, campaign_id, name="Ada", fields=HORDES_FIELDS)
     close_opening(client, campaign_id)
     world = tools_for(client.app, campaign_id, rule_set="hordes")
@@ -541,9 +545,7 @@ def test_a_create_answers_with_the_handle_of_the_thing_it_made(client_factory):
     close_opening(client, campaign_id)
     world = tools_for(client.app, campaign_id, rule_set="hordes")
 
-    ground = world.create_region(
-        "The Flats", "ruins", [[-40, -40], [40, -40], [40, 40], [-40, 40]]
-    )
+    ground = world.create_region("The Flats", "ruins", [[-40, -40], [40, -40], [40, 40], [-40, 40]])
     assert world.resolve_ref(ground["ref"], "region") == "The Flats"
 
     place = world.create_location("Tin Yard", "A walled yard of stacked cars.", x=0.0, y=0.0)

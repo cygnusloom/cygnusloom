@@ -165,7 +165,10 @@
     },
     "prevents_actions": true,
     "speed_zero": true,
-    "auto_fail_saves": ["str", "dex"],
+    "auto_fail_saves": [
+      "str",
+      "dex"
+    ],
     "auto_crit_within": 5
   },
   {
@@ -184,9 +187,14 @@
     },
     "prevents_actions": true,
     "speed_zero": true,
-    "auto_fail_saves": ["str", "dex"],
+    "auto_fail_saves": [
+      "str",
+      "dex"
+    ],
     "resistance_all": true,
-    "condition_immunities": ["poisoned"]
+    "condition_immunities": [
+      "poisoned"
+    ]
   },
   {
     "type": "condition",
@@ -234,7 +242,9 @@
       "attack_against": "advantage"
     },
     "speed_zero": true,
-    "save_disadvantage": ["dex"]
+    "save_disadvantage": [
+      "dex"
+    ]
   },
   {
     "type": "condition",
@@ -251,7 +261,10 @@
       "initiative": "disadvantage"
     },
     "prevents_actions": true,
-    "auto_fail_saves": ["str", "dex"]
+    "auto_fail_saves": [
+      "str",
+      "dex"
+    ]
   },
   {
     "type": "condition",
@@ -269,7 +282,10 @@
     },
     "prevents_actions": true,
     "speed_zero": true,
-    "auto_fail_saves": ["str", "dex"],
+    "auto_fail_saves": [
+      "str",
+      "dex"
+    ],
     "auto_crit_within": 5
   },
   {

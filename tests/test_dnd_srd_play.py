@@ -195,7 +195,7 @@ def test_typing_end_my_turn_ends_the_turn_without_a_pending_reply(
     )
 
     assert response.status_code == 200
-    assert "\"type\": \"saved\"" in response.text
+    assert '"type": "saved"' in response.text
     state = _state(app, campaign_id)
     assert state.turn is None
     assert state.encounter is not None

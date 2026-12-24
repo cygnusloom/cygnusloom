@@ -2145,9 +2145,7 @@ class ToolRan(GameEvent):
                 turn.reported_rolls = [
                     entry
                     for entry in turn.reported_rolls
-                    if not (
-                        entry.get("request_id") and entry.get("request_id") == self.request_id
-                    )
+                    if not (entry.get("request_id") and entry.get("request_id") == self.request_id)
                 ]
 
     def render(self) -> str | None:
@@ -5652,9 +5650,7 @@ class CharacterSaved(GameEvent):
                 else ""
             )
             roll_text = (
-                f"{self.roll} {signed} = {self.roll + self.bonus}"
-                if signed
-                else str(self.roll)
+                f"{self.roll} {signed} = {self.roll + self.bonus}" if signed else str(self.roll)
             )
             text = (
                 f"{self.name} rolls {roll_text} on a {_stat_label(self.stat)} save "

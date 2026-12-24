@@ -852,9 +852,7 @@ async def run_tool(
     return result
 
 
-def _asking_context(
-    ctx: ToolContext | None, reaction_confirmed: bool
-) -> ToolContext | None:
+def _asking_context(ctx: ToolContext | None, reaction_confirmed: bool) -> ToolContext | None:
     """The context a tool runs with. The tool layer is where a reaction becomes the player's
     choice; direct rule-set calls keep the defaults and never prompt. A test may pass a plain
     namespace instead of a ToolContext, so the flags are set on a copy either way."""
@@ -869,9 +867,7 @@ def _asking_context(
     return asking
 
 
-def _reported_roll_answer(
-    tool: Any, arguments: Mapping[str, Any], ctx: Any
-) -> RollAnswer | None:
+def _reported_roll_answer(tool: Any, arguments: Mapping[str, Any], ctx: Any) -> RollAnswer | None:
     """The player's own roll, already reported this turn for this tool and character.
 
     A live turn asked a player to shoot a walker, the GM's follow-up call left out the target
@@ -1445,9 +1441,7 @@ def _has_type(value: Any, json_type: str) -> bool:
     return isinstance(value, _PYTHON_TYPES.get(json_type, object))
 
 
-def _resolved(
-    resolver: Any, value: str, kind: str, prop: Mapping[str, Any]
-) -> str:
+def _resolved(resolver: Any, value: str, kind: str, prop: Mapping[str, Any]) -> str:
     """The name or id a ref argument means, or the ref itself when it names no entity yet."""
     resolved = resolver(value.strip(), kind)
     return resolved

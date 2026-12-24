@@ -513,9 +513,7 @@ def _guide_fields(
     return tuple(field for field in fields if isinstance(field, custom_guides.GuideField))
 
 
-def _guide_field_lines(
-    field: custom_guides.GuideField, indent: str = ""
-) -> list[str]:
+def _guide_field_lines(field: custom_guides.GuideField, indent: str = "") -> list[str]:
     """Render one field's documentation, with its nested fields inline beneath it."""
     status = "required" if field.required else "optional"
     lines = [f"{indent}- {field.name} ({field.type}, {status}): {field.description}"]
@@ -1018,8 +1016,7 @@ def _system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
 def _repair_system_prompt(rule_set: RuleSet, context: str | None = None) -> str:
     """The extraction prompt with explicit instructions for a focused repair response."""
     return (
-        _system_prompt(rule_set, context)
-        + "\n\nREPAIR TASK:\n"
+        _system_prompt(rule_set, context) + "\n\nREPAIR TASK:\n"
         "This is a focused repair request, not a new extraction. You receive a list of items; "
         "each item has `problem`, `definition` (the current extracted definition), and usually "
         "`source_excerpt` (the document passage it came from). Return ONLY corrected complete "
@@ -1434,9 +1431,7 @@ def _resolve_feature_spells(
                         continue
                     if isinstance(raw_spells, str):
                         raw_spells = [raw_spells]
-                    if not isinstance(raw_spells, Sequence) or isinstance(
-                        raw_spells, (str, bytes)
-                    ):
+                    if not isinstance(raw_spells, Sequence) or isinstance(raw_spells, (str, bytes)):
                         continue
                     resolved = []
                     for item in raw_spells:
@@ -1497,7 +1492,11 @@ def _prepare_candidates(
         for feature in rule_set.character.features.values()
     }
     existing_feature_ids_by_key = {
-        (feature.feature_type.casefold(), feature.tag.casefold(), name_key(feature.name)): feature.id
+        (
+            feature.feature_type.casefold(),
+            feature.tag.casefold(),
+            name_key(feature.name),
+        ): feature.id
         for feature in rule_set.character.features.values()
     }
     existing_feature_ids = set(rule_set.character.features)
@@ -1771,9 +1770,9 @@ def _prepare_candidates(
                 skipped.append({"type": kind, "id": ident, "reason": "already available"})
                 continue
             if "features" in data:
-                original_features = list(data.get("features", [])) if isinstance(
-                    data.get("features"), list
-                ) else []
+                original_features = (
+                    list(data.get("features", [])) if isinstance(data.get("features"), list) else []
+                )
                 unknown_features: list[str] = []
                 refs: list[Any] = []
                 for entry in original_features:
@@ -2008,7 +2007,11 @@ def _prepare_candidates(
         else:
             # The same extracted feature may carry a different tag in two excerpts; the first
             # copy is kept and references to the later suffixed copies are remapped to it.
-            dedupe = (kind, str(data.get("feature_type", "")).casefold(), name_key(str(data["name"])))
+            dedupe = (
+                kind,
+                str(data.get("feature_type", "")).casefold(),
+                name_key(str(data["name"])),
+            )
         if dedupe in seen:
             if kind == "template":
                 position = seen[dedupe]
@@ -2461,9 +2464,7 @@ def _repair_rows(
     for row in rows:
         items = excerpts.get(_definition_payload(row["definition"]), [])
         if items:
-            row["source_excerpt"] = "\n\n---\n\n".join(items)[
-                : REPAIR_EXCERPT_CHARS * 2
-            ]
+            row["source_excerpt"] = "\n\n---\n\n".join(items)[: REPAIR_EXCERPT_CHARS * 2]
     return rows
 
 
@@ -2496,7 +2497,9 @@ async def _request_repair(
             tools=[EXTRACT_TOOL],
         )
     except Exception:
-        logger.warning("document repair request failed; keeping deterministic fallback", exc_info=True)
+        logger.warning(
+            "document repair request failed; keeping deterministic fallback", exc_info=True
+        )
         return []
     found, malformed = _options_reply_checked(reply)
     if malformed:
@@ -2555,9 +2558,9 @@ async def index_document(
     _report(progress, "Reading the document", 0.02)
     accepted: list[dict[str, Any]] = []
 
-    def _load_document() -> (
-        tuple[str, str, list[DocumentSection], RuleSet, RuleSet, set[tuple[str, str]]]
-    ):
+    def _load_document() -> tuple[
+        str, str, list[DocumentSection], RuleSet, RuleSet, set[tuple[str, str]]
+    ]:
         with session_scope(engine) as db:
             row = db.get(CampaignDocument, document_id)
             if row is None or row.campaign_id != campaign_id:
@@ -2605,12 +2608,9 @@ async def index_document(
                 base_rule_set=base_rule_set,
             )
         added_keys = {
-            (str(item.get("type", "")), str(item.get("id", "")))
-            for item in imported["added"]
+            (str(item.get("type", "")), str(item.get("id", ""))) for item in imported["added"]
         }
-        seen_keys = {
-            (str(item.get("type", "")), str(item.get("id", ""))) for item in accepted
-        }
+        seen_keys = {(str(item.get("type", "")), str(item.get("id", ""))) for item in accepted}
         for item in batch:
             if not isinstance(item, Mapping):
                 continue
@@ -2908,9 +2908,7 @@ async def index_target(
                 skipped = candidate_skipped
                 structural_failures = list(candidate_failed)
             else:
-                logger.warning(
-                    "%s option repair returned no changed definitions", target.label
-                )
+                logger.warning("%s option repair returned no changed definitions", target.label)
 
     imported = await _with_db_retry(lambda: _import_batch(prepared))
     added = list(imported["added"])
@@ -2978,13 +2976,9 @@ async def index_target(
         )
         repair_payloads = {_definition_payload(definition) for definition in repair_prepared}
         if not repair_prepared or not (repair_payloads - known_payloads):
-            logger.warning(
-                "%s option repair returned no changed candidates", target.label
-            )
+            logger.warning("%s option repair returned no changed candidates", target.label)
             break
-        repair_imported = await _with_db_retry(
-            lambda batch=repair_prepared: _import_batch(batch)
-        )
+        repair_imported = await _with_db_retry(lambda batch=repair_prepared: _import_batch(batch))
         repair_failed_keys = {
             (str(item.get("type", "")), str(item.get("id", ""))) for item in repair_failed
         } | {
@@ -2996,13 +2990,10 @@ async def index_target(
             for definition in repair_prepared
         }
         succeeded_definitions = [
-            definition
-            for key, definition in repair_by_key.items()
-            if key not in repair_failed_keys
+            definition for key, definition in repair_by_key.items() if key not in repair_failed_keys
         ]
         succeeded_keys = {
-            (str(definition["type"]), str(definition["id"]))
-            for definition in succeeded_definitions
+            (str(definition["type"]), str(definition["id"])) for definition in succeeded_definitions
         }
         succeeded_names = {
             (str(definition.get("type", "")), name_key(str(definition.get("name", ""))))
@@ -3030,16 +3021,13 @@ async def index_target(
             key = (str(failure.get("type", "")), str(failure.get("id", "")))
             data = prior_by_key.get(key)
             name = name_key(str((data or {}).get("name", "")))
-            if key in succeeded_keys or (
-                data is not None and (key[0], name) in succeeded_names
-            ):
+            if key in succeeded_keys or (data is not None and (key[0], name) in succeeded_names):
                 continue
             kept_failures.append(failure)
         for failure in [*repair_failed, *repair_imported["failed"]]:
             key = (str(failure.get("type", "")), str(failure.get("id", "")))
             if not any(
-                (str(old.get("type", "")), str(old.get("id", ""))) == key
-                for old in kept_failures
+                (str(old.get("type", "")), str(old.get("id", ""))) == key for old in kept_failures
             ):
                 kept_failures.append(failure)
         remaining_failures = kept_failures
@@ -3079,9 +3067,7 @@ async def index_target(
                     fallbacks.append(fallback)
             if not fallbacks:
                 break
-            fallback_by_key = {
-                (str(item["type"]), str(item["id"])): item for item in fallbacks
-            }
+            fallback_by_key = {(str(item["type"]), str(item["id"])): item for item in fallbacks}
             retried = await _with_db_retry(lambda batch=fallbacks: _import_batch(batch))
             added.extend(retried["added"])
             skipped.extend(retried["skipped"])
@@ -3098,8 +3084,7 @@ async def index_target(
                     )
             retry_failed = list(retried["failed"])
             retry_failed_by_key = {
-                (str(item.get("type", "")), str(item.get("id", ""))): item
-                for item in retry_failed
+                (str(item.get("type", "")), str(item.get("id", ""))): item for item in retry_failed
             }
             next_remaining: list[dict[str, Any]] = []
             for failure in remaining_failures:

@@ -563,9 +563,7 @@ def _run_vehicle(
     key = alias_key(op["vehicle"])
     vehicle = state.vehicles.get(key)
     if vehicle is None:
-        vehicle = next(
-            (v for v in state.vehicles.values() if alias_key(v.name) == key), None
-        )
+        vehicle = next((v for v in state.vehicles.values() if alias_key(v.name) == key), None)
     if vehicle is None:
         raise ValueError(f"there is no vehicle named {op['vehicle']!r}")
     record(

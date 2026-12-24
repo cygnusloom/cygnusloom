@@ -1085,8 +1085,7 @@ def test_dnd_document_review_flags_missing_prose_structures() -> None:
     )
     problems = [issue["problem"] for issue in issues]
     assert any(
-        problem.startswith("[training]") and "armor_training" in problem
-        for problem in problems
+        problem.startswith("[training]") and "armor_training" in problem for problem in problems
     )
     assert any(
         problem.startswith("[subclass-spells]") and "learn_spells_by_level" in problem
@@ -1186,15 +1185,9 @@ def test_dnd_document_review_flags_missing_spell_levels_from_source() -> None:
             },
         },
     }
-    source = (
-        "TEST SPELL LIST\n"
-        "LEVEL 2 TEST SPELLS\nAid\n"
-        "LEVEL 3 TEST SPELLS\nBlink\nHaste\n"
-    )
+    source = "TEST SPELL LIST\nLEVEL 2 TEST SPELLS\nAid\nLEVEL 3 TEST SPELLS\nBlink\nHaste\n"
     issues = profile.review_candidates([template], source_chunks=[source])
-    spell_issues = [
-        issue for issue in issues if issue["problem"].startswith("[spell-list]")
-    ]
+    spell_issues = [issue for issue in issues if issue["problem"].startswith("[spell-list]")]
     assert len(spell_issues) == 1
     assert "3" in spell_issues[0]["problem"]
     assert "LEVEL 3" in spell_issues[0]["excerpt"]
@@ -1222,9 +1215,7 @@ def test_a_save_uses_the_dc_and_reports_the_total(
     assert failed["bonus"] == -1 and not failed["passed"]
     with Session(client.app.state.engine) as db:
         saved = [
-            decode(row)
-            for row in events_since(db, campaign_id)
-            if row.kind == CharacterSaved.kind
+            decode(row) for row in events_since(db, campaign_id) if row.kind == CharacterSaved.kind
         ]
     visible = [event.render() for event in saved if isinstance(event, CharacterSaved)]
     assert any("12 + 2 = 14" in text and "against DC 12" in text for text in visible)

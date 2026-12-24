@@ -232,9 +232,7 @@ def set_defense_equipment(
             defense_adjustment=(character.defense_adjustment if adjustment is None else adjustment),
         ),
     )
-    return recalculate_defense(
-        db, campaign_id, character.name, spec, rules, conditions=conditions
-    )
+    return recalculate_defense(db, campaign_id, character.name, spec, rules, conditions=conditions)
 
 
 def set_armor(

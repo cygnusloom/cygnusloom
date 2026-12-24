@@ -209,9 +209,7 @@ def rule_set_for(
     return library.rule_set_with_base(base, definitions_from_state(state))
 
 
-def rule_set_without_custom(
-    library: ContentLibrary, effective: RuleSet, state: Any
-) -> RuleSet:
+def rule_set_without_custom(library: ContentLibrary, effective: RuleSet, state: Any) -> RuleSet:
     """Recover the base rule set from an effective one by dropping state custom definitions."""
     custom_keys = {(item.type, item.id) for item in definitions_from_state(state)}
     if not custom_keys:

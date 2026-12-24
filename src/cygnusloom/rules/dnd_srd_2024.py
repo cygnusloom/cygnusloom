@@ -998,8 +998,7 @@ DND_PROGRESSION_FIELDS: tuple[GuideField, ...] = (
     _document_field(
         "saves",
         "string[]",
-        'Exactly two saving-throw ability ids, lowercase (e.g. ["con", "int"]). Never a '
-        "sentence.",
+        'Exactly two saving-throw ability ids, lowercase (e.g. ["con", "int"]). Never a sentence.',
         choices=ABILITY_ORDER,
     ),
     _document_field(
@@ -1061,7 +1060,7 @@ DND_PROGRESSION_FIELDS: tuple[GuideField, ...] = (
     _document_field(
         "primary",
         "string[]",
-        "Ability ids used as multiclass prerequisites, e.g. [\"int\"].",
+        'Ability ids used as multiclass prerequisites, e.g. ["int"].',
         choices=ABILITY_ORDER,
     ),
     _document_field(
@@ -1110,8 +1109,7 @@ DND_PROGRESSION_FIELDS: tuple[GuideField, ...] = (
     _document_field(
         "always_prepared",
         "object",
-        "Maps a class level string to spell names or ids the class always prepares at that "
-        "level.",
+        "Maps a class level string to spell names or ids the class always prepares at that level.",
         example='{"1": ["Detect Magic"]}',
     ),
     _document_field("metamagic_levels", "integer[]", "Levels that grant Metamagic options."),
@@ -1135,9 +1133,7 @@ _DND_FIELD_OVERLAYS: Mapping[str, Mapping[str, Mapping[str, Any]]] = {
             "fields": DND_PROGRESSION_FIELDS,
         },
         "stats": {
-            "notes": (
-                ("For a D&D class: `hp` = hit_die - 1 and `attack_bonus` = 1."),
-            ),
+            "notes": (("For a D&D class: `hp` = hit_die - 1 and `attack_bonus` = 1."),),
         },
         "counters": {
             "notes": (
@@ -1293,11 +1289,7 @@ def _document_weapon_training(text: str, name: str = "") -> list[str]:
     if not context:
         return []
     lower_context = context.casefold()
-    return [
-        value
-        for value in ("simple", "martial")
-        if re.search(rf"\b{value}\b", lower_context)
-    ]
+    return [value for value in ("simple", "martial") if re.search(rf"\b{value}\b", lower_context)]
 
 
 def _document_tool_training(text: str, name: str = "") -> list[str]:
@@ -1422,9 +1414,7 @@ class DndDocumentProfile:
             "fields you can read; only the extractor merges same-named template fragments."
         )
 
-    def guide_fields(
-        self, kind: str, fields: Sequence[GuideField]
-    ) -> tuple[GuideField, ...]:
+    def guide_fields(self, kind: str, fields: Sequence[GuideField]) -> tuple[GuideField, ...]:
         """Annotate generic guide fields with D&D meanings inline in the extraction prompt."""
         overlays = _DND_FIELD_OVERLAYS.get(kind.casefold(), {})
         result: list[GuideField] = []
@@ -1486,9 +1476,7 @@ class DndDocumentProfile:
         """Remove class-feature counter effects that duplicate template starting counters."""
         result = [dict(item) for item in definitions if isinstance(item, Mapping)]
         by_id = {
-            str(item.get("id")): item
-            for item in result
-            if str(item.get("type", "")) == "feature"
+            str(item.get("id")): item for item in result if str(item.get("type", "")) == "feature"
         }
         for template in result:
             if str(template.get("type", "")) != "template":
@@ -1502,7 +1490,11 @@ class DndDocumentProfile:
             changed_counters = False
             for ref in template.get("features", []) or []:
                 feature_id = (
-                    ref if isinstance(ref, str) else ref.get("feature") if isinstance(ref, Mapping) else ""
+                    ref
+                    if isinstance(ref, str)
+                    else ref.get("feature")
+                    if isinstance(ref, Mapping)
+                    else ""
                 )
                 feature = by_id.get(str(feature_id))
                 if feature is None:
@@ -1516,9 +1508,17 @@ class DndDocumentProfile:
                     if isinstance(effect, Mapping) and effect.get("op") == "counter":
                         counter = str(effect.get("id") or "")
                         current = counters.get(counter)
-                        if isinstance(current, int) and not isinstance(current, bool) and current > 0:
+                        if (
+                            isinstance(current, int)
+                            and not isinstance(current, bool)
+                            and current > 0
+                        ):
                             delta = effect.get("delta")
-                            if isinstance(delta, int) and not isinstance(delta, bool) and delta > current:
+                            if (
+                                isinstance(delta, int)
+                                and not isinstance(delta, bool)
+                                and delta > current
+                            ):
                                 counters[counter] = delta
                                 changed_counters = True
                             changed = True
@@ -1542,9 +1542,7 @@ class DndDocumentProfile:
         """Find printed D&D details that sit in prose but are missing from structured fields."""
         items = [dict(item) for item in definitions if isinstance(item, Mapping)]
         features = {
-            str(item.get("id")): item
-            for item in items
-            if str(item.get("type", "")) == "feature"
+            str(item.get("id")): item for item in items if str(item.get("type", "")) == "feature"
         }
         sources = source_by_name or {}
         issues: list[dict[str, Any]] = []
@@ -1605,7 +1603,11 @@ class DndDocumentProfile:
             refs: list[dict[str, Any]] = []
             for ref in template.get("features", []) or []:
                 feature_id = (
-                    ref if isinstance(ref, str) else ref.get("feature") if isinstance(ref, Mapping) else ""
+                    ref
+                    if isinstance(ref, str)
+                    else ref.get("feature")
+                    if isinstance(ref, Mapping)
+                    else ""
                 )
                 feature = features.get(str(feature_id))
                 if feature is not None:
@@ -1627,8 +1629,7 @@ class DndDocumentProfile:
 
             def mentioned(noun: str, units: tuple[str, ...] = lowered) -> bool:
                 return any(
-                    noun in unit and ("train" in unit or "proficien" in unit)
-                    for unit in units
+                    noun in unit and ("train" in unit or "proficien" in unit) for unit in units
                 )
 
             def source_training_match(
@@ -1638,9 +1639,7 @@ class DndDocumentProfile:
                 for unit in units:
                     lower = unit.casefold()
                     for match in pattern.finditer(lower):
-                        window = lower[
-                            max(0, match.start() - 140) : match.end() + 140
-                        ]
+                        window = lower[max(0, match.start() - 140) : match.end() + 140]
                         if "train" in window or "proficien" in window:
                             return unit, match.start(), match.end()
                 return None
@@ -1753,9 +1752,7 @@ class DndDocumentProfile:
                             if level not in numeric_levels
                         ]
                         if missing_levels:
-                            missing_text = ", ".join(
-                                str(level) for level in missing_levels
-                            )
+                            missing_text = ", ".join(str(level) for level in missing_levels)
                             add(
                                 template,
                                 "progression.spell_list skips printed spell level(s) "
@@ -1777,9 +1774,7 @@ class DndDocumentProfile:
                     and (
                         single_class
                         or name_key(str(template.get("name", "")))
-                        in name_key(
-                            f"{feature.get('name', '')} {feature.get('description', '')}"
-                        )
+                        in name_key(f"{feature.get('name', '')} {feature.get('description', '')}")
                     )
                 ]
                 listed_subclasses = progression.get("subclasses")
@@ -1918,8 +1913,10 @@ class DndDocumentProfile:
             progression["slot_table"] = progression["casting"]
         if progression.get("casting") is None and progression.get("slot_table"):
             progression["casting"] = progression["slot_table"]
-        if progression.get("slot_table") and progression.get("casting") and (
-            (progression["casting"] == "none") != (progression["slot_table"] == "none")
+        if (
+            progression.get("slot_table")
+            and progression.get("casting")
+            and ((progression["casting"] == "none") != (progression["slot_table"] == "none"))
         ):
             progression["casting"] = progression["slot_table"]
         return progression
@@ -4624,9 +4621,7 @@ def use_feature(
     return result
 
 
-def _recover_arcane_slots(
-    ctx: ToolContext, character: str, found: Any
-) -> dict[str, int]:
+def _recover_arcane_slots(ctx: ToolContext, character: str, found: Any) -> dict[str, int]:
     """Arcane Recovery: regain expended spell slots whose total level is at most half the
     wizard's level rounded up, none above level 5. Higher slots are restored first."""
     progression = require_progression(ctx.world)
@@ -5548,9 +5543,7 @@ def before_rest(hc: HookContext, length: str, start: int, hours_per_part: int) -
     state = hc.state()
     party = [character for character in state.characters.values() if character.kind == PC_KIND]
     if not hc.survival_needs or hc.needs_met_by:
-        reason = (
-            f"{hc.needs_met_by} provides it" if hc.needs_met_by else "survival needs are off"
-        )
+        reason = f"{hc.needs_met_by} provides it" if hc.needs_met_by else "survival needs are off"
         for character in party:
             for mark in (SURVIVAL_FOOD_MARK, SURVIVAL_WATER_MARK):
                 if character.marks.get(mark):
@@ -5568,9 +5561,7 @@ def before_rest(hc: HookContext, length: str, start: int, hours_per_part: int) -
         ):
             if ok:
                 if character.marks.get(mark):
-                    hc.set_mark(
-                        character.name, mark, None, f"{character.name} has {kind}."
-                    )
+                    hc.set_mark(character.name, mark, None, f"{character.name} has {kind}.")
             else:
                 streak = int(character.marks.get(mark) or 0) + 1
                 hc.set_mark(

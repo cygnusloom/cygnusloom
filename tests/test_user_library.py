@@ -293,9 +293,7 @@ def test_library_custom_rule_set_and_world_are_snapshotted_into_campaign(
 
         campaign = session.get(Campaign, campaign_id)
         state = load_state(session, campaign_id)
-    effective = custom_content.rule_set_for_campaign(
-        app.state.content, campaign, state
-    )
+    effective = custom_content.rule_set_for_campaign(app.state.content, campaign, state)
     assert effective is not None and effective.name == "Library Variant"
     # Deleting the library assets does not break the campaign's snapshot.
     with Session(app.state.engine) as session:
@@ -653,11 +651,14 @@ def test_campaign_export_and_import_keep_custom_rule_set_and_world_snapshots(
             "base_rule_set": RULESET,
         }
     ]
-    assert client.post(
-        "/library/json",
-        data={"csrf_token": token, "json_text": json.dumps(rule_set_bundle)},
-        follow_redirects=False,
-    ).status_code == 303
+    assert (
+        client.post(
+            "/library/json",
+            data={"csrf_token": token, "json_text": json.dumps(rule_set_bundle)},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
     world_bundle = [
         {
             "type": "world",
@@ -667,11 +668,14 @@ def test_campaign_export_and_import_keep_custom_rule_set_and_world_snapshots(
             "rule_set": "library-variant",
         }
     ]
-    assert client.post(
-        "/library/json",
-        data={"csrf_token": token, "json_text": json.dumps(world_bundle)},
-        follow_redirects=False,
-    ).status_code == 303
+    assert (
+        client.post(
+            "/library/json",
+            data={"csrf_token": token, "json_text": json.dumps(world_bundle)},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
     created = client.post(
         "/campaigns/new",
         data={
@@ -711,9 +715,7 @@ def test_campaign_export_and_import_keep_custom_rule_set_and_world_snapshots(
         assert campaign.rule_set_bundle
         assert campaign.world_bundle
         state = load_state(session, new_id)
-    effective = custom_content.rule_set_for_campaign(
-        target_app.state.content, campaign, state
-    )
+    effective = custom_content.rule_set_for_campaign(target_app.state.content, campaign, state)
     assert effective is not None and effective.name == "Library Variant"
     assert target_client.get(f"/campaigns/{new_id}").status_code == 200
     assert CAMPAIGN_MAJOR_VERSION >= 6

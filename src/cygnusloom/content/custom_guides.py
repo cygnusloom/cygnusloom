@@ -770,8 +770,7 @@ CUSTOM_CONTENT_GUIDES: Mapping[str, ContentGuide] = {
             _opt(
                 "learning",
                 "string[]",
-                "Skill ids a background-like template teaches through its derived learning "
-                "table.",
+                "Skill ids a background-like template teaches through its derived learning table.",
             ),
             _opt(
                 "progression",

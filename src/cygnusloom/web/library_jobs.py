@@ -200,6 +200,4 @@ class LibraryJobRegistry:
     def active(self, user_id: int) -> bool:
         with self._lock:
             jobs = list(self._jobs.values())
-        return any(
-            job.user_id == user_id and job.status in ("queued", "working") for job in jobs
-        )
+        return any(job.user_id == user_id and job.status in ("queued", "working") for job in jobs)

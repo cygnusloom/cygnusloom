@@ -181,8 +181,7 @@ def processing_entries(
 ) -> list[tuple[str, DocumentText]]:
     """The quote/add entries for library documents without a ready campaign variant."""
     return [
-        (item.name, user_library.restore_document_text(item))
-        for item in plan.processing_documents
+        (item.name, user_library.restore_document_text(item)) for item in plan.processing_documents
     ]
 
 
@@ -263,10 +262,7 @@ def add_processing_documents(
     """Add uploaded and uncompiled library documents in one charge and record their capture."""
     entries = [
         *upload_entries,
-        *(
-            (item.name, user_library.restore_document_text(item))
-            for item in processing_items
-        ),
+        *((item.name, user_library.restore_document_text(item)) for item in processing_items),
     ]
     if not entries:
         return [], 0

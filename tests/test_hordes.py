@@ -52,9 +52,7 @@ FIELDS = {
 
 def _campaign(client_factory, *, name: str = "Ada", fields=FIELDS):
     client = signed_in_client(client_factory)
-    campaign_id = create_campaign_direct(
-        client, rule_set=RULE_SET, world_template=WORLD
-    )
+    campaign_id = create_campaign_direct(client, rule_set=RULE_SET, world_template=WORLD)
     create_character_direct(client, campaign_id, name=name, fields=fields)
     close_opening(client, campaign_id)
     tools = tools_for(client.app, campaign_id, rule_set=RULE_SET)
@@ -112,9 +110,7 @@ def test_shoot_harms_a_threat_spends_ammo_and_raises_noise(client_factory):
     client, campaign_id, tools = _campaign(client_factory)
     tools.create_threat("walker", name="the walker")
 
-    result = tools.roll_move(
-        "shoot", "Ada", roll=8, target="the walker", weapon="pistol"
-    )
+    result = tools.roll_move("shoot", "Ada", roll=8, target="the walker", weapon="pistol")
     assert result["band"] == "10+"
 
     threat = tools.get_threat("the walker")
@@ -151,8 +147,7 @@ def test_clocks_threats_and_vehicles(client_factory):
     tools.start_clock("noise")
     tools.advance_clock("noise", 3, "a gunshot")
     assert any(
-        clock["id"] == "noise" and clock["filled"] == 3
-        for clock in tools.list_clocks()["clocks"]
+        clock["id"] == "noise" and clock["filled"] == 3 for clock in tools.list_clocks()["clocks"]
     )
 
     tools.create_threat("horde", name="the tide", magnitude=2)
@@ -258,9 +253,7 @@ def test_a_retried_move_reuses_the_roll_the_player_reported(client_factory):
     class _WithReportedRoll:
         """The tool layer only needs the lookup; everything else comes from the real tools."""
 
-        def reported_roll(
-            self, tool: str, move: str, character: str, **matching: str
-        ) -> dict:
+        def reported_roll(self, tool: str, move: str, character: str, **matching: str) -> dict:
             del matching
             return {
                 "tool": tool,

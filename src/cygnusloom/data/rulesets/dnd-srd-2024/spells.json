@@ -4025,7 +4025,10 @@
     "rank": 1,
     "turn_resource": "reaction",
     "temporary_defense_bonus": 5,
-    "temporary_immunities": ["Magic Missile", "spell-magic-missile"],
+    "temporary_immunities": [
+      "Magic Missile",
+      "spell-magic-missile"
+    ],
     "groups": [
       "sorcerer",
       "wizard"

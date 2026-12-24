@@ -253,15 +253,15 @@ def library_status(request: Request) -> Response:
                     "stage": str(snapshot.get("stage") or "") if snapshot else "",
                     "progress": snapshot.get("progress") if snapshot else None,
                     "detail": str(snapshot.get("detail") or "") if snapshot else "",
-                    "error": str(snapshot.get("error") or variant.error) if snapshot else variant.error,
+                    "error": str(snapshot.get("error") or variant.error)
+                    if snapshot
+                    else variant.error,
                 }
             )
     return JSONResponse(
         {
             "variants": variants,
-            "active": any(
-                v["status"] in ("queued", "pending", "working") for v in variants
-            ),
+            "active": any(v["status"] in ("queued", "pending", "working") for v in variants),
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -279,9 +279,7 @@ async def quote_library_documents(request: Request) -> Response:
         token = form_text(form, "upload_token").strip()
         entries: list[tuple[str, documents_service.DocumentText]] = []
         if token:
-            pending = documents_service.pending_upload(
-                token, owner_id=user.id, campaign_id=None
-            )
+            pending = documents_service.pending_upload(token, owner_id=user.id, campaign_id=None)
             if pending is not None:
                 entries = list(pending.entries)
         if not entries:
@@ -316,9 +314,7 @@ async def add_library_documents(request: Request) -> Response:
         rule_set_name = view.rule_sets[rule_set].name if rule_set else ""
         token = form_text(form, "upload_token").strip()
         if token:
-            pending = documents_service.pending_upload(
-                token, owner_id=user.id, campaign_id=None
-            )
+            pending = documents_service.pending_upload(token, owner_id=user.id, campaign_id=None)
             if pending is not None:
                 entries = list(pending.entries)
             else:
@@ -333,9 +329,7 @@ async def add_library_documents(request: Request) -> Response:
         if quote.total > 0:
             if not quote.affordable:
                 raise InvalidInput(
-                    documents_service.shortfall_message(
-                        quote.total, quote.balance, len(entries)
-                    )
+                    documents_service.shortfall_message(quote.total, quote.balance, len(entries))
                 )
             if form_text(form, "confirm_upload").strip() != "1":
                 if not upload_token:
@@ -370,9 +364,7 @@ async def add_library_documents(request: Request) -> Response:
         item_id = user_library.create_document_item(engine, user.id, name, prepared)
         if rule_set:
             price = quote.documents[index].credits
-            variant = user_library.start_variant(
-                engine, item_id, rule_set, rule_set_name, model
-            )
+            variant = user_library.start_variant(engine, item_id, rule_set, rule_set_name, model)
             if price > 0:
                 credit_service.charge_document(
                     engine,
@@ -517,9 +509,7 @@ async def compile_library_document(request: Request, item_id: int) -> Response:
         if quote.total > 0:
             if not quote.affordable:
                 raise InvalidInput(
-                    documents_service.shortfall_message(
-                        quote.total, quote.balance, 1
-                    )
+                    documents_service.shortfall_message(quote.total, quote.balance, 1)
                 )
             if form_text(form, "confirm_upload").strip() != "1":
                 return render(

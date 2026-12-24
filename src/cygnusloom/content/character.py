@@ -2165,12 +2165,8 @@ def load_feature(
                 f"{label}: 'learn_spells_by_level' keys must be character levels"
             ) from None
         if not 1 <= spell_level <= 20:
-            raise ContentError(
-                f"{label}: 'learn_spells_by_level' levels must be 1 to 20"
-            )
-        spells = _text_list(
-            raw_spells, f"learn_spells_by_level[{spell_level}]", label
-        )
+            raise ContentError(f"{label}: 'learn_spells_by_level' levels must be 1 to 20")
+        spells = _text_list(raw_spells, f"learn_spells_by_level[{spell_level}]", label)
         if spells:
             learn_spells_by_level[spell_level] = spells
     always_prepared = data.get("always_prepared", False)

@@ -558,9 +558,7 @@ def _tool_ran(round_no: int, request: ToolRequest, result: ToolRun) -> ToolRan:
                     f"GM tool call (round {round_no})",
                     f"{request.name}({request.arguments})",
                 ),
-                ContextPart(
-                    "tool", f"Result of '{request.name}' (round {round_no})", seen
-                ),
+                ContextPart("tool", f"Result of '{request.name}' (round {round_no})", seen),
             ]
         ),
         activity=result.activity,
@@ -1731,9 +1729,7 @@ async def _begin(run: _Run, turn: Turn) -> AsyncIterator[TurnEvent]:
     documents_text = documents_service.state_text(run.documents) if run.documents else ""
     if run.document_changes:
         changes_text = documents_service.change_text(run.document_changes)
-        documents_text = (
-            f"{documents_text}\n\n{changes_text}" if documents_text else changes_text
-        )
+        documents_text = f"{documents_text}\n\n{changes_text}" if documents_text else changes_text
     groups = state_tool_groups(state, message) | run.extra_groups
     if run.documents or run.document_changes:
         groups.add("documents")
@@ -2279,9 +2275,7 @@ async def _run_journal_calls(
             )
             failed.append(f"{request.name}: {message}")
             logger.warning("journal step refused %s: not a journal tool", request.name)
-            exchange.append(
-                {"role": "tool", "tool_call_id": request.id, "content": message}
-            )
+            exchange.append({"role": "tool", "tool_call_id": request.id, "content": message})
             continue
         result = await run_tool(run.tool_calls, request, ctx=run.ctx)
         if isinstance(result, Ask):
@@ -3420,9 +3414,7 @@ async def stream_message(
                     ),
                 )
                 with session_scope(engine) as db:
-                    encounters.end_turn(
-                        db, campaign.id, player_character.name, by_player=True
-                    )
+                    encounters.end_turn(db, campaign.id, player_character.name, by_player=True)
                 flushed = _flush(
                     SimpleNamespace(engine=engine, campaign_id=campaign.id, cursor=cursor)
                 )

@@ -664,9 +664,7 @@ def _apply_creation_picks(
     rule_set = custom_content.rule_set_for_campaign(library, campaign, state)
     if rule_set is None:
         return
-    world = custom_content.world_content_for_campaign(
-        library, campaign, state, rule_set=rule_set
-    )
+    world = custom_content.world_content_for_campaign(library, campaign, state, rule_set=rule_set)
     try:
         level_up_service.apply_creation_picks(
             engine,

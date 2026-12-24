@@ -1382,9 +1382,7 @@ def test_an_indexed_custom_class_supports_accurate_dnd_character_creation(
         assert training["weapon_training"] == ["simple"]
         assert training["tool_training"] == ["Thieves' Tools", "Tinker's Tools"]
         spellcasting = state.custom_content["feature:doc-feature-artificer-spellcasting"]
-        assert all(
-            effect.get("op") != "counter" for effect in spellcasting.get("effects", [])
-        )
+        assert all(effect.get("op") != "counter" for effect in spellcasting.get("effects", []))
         alchemist_spells = state.custom_content["feature:doc-feature-alchemist-spells"]
         assert alchemist_spells["learn_spells_by_level"] == {
             "3": ["spell-healing-word", "spell-ray-of-sickness"]
