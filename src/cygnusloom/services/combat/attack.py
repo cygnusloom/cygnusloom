@@ -183,6 +183,8 @@ def _weapon_trained(spec: CharacterSpec, character: Character, feature: ItemTemp
 
     def covers(entry: str) -> bool:
         kind, _, property_name = entry.casefold().partition(":")
+        if property_name == "ranged":
+            property_name = "ammunition"
         if kind == category and (not property_name or property_name in properties):
             return True
         return kind == "weapon" and property_name == feature.id.casefold()

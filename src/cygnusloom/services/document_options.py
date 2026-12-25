@@ -52,7 +52,10 @@ from cygnusloom.services.events import load_state, name_key
 MAX_SCAN_CHUNKS = 12
 SCAN_CHUNK_CHARS = 12_000
 MAX_CANDIDATES_PER_CHUNK = 32
-MAX_SCAN_CANDIDATES = 160
+# One extraction can return up to 32 options per excerpt, so the budget for all
+# twelve bounded excerpts is 384. Keep every result from excerpts already read;
+# the cap only stops scheduling further excerpts for unusually large documents.
+MAX_SCAN_CANDIDATES = 400
 MAX_CONCURRENT_EXTRACTIONS = 4
 MAX_SPLIT_RETRY_DEPTH = 3
 MAX_AI_REPAIR_ROUNDS = 2
@@ -2055,7 +2058,8 @@ def _prepare_candidates(
     # keeps the richer copy, and an option table repeated with the same choices (for example
     # the same skill list read again with different capitalization) joins it.
     unique: list[dict[str, Any]] = []
-    seen: dict[tuple[str, str, str], int] = {}
+    seen: dict[tuple[str, ...], int] = {}
+    feature_positions: dict[tuple[str, str], list[tuple[int, str]]] = {}
     for data in prepared:
         kind = str(data["type"])
         if kind == "table":
@@ -2064,13 +2068,26 @@ def _prepare_candidates(
         elif kind == "template":
             dedupe = (kind, str(data.get("kind", "")).casefold(), name_key(str(data["name"])))
         else:
-            # The same extracted feature may carry a different tag in two excerpts; the first
-            # copy is kept and references to the later suffixed copies are remapped to it.
-            dedupe = (
-                kind,
-                str(data.get("feature_type", "")).casefold(),
-                name_key(str(data["name"])),
-            )
+            # A subclass feature may share its name with another subclass's feature (Tools of
+            # the Trade, Extra Attack), so the tag is part of a trait's identity. An untagged
+            # repeat joins the matching tagged copy so excerpts with inconsistent tags still
+            # merge.
+            feature_type = str(data.get("feature_type", "")).casefold()
+            feature_tag = str(data.get("tag", "")).strip().casefold()
+            name_part = name_key(str(data["name"]))
+            dedupe = (kind, feature_type, feature_tag, name_part)
+            if dedupe not in seen:
+                same_name = feature_positions.get((feature_type, name_part), [])
+                if feature_tag:
+                    untagged = next(
+                        (position for position, tag in same_name if not tag), None
+                    )
+                    if untagged is not None:
+                        dedupe = (kind, feature_type, "", name_part)
+                else:
+                    tagged = [(position, tag) for position, tag in same_name if tag]
+                    if len(tagged) == 1:
+                        dedupe = (kind, feature_type, tagged[0][1], name_part)
         if dedupe in seen:
             if kind == "template":
                 position = seen[dedupe]
@@ -2080,6 +2097,15 @@ def _prepare_candidates(
                 position = seen[dedupe]
                 unique[position] = _merge_feature(unique[position], data)
                 dropped_ids[str(data["id"])] = str(unique[position]["id"])
+                merged_tag = str(unique[position].get("tag", "")).strip().casefold()
+                if dedupe[2] != merged_tag:
+                    feature_key = (dedupe[1], dedupe[3])
+                    seen[(kind, dedupe[1], merged_tag, dedupe[3])] = position
+                    feature_positions[feature_key] = [
+                        (pos, str(unique[pos].get("tag", "")).strip().casefold())
+                        for pos, _tag in feature_positions.get(feature_key, [])
+                        if pos != position
+                    ] + [(position, merged_tag)]
             else:
                 kept = unique[seen[dedupe]]
                 dropped_ids[str(data["id"])] = str(kept["id"])
@@ -2088,6 +2114,11 @@ def _prepare_candidates(
             )
             continue
         seen[dedupe] = len(unique)
+        if kind == "feature":
+            feature_key = (dedupe[1], dedupe[3])
+            feature_positions.setdefault(feature_key, []).append(
+                (len(unique), str(data.get("tag", "")).strip().casefold())
+            )
         unique.append(data)
     _remap_prepared_references(unique, dropped_ids)
     _filter_template_choice_tables(unique, rule_set, profile)
@@ -2188,7 +2219,18 @@ def _merge_repaired_definition(
                 and isinstance(current, Mapping)
                 and isinstance(value, Mapping)
             ):
-                merged[key] = _merge_progression(current, value, profile=profile)
+                progression = _merge_progression(current, value, profile=profile)
+                incoming_spells = value.get("spell_list")
+                current_spells = current.get("spell_list")
+                if isinstance(incoming_spells, Mapping) and isinstance(current_spells, Mapping):
+                    # A repaired spell list corrects a level rather than adding to the old one,
+                    # so replace each level the answer supplies instead of unioning them.
+                    spell_list = dict(progression.get("spell_list") or {})
+                    for level, spells in incoming_spells.items():
+                        if isinstance(spells, Sequence) and not isinstance(spells, (str, bytes)) and spells:
+                            spell_list[str(level)] = list(spells)
+                    progression["spell_list"] = spell_list
+                merged[key] = progression
             elif (
                 key in {"skill_picks", "feat_picks"}
                 and isinstance(current, list)
@@ -2239,7 +2281,7 @@ def _merge_repaired_definition(
                 continue
             current = merged.get(key)
             if key == "description":
-                if not current or len(str(value)) >= len(str(current)):
+                if value and str(value).strip():
                     merged[key] = value
             elif key == "learn_spells" and isinstance(current, list) and isinstance(value, list):
                 merged[key] = list(dict.fromkeys([*current, *value]))
@@ -2908,6 +2950,22 @@ def _definition_payload(data: Mapping[str, Any]) -> str:
     return json.dumps(dict(data), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def _definition_identity(data: Mapping[str, Any]) -> tuple[str, ...]:
+    """A definition's identity for matching candidates, keeping same-named features apart."""
+    kind = str(data.get("type", ""))
+    name = name_key(str(data.get("name", "")))
+    if kind == "template":
+        return (kind, str(data.get("kind", "")).casefold(), name)
+    if kind == "feature":
+        return (
+            kind,
+            str(data.get("feature_type", "")).casefold(),
+            str(data.get("tag", "")).strip().casefold(),
+            name,
+        )
+    return (kind, name)
+
+
 def _repair_rows(
     issues: Sequence[Mapping[str, Any]],
     source_by_name: Mapping[str, str],
@@ -3066,6 +3124,7 @@ def _profile_review_issues(
         prepared,
         source_by_name=source_by_name or {},
         source_chunks=source_chunks,
+        rule_set=rule_set,
     )
     if not isinstance(reviewed, Sequence) or isinstance(reviewed, (str, bytes)):
         return []
@@ -3085,6 +3144,19 @@ def _profile_review_issues(
                 issue["excerpt"] = excerpt.strip()
             issues.append(issue)
     return issues
+
+
+def _finalize_profile_candidates(
+    profile: object | None, prepared: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Apply the rule set's optional last-pass cleanup before importing candidates."""
+    finalizer = getattr(profile, "finalize_candidates", None) if profile is not None else None
+    if not callable(finalizer):
+        return [dict(item) for item in prepared if isinstance(item, Mapping)]
+    finalized = finalizer([dict(item) for item in prepared if isinstance(item, Mapping)])
+    if isinstance(finalized, Sequence) and not isinstance(finalized, (str, bytes)):
+        return [dict(item) for item in finalized if isinstance(item, Mapping)]
+    return [dict(item) for item in prepared if isinstance(item, Mapping)]
 
 
 async def index_document(
@@ -3367,7 +3439,6 @@ async def index_target(
                     source_by_name.setdefault(name_key(name), excerpt)
                 if ident:
                     source_by_id.setdefault(ident.casefold(), excerpt)
-        raw_candidates = raw_candidates[:MAX_SCAN_CANDIDATES]
     _report(
         progress,
         "Saving character options",
@@ -3391,7 +3462,7 @@ async def index_target(
     def _complete_from_source(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         if not callable(complete_candidates):
             return [dict(item) for item in items if isinstance(item, Mapping)]
-        completed = complete_candidates(items, source_texts)
+        completed = complete_candidates(items, source_texts, rule_set=effective)
         if isinstance(completed, Sequence) and not isinstance(completed, (str, bytes)):
             return [dict(item) for item in completed if isinstance(item, Mapping)]
         return [dict(item) for item in items if isinstance(item, Mapping)]
@@ -3441,11 +3512,8 @@ async def index_target(
                 if isinstance(issue.get("definition"), Mapping)
                 and str(issue["definition"].get("id") or "").strip()
             }
-            target_names = {
-                (
-                    str(issue["definition"].get("type", "")),
-                    name_key(str(issue["definition"].get("name", ""))),
-                )
+            target_identities = {
+                _definition_identity(issue["definition"])
                 for issue in review_issues
                 if isinstance(issue.get("definition"), Mapping)
                 and str(issue["definition"].get("name") or "").strip()
@@ -3456,35 +3524,34 @@ async def index_target(
                 ident = str(definition.get("id", ""))
                 name = name_key(str(definition.get("name", "")))
                 return (kind, ident) in target_ids or (
-                    bool(name) and (kind, name) in target_names
+                    bool(name) and _definition_identity(definition) in target_identities
                 )
 
             prepared_by_key = {
                 (str(definition.get("type", "")), str(definition.get("id", ""))): definition
                 for definition in prepared
             }
-            prepared_by_name: dict[tuple[str, ...], dict[str, Any]] = {}
+            prepared_by_identity: dict[tuple[str, ...], dict[str, Any]] = {}
+            prepared_by_single_name: dict[tuple[str, ...], dict[str, Any]] = {}
+            name_counts: dict[tuple[str, str], int] = {}
             for definition in prepared:
                 kind = str(definition.get("type", ""))
                 name = name_key(str(definition.get("name", "")))
                 if not name:
                     continue
-                if kind == "template":
-                    key: tuple[str, ...] = (
-                        kind,
-                        str(definition.get("kind", "")).casefold(),
-                        name,
-                    )
-                elif kind == "feature":
-                    key = (
-                        kind,
-                        str(definition.get("feature_type", "")).casefold(),
-                        str(definition.get("tag", "")).casefold(),
-                        name,
-                    )
+                if kind == "feature":
+                    name_counts[(kind, name)] = name_counts.get((kind, name), 0) + 1
+                prepared_by_identity.setdefault(_definition_identity(definition), definition)
+            for definition in prepared:
+                kind = str(definition.get("type", ""))
+                name = name_key(str(definition.get("name", "")))
+                if not name:
+                    continue
+                if kind == "feature":
+                    if name_counts.get((kind, name)) == 1:
+                        prepared_by_single_name[(kind, name)] = definition
                 else:
-                    key = (kind, name)
-                prepared_by_name.setdefault(key, definition)
+                    prepared_by_single_name.setdefault((kind, name), definition)
 
             def _existing_prepared(item: Mapping[str, Any]) -> dict[str, Any] | None:
                 kind = str(item.get("type", ""))
@@ -3496,20 +3563,13 @@ async def index_target(
                 name = name_key(str(item.get("name", "")))
                 if not name:
                     return None
-                if kind == "template":
-                    return prepared_by_name.get(
-                        (kind, str(item.get("kind", "")).casefold(), name)
-                    )
+                found = prepared_by_identity.get(_definition_identity(item))
+                if found is not None:
+                    return found
                 if kind == "feature":
-                    return prepared_by_name.get(
-                        (
-                            kind,
-                            str(item.get("feature_type", "")).casefold(),
-                            str(item.get("tag", "")).casefold(),
-                            name,
-                        )
-                    )
-                return prepared_by_name.get((kind, name))
+                    # A repair that drops the tag can still match a uniquely named feature.
+                    return prepared_by_single_name.get((kind, name))
+                return prepared_by_single_name.get((kind, name))
 
             repair_profile = _document_profile(effective)
             requested_new_features: set[tuple[str, str]] = set()
@@ -3567,8 +3627,8 @@ async def index_target(
                 accepted_repaired.append(
                     _merge_repaired_definition(existing, item, profile=repair_profile)
                 )
-            repaired_names = {
-                name_key(str(item.get("name") or ""))
+            repaired_identities = {
+                _definition_identity(item)
                 for item in accepted_repaired
                 if str(item.get("name") or "").strip()
             }
@@ -3584,7 +3644,10 @@ async def index_target(
                     return False
                 name = name_key(str(item.get("name") or ""))
                 ident = str(item.get("id") or "").strip().casefold()
-                return bool((name and name in repaired_names) or (ident and ident in repaired_ids))
+                return bool(
+                    (name and _definition_identity(item) in repaired_identities)
+                    or (ident and ident in repaired_ids)
+                )
 
             kept_raw = [entry for entry in raw_candidates if not _was_repaired(entry)]
             combined_raw = [
@@ -3593,9 +3656,8 @@ async def index_target(
             if not accepted_repaired:
                 logger.warning("%s option repair returned no new definitions", target.label)
             before_payloads = {_definition_payload(definition) for definition in prepared}
-            before_names = {
-                (str(definition.get("type", "")), name_key(str(definition.get("name", ""))))
-                for definition in prepared
+            before_identities = {
+                _definition_identity(definition) for definition in prepared
             }
             candidate_prepared, candidate_skipped, candidate_failed = _prepare_candidates(
                 combined_raw, effective, existing_keys
@@ -3606,12 +3668,9 @@ async def index_target(
                 review_repaired_keys = {
                     (str(definition.get("type", "")), str(definition.get("id", "")))
                     for definition in candidate_prepared
-                    if name_key(str(definition.get("name", ""))) in repaired_names
-                    or (
-                        str(definition.get("type", "")),
-                        name_key(str(definition.get("name", ""))),
-                    )
-                    not in before_names
+                    if _definition_identity(definition) in repaired_identities
+                    or str(definition.get("id") or "").strip().casefold() in repaired_ids
+                    or _definition_identity(definition) not in before_identities
                 }
                 prepared = candidate_prepared
                 skipped = candidate_skipped
@@ -3679,6 +3738,7 @@ async def index_target(
             break
         prepared = updated_prepared
 
+    prepared = _finalize_profile_candidates(effective_profile, prepared)
     imported = await _with_db_retry(lambda: _import_batch(prepared))
     added = list(imported["added"])
     skipped.extend(imported["skipped"])
@@ -3742,6 +3802,10 @@ async def index_target(
         existing_now = await _with_db_retry(_existing_keys_now)
         repair_prepared, repair_skipped, repair_failed = _prepare_candidates(
             [(document_name, item) for item in repaired_raw], effective_now, existing_now
+        )
+        repair_prepared = _complete_from_source(repair_prepared)
+        repair_prepared = _finalize_profile_candidates(
+            _document_profile(effective_now), repair_prepared
         )
         repair_payloads = {_definition_payload(definition) for definition in repair_prepared}
         if not repair_prepared or not (repair_payloads - known_payloads):

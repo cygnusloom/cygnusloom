@@ -1606,6 +1606,730 @@ def test_dnd_document_review_uses_feature_prose_and_skips_choice_spells() -> Non
     assert not any(issue["problem"].startswith("[feat-spells]") for issue in issues)
 
 
+def test_dnd_document_normalization_drops_duplicate_subclass_traits_and_infers_rank() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "template",
+            "id": "doc-class-artificer",
+            "kind": "class",
+            "name": "Artificer",
+            "description": "A class.",
+            "features": ["doc-feature-artificer-flash-of-genius"],
+            "progression": {"subclasses": []},
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-flash-of-genius",
+            "name": "Flash of Genius",
+            "feature_type": "trait",
+            "tag": "class:artificer",
+            "rank": 7,
+            "description": "You can add your Intelligence modifier to a check.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-cartographer-flash-of-genius",
+            "name": "Flash of Genius",
+            "feature_type": "trait",
+            "tag": "subclass:cartographer",
+            "rank": 7,
+            "description": "A duplicate of the class feature.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith",
+            "name": "Battle Smith",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "Battle Smith subclass.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist",
+            "name": "Alchemist",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "Alchemist subclass.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-spells",
+            "name": "Battle Smith Spells",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 3,
+            "description": "Prepared spells.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-extra-attack",
+            "name": "Extra Attack",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 5,
+            "description": "You can attack twice.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-arcane-jolt",
+            "name": "Arcane Jolt",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 0,
+            "description": "When your Steel Defender hits, you can deal extra damage.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-improved-defender",
+            "name": "Improved Defender",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 15,
+            "description": "Your Arcane Jolt and Steel Defender improve.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-spells",
+            "name": "Alchemist Spells",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 3,
+            "description": "Prepared spells.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-improvement",
+            "name": "Alchemical Improvement",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 5,
+            "description": "An improvement.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-mastery",
+            "name": "Alchemical Mastery",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 9,
+            "description": "Mastery.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-apotheosis",
+            "name": "Alchemical Apotheosis",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 15,
+            "description": "Apotheosis.",
+        },
+    ]
+    normalized = profile.normalize_candidates(definitions, rule_set=_dnd_rules())
+    by_id = {item["id"]: item for item in normalized}
+    assert "doc-feature-cartographer-flash-of-genius" not in by_id
+    assert "doc-feature-artificer-flash-of-genius" in by_id
+    assert by_id["doc-feature-arcane-jolt"]["rank"] == 9
+
+
+def test_dnd_document_normalization_adds_feat_spell_list_picks() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "feature",
+            "id": "doc-feature-aberrant-dragonmark",
+            "name": "Aberrant Dragonmark",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "rank": 1,
+            "casting_ability": "con",
+            "description": (
+                "You know one cantrip of your choice from the Sorcerer spell list. Also, "
+                "choose a level 1 spell from that spell list. You always have that spell "
+                "prepared. You can cast it once without a spell slot, and you regain the "
+                "ability to cast it in that way when you finish a Short or Long Rest. "
+                "Constitution is your spellcasting ability for this spell."
+            ),
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-magic-initiate-like",
+            "name": "Magic Initiate Like",
+            "feature_type": "feat",
+            "tag": "origin",
+            "rank": 1,
+            "description": (
+                "You learn two cantrips of your choice from the Cleric, Druid, or Wizard "
+                "spell list. Choose a level 1 spell from the same list."
+            ),
+        },
+    ]
+    normalized = profile.normalize_candidates(definitions, rule_set=_dnd_rules())
+    by_id = {item["id"]: item for item in normalized}
+    aberrant = by_id["doc-feature-aberrant-dragonmark"]
+    picks = {pick["id"]: pick for pick in aberrant["picks"]}
+    assert picks["cantrip"]["kind"] == "spell"
+    assert picks["cantrip"]["grant"] == "learn"
+    assert picks["cantrip"]["max_rank"] == 0
+    assert picks["cantrip"]["groups"] == ["sorcerer"]
+    assert picks["spell"]["min_rank"] == 1
+    assert picks["spell"]["max_rank"] == 1
+    assert picks["spell"]["always_prepared"] is True
+    assert picks["spell"]["groups"] == ["sorcerer"]
+    assert aberrant["free_cast"] is True
+    assert "picks" not in by_id["doc-feature-magic-initiate-like"]
+
+
+def test_dnd_document_normalization_dedupes_lore_feat_and_marks_prepared_pick() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "template",
+            "id": "doc-background-aberrant-heir",
+            "kind": "background",
+            "name": "Aberrant Heir",
+            "description": "You bear an aberrant dragonmark.",
+            "features": ["doc-feature-aberrant-dragonmark"],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-aberrant-dragonmark",
+            "name": "Aberrant Dragonmark",
+            "feature_type": "feat",
+            "tag": "background",
+            "description": (
+                "You bear an aberrant dragonmark, a rare mark that appears on members of "
+                "all species. See Dragonmark Feats for the feat's full rules."
+            ),
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-aberrant-dragonmark",
+            "name": "Aberrant Dragonmark",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "rank": 4,
+            "casting_ability": "con",
+            "description": (
+                "Dragonmark Feat (Prerequisite: Eberron Campaign, Can't Have Another "
+                "Dragonmark Feat). You gain the following benefits. Aberrant Magic. You "
+                "know one cantrip of your choice from the Sorcerer spell list. Also, choose "
+                "a level 1 spell from that spell list. You always have that spell prepared. "
+                "You can cast it once without a spell slot, and you regain the ability to "
+                "cast it in that way when you finish a Short or Long Rest."
+            ),
+            "picks": [
+                {
+                    "id": "aberrant_cantrip",
+                    "kind": "spell",
+                    "label": "Cantrip",
+                    "grant": "learn",
+                    "groups": ["sorcerer"],
+                    "min_rank": 0,
+                    "max_rank": 0,
+                    "count": 1,
+                },
+                {
+                    "id": "aberrant_spell",
+                    "kind": "spell",
+                    "label": "Level 1 spell",
+                    "grant": "learn",
+                    "groups": ["sorcerer"],
+                    "min_rank": 1,
+                    "max_rank": 1,
+                    "count": 1,
+                },
+            ],
+        },
+    ]
+    normalized = profile.normalize_candidates(definitions, rule_set=_dnd_rules())
+    by_id = {item["id"]: item for item in normalized}
+    assert "doc-feature-aberrant-dragonmark" not in by_id
+    feat = by_id["doc-feat-aberrant-dragonmark"]
+    assert feat["rank"] == 1
+    assert feat["tag"] == "dragonmark"
+    picks = {pick["id"]: pick for pick in feat["picks"]}
+    assert picks["aberrant_spell"]["always_prepared"] is True
+    assert "always_prepared" not in picks["aberrant_cantrip"]
+    assert feat["free_cast"] is True
+    background = by_id["doc-background-aberrant-heir"]
+    assert background["features"] == ["doc-feat-aberrant-dragonmark"]
+
+
+def test_dnd_document_completion_ignores_subclass_list_mentions_as_anchors() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    marker = {
+        "type": "feature",
+        "id": "doc-feature-cartographer",
+        "name": "Cartographer",
+        "feature_type": "trait",
+        "tag": "subclass",
+        "rank": 3,
+        "description": "Chart Advantageous Courses through Turmoil.",
+    }
+    source = (
+        "LEVEL 3: SUBCLASS CHOICE\n"
+        "You gain a subclass of your choice. The\n"
+        "Alchemist, Armorer, Artillerist, Battle Smith, and\n"
+        "Cartographer subclasses are detailed after this class.\n"
+        "LEVEL 6: MAGIC ITEM TINKER\n"
+        "Your Replicate Magic Item feature gains options.\n"
+        "LEVEL 7: FLASH OF GENIUS\n"
+        "You can add your Intelligence modifier to a check.\n"
+    )
+    completed = profile.complete_from_source([marker], [source])
+    assert completed == [marker]
+
+
+def test_dnd_document_spell_lookup_resolves_printed_proper_names() -> None:
+    lookup, _canonical, fuzzy, _printed = dnd_srd_2024._document_spell_lookup(_dnd_rules(), [])
+    assert (
+        dnd_srd_2024._document_resolve_spell_name(
+            "Otiluke's Resilient Sphere", lookup, fuzzy
+        )
+        == "spell-resilient-sphere"
+    )
+    assert (
+        dnd_srd_2024._document_resolve_spell_name("Bigby's Hand", lookup, fuzzy)
+        == "spell-arcane-hand"
+    )
+
+
+def test_dnd_document_review_flags_missing_subclass_level() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith",
+            "name": "Battle Smith",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "A Battle Smith is a combination of protector and medic.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist",
+            "name": "Alchemist",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "An Alchemist combines reagents.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-armorer",
+            "name": "Armorer",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "An Armorer modifies armor.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-spells",
+            "name": "Battle Smith Spells",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 3,
+            "description": "Prepared spells.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-spells",
+            "name": "Alchemist Spells",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 3,
+            "description": "Prepared spells.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-mastery",
+            "name": "Alchemical Mastery",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 9,
+            "description": "Mastery.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-armorer-improved",
+            "name": "Improved Armorer",
+            "feature_type": "trait",
+            "tag": "subclass:armorer",
+            "rank": 9,
+            "description": "Improvement.",
+        },
+    ]
+    source = (
+        "A Battle Smith is a combination of protector and medic.\n"
+        "Destructive Energy. The target takes an extra 2d6 Force damage.\n"
+        "Restorative Energy. One creature regains 2d6 Hit Points.\n"
+        "LEVEL 15: IMPROVED DEFENDER\n"
+        "Your Arcane Jolt and Steel Defender have become more powerful.\n"
+    )
+    issues = profile.review_candidates(definitions, source_chunks=[source])
+    missing = [
+        issue
+        for issue in issues
+        if issue["problem"].startswith("[subclass-features]")
+        and "level(s) 9" in issue["problem"]
+    ]
+    assert len(missing) == 1
+    assert missing[0]["definition"]["id"] == "doc-feature-battle-smith"
+    assert "Destructive Energy" in missing[0]["excerpt"]
+
+
+def test_dnd_document_weapon_training_reads_ranged_qualifiers_and_ocr_hyphens() -> None:
+    artillerist = (
+        "Ranged Weaponry. You gain proficiency with Mar-\n"
+        "tial Ranged weapons. Tool Proficiency. You gain proficiency with "
+        "Wood- carver's Tools."
+    )
+    assert dnd_srd_2024._document_weapon_training(artillerist, "Tools of the Trade") == [
+        "martial:ammunition"
+    ]
+    assert dnd_srd_2024._document_weapon_training(
+        "Weapon Proficiencies: Simple and Martial weapons", "Training"
+    ) == ["simple", "martial"]
+    assert dnd_srd_2024._document_training_list(["martial:ranged"], "weapon") == [
+        "martial:ammunition"
+    ]
+    assert dnd_srd_2024._document_training_list(
+        ["Simple and martial weapons"], "weapon"
+    ) == ["martial", "simple"]
+    normalized = dnd_srd_2024.DndDocumentProfile().normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-artillerist-tools",
+            "name": "Tools of the Trade",
+            "feature_type": "trait",
+            "tag": "subclass:artillerist",
+            "rank": 3,
+            "description": artillerist,
+        }
+    )
+    assert normalized["weapon_training"] == ["martial:ammunition"]
+    assert normalized["tool_training"] == ["Woodcarver's Tools"]
+    assert "armor_training" not in normalized
+
+
+def test_qualified_weapon_training_covers_matching_weapon_property() -> None:
+    from types import SimpleNamespace
+
+    from cygnusloom.services.combat.attack import _weapon_trained
+
+    holder = SimpleNamespace(weapon_training=("martial:ammunition",))
+    spec = SimpleNamespace(features={"f": holder}, item_named=lambda name: None)
+    character = SimpleNamespace(features={"f"}, items=())
+    longbow = SimpleNamespace(
+        id="item-longbow",
+        weapon_category="martial",
+        weapon_properties=("ammunition", "heavy", "slow", "two-handed"),
+    )
+    longsword = SimpleNamespace(
+        id="item-longsword", weapon_category="martial", weapon_properties=("sap", "versatile")
+    )
+    assert _weapon_trained(spec, character, longbow)
+    assert not _weapon_trained(spec, character, longsword)
+    holder.weapon_training = ("martial:ranged",)
+    assert _weapon_trained(spec, character, longbow)
+    assert not _weapon_trained(spec, character, longsword)
+
+
+def test_dnd_document_review_reads_the_actual_feat_heading_not_a_background_link() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    source = (
+        "Feat: Mark of Sentinel (see \"Dragonmark Feats\")\n"
+        "House Deneith trained you as a bodyguard.\n"
+        "MARK OF SENTINEL\n"
+        "Dragonmark Feat (Prerequisite: Eberron Campaign, Can't Have Another Dragonmark Feat)\n"
+        "Sentinel's Intuition. You can roll 1d4 and add it to a Wisdom check.\n"
+        "Vigilant Guardian. You can swap places with a creature and take the hit instead. "
+        "You can use this feature a number of times equal to your Proficiency Bonus and "
+        "regain all expended uses when you finish a Long Rest.\n"
+    )
+    sentinel = {
+        "type": "feature",
+        "id": "doc-feat-mark-of-sentinel",
+        "name": "Mark of Sentinel",
+        "feature_type": "feat",
+        "tag": "dragonmark",
+        "rank": 1,
+        "description": "Sentinel's Intuition. You can use this feature a number of times equal to your ...",
+    }
+    issues = profile.review_candidates([sentinel], source_chunks=[source])
+    feature_text = [
+        issue for issue in issues if issue["problem"].startswith("[feature-text]")
+    ]
+    assert len(feature_text) == 1
+    assert "Sentinel's Intuition" in feature_text[0]["excerpt"]
+    assert "Dragonmark Feat" in feature_text[0]["excerpt"]
+    assert "Proficiency Bonus" in feature_text[0]["excerpt"]
+
+
+def test_dnd_document_review_flags_truncation_and_borrowed_stat_blocks() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    source = (
+        "LEVEL 3: MAPPING MAGIC\n"
+        "You gain the following benefits.\n"
+        "Illuminated Cartography. You can cast Faerie Fire without expending a spell slot, "
+        "subject to the limits below.\n"
+        "Portal Jump. On your turn, you can spend movement to teleport to an unoccupied "
+        "space you can see.\n"
+        "LEVEL 5: EXTRA ATTACK\n"
+        "You can attack twice instead of once whenever you take the Attack action.\n"
+        "STEEL DEFENDER Medium Construct, Neutral\n"
+        "AC 12 + your Intelligence modifier\n"
+    )
+    mapping_magic = {
+        "type": "feature",
+        "id": "doc-feature-mapping-magic",
+        "name": "Mapping Magic",
+        "feature_type": "trait",
+        "tag": "subclass:cartographer",
+        "rank": 3,
+        "description": (
+            "You gain the following benefits. Illuminated Cartography. You can cast Faerie "
+            "Fire without expending a spell slot, subject to the limits given in the "
+            "continuation of this feature's text. (This excerpt prints only the opening "
+            "line of this benefit.)"
+        ),
+    }
+    extra_attack = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith-extra-attack",
+        "name": "Extra Attack",
+        "feature_type": "trait",
+        "tag": "subclass:battle-smith",
+        "rank": 5,
+        "description": (
+            "You can attack twice instead of once whenever you take the Attack action.\n"
+            "STEEL DEFENDER Medium Construct, Neutral\nAC 12 + your Intelligence modifier"
+        ),
+    }
+    steel_defender = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith-steel-defender",
+        "name": "Steel Defender",
+        "feature_type": "trait",
+        "tag": "subclass:battle-smith",
+        "rank": 3,
+        "description": "Your Steel Defender. STEEL DEFENDER Medium Construct, Neutral.",
+    }
+    issues = profile.review_candidates(
+        [mapping_magic, extra_attack, steel_defender], source_chunks=[source]
+    )
+    feature_text = [
+        issue for issue in issues if issue["problem"].startswith("[feature-text]")
+    ]
+    by_id = {issue["definition"]["id"]: issue for issue in feature_text}
+    assert set(by_id) == {
+        "doc-feature-mapping-magic",
+        "doc-feature-battle-smith-extra-attack",
+    }
+    assert "PORTAL JUMP" in by_id["doc-feature-mapping-magic"]["excerpt"].upper()
+    assert "Steel Defender" in by_id["doc-feature-battle-smith-extra-attack"]["problem"]
+
+
+def test_dnd_document_source_completion_recovers_truncated_feature_text() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    source = (
+        "LEVEL 3: MAPPING MAGIC\n"
+        "You gain the following benefits.\n"
+        "Illuminated Cartography. You can cast Faerie Fire without spending a spell slot.\n"
+        "Portal Jump. You can teleport to an unoccupied space you can see.\n"
+        "You can't use this benefit if your Speed is O.\n"
+        "LEVEL 5: EXTRA ATTACK\n"
+        "You can attack twice instead of once.\n"
+        "MARK OF SENTINEL\n"
+        "Dragonmark Feat (Prerequisite: Eberron Campaign)\n"
+        "You gain the following benefits.\n"
+        "Sentinel's Intuition. You gain a bonus to initiative rolls equal to your "
+        "Proficiency Bonus.\n"
+        "Guardian's Shield. You can cast Shield without expending a spell slot.\n"
+        "Vigilant Guardian. You can swap places with a creature and are hit by the "
+        "attack instead. You can use this benefit a number of times equal to your "
+        "Proficiency Bonus and regain all expended uses when you finish a Long Rest.\n"
+        "MARK OF SENTINEL SPELLS\n"
+        "Spell Level Spells\n"
+    )
+    mapping_magic = {
+        "type": "feature",
+        "id": "doc-feature-mapping-magic",
+        "name": "Mapping Magic",
+        "feature_type": "trait",
+        "tag": "subclass:cartographer",
+        "rank": 3,
+        "description": (
+            "You gain the following benefits. Illuminated Cartography. You can cast Faerie "
+            "Fire without spending a spell slot."
+        ),
+    }
+    mark_of_sentinel = {
+        "type": "feature",
+        "id": "doc-feature-mark-of-sentinel",
+        "name": "Mark of Sentinel",
+        "feature_type": "feat",
+        "tag": "dragonmark",
+        "rank": 1,
+        "description": (
+            "Dragonmark Feat. You gain the following benefits. Sentinel's Intuition. You "
+            "gain a bonus to initiative rolls equal to your Proficiency Bonus. Guardian's "
+            "Shield. You can cast Shield without expending a spell slot. Vigilant Guardian. "
+            "You can swap places with a creature and are hit by the attack instead. You can "
+            "use this benefit a number of times equal to your."
+        ),
+    }
+    complete_feat = {
+        "type": "feature",
+        "id": "doc-feature-other-feat",
+        "name": "Other Feat",
+        "feature_type": "feat",
+        "tag": "general",
+        "rank": 1,
+        "description": "You gain a +1 bonus to Armor Class.",
+    }
+    completed = profile.complete_from_source(
+        [mapping_magic, mark_of_sentinel, complete_feat], [source]
+    )
+    by_id = {item["id"]: item for item in completed}
+    mapping_text = by_id["doc-feature-mapping-magic"]["description"]
+    assert "Portal Jump" in mapping_text
+    assert "You can teleport to an unoccupied space you can see." in mapping_text
+    assert "Speed is 0" in mapping_text
+    sentinel_text = by_id["doc-feature-mark-of-sentinel"]["description"]
+    assert "equal to your Proficiency Bonus" in sentinel_text
+    assert "regain all expended uses when you finish a Long Rest" in sentinel_text
+    assert "MARK OF SENTINEL SPELLS" not in sentinel_text
+    assert by_id["doc-feature-other-feat"]["description"] == (
+        "You gain a +1 bonus to Armor Class."
+    )
+    assert profile.review_candidates(completed, source_chunks=[source]) == []
+
+
+def test_dnd_document_source_completion_reconciles_printed_spell_list() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    template = {
+        "type": "template",
+        "id": "doc-class-artificer",
+        "kind": "class",
+        "name": "Artificer",
+        "description": "A class.",
+        "features": [],
+        "progression": {
+            "casting": "half",
+            "slot_table": "half",
+            "spell_list": {
+                "0": ["Acid Splash", "Fire Bolt"],
+                "1": ["Cure Wounds", "Sleet Storm"],
+                "2": ["Aid"],
+                "3": ["Dispel Magic", "Flame Arrows", "Haste"],
+            },
+        },
+    }
+    source = (
+        "ARTIFICER SPELL LIST\n"
+        "This section presents the Artificer spell list. The spells are organized by "
+        "spell level and then alphabetized, and each spell's school of magic is listed.\n"
+        "Acid Splash Evocation\n"
+        "Fire Bolt Evocation\n"
+        "Cure Wounds Abjuration\n"
+        "Create Food and Water Conjuration\n"
+        "Aid Abjuration\n"
+        "Blink Transmutation\n"
+        "Dispel Magic Abjuration\n"
+        "Elemental Weapon Transmutation\n"
+        "Fly Transmutation\n"
+        "Haste Transmutation\n"
+        "Revivify Necromancy\n"
+        "Water Breathing Transmutation\n"
+        "Water Walk Transmutation\n"
+        "LeveL 3: ALCHEMIST SPELLS\n"
+        "When you reach an Artificer level specified in the Alchemist Spells table, "
+        "you thereafter always have the listed spells prepared.\n"
+    )
+    completed = profile.complete_from_source(
+        [template], [source], rule_set=_dnd_rules()
+    )
+    spell_list = completed[0]["progression"]["spell_list"]
+    assert spell_list["1"] == ["Cure Wounds"]
+    assert spell_list["3"] == [
+        "Blink",
+        "Create Food and Water",
+        "Dispel Magic",
+        "Elemental Weapon",
+        "Fly",
+        "Haste",
+        "Revivify",
+        "Water Breathing",
+        "Water Walk",
+    ]
+    assert "Sleet Storm" not in [
+        name for names in spell_list.values() for name in names
+    ]
+    assert "Flame Arrows" not in [
+        name for names in spell_list.values() for name in names
+    ]
+
+
+def test_dnd_document_finalization_cleans_ocr_and_placeholder_notes() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    finalized = profile.finalize_candidates(
+        [
+            {
+                "type": "feature",
+                "id": "doc-feature-armorer-tools",
+                "name": "Tools of the Trade",
+                "description": (
+                    "nUHeLASS You gain the following benefits. JOHN GRELLO  Armor Training. "
+                    "You gain training with Heavy armor."
+                ),
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-arcane-jolt",
+                "name": "Arcane Jolt",
+                "description": (
+                    "When your Steel Defender hits, you can deal extra damage. (The opening "
+                    "rules text of this feature appears elsewhere in the source; the portion "
+                    "above is what this excerpt prints.)"
+                ),
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-extra-attack",
+                "name": "Extra Attack",
+                "description": (
+                    "You can attack twice instead of once. Va STEEL DEFENDER Medium Construct, "
+                    "Neutral AC 12"
+                ),
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-steel-defender",
+                "name": "Steel Defender",
+                "description": (
+                    "Your companion. STEEL DEFENDER Medium Construct, Neutral AC 12"
+                ),
+            },
+        ]
+    )
+    by_id = {item["id"]: item for item in finalized}
+    assert by_id["doc-feature-armorer-tools"]["description"].startswith(
+        "You gain the following benefits."
+    )
+    assert "JOHN GRELLO" not in by_id["doc-feature-armorer-tools"]["description"]
+    assert "appears elsewhere" not in by_id["doc-feature-arcane-jolt"]["description"]
+    assert by_id["doc-feature-extra-attack"]["description"] == (
+        "You can attack twice instead of once."
+    )
+    assert "STEEL DEFENDER" in by_id["doc-feature-steel-defender"]["description"]
+
+
 def test_dnd_document_normalizes_class_subclass_list() -> None:
     profile = dnd_srd_2024.DndDocumentProfile()
     definitions = [
