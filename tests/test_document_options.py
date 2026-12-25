@@ -33,6 +33,7 @@ from cygnusloom.services.document_options import (
     _finalize_prepared,
     _glance_system_prompt,
     _merge_repaired_definition,
+    _prepare_candidates,
     _repair_rows,
     _request_repair,
     _system_prompt,
@@ -404,6 +405,175 @@ def test_repair_merge_keeps_extracted_class_fields_the_answer_omits() -> None:
     assert feature["description"].startswith("A repaired description")
     assert feature["learn_spells"] == ["spell-mending", "spell-magic-weapon"]
     assert feature["always_prepared"] is True
+
+    cleaned = _merge_repaired_definition(
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-tools",
+            "name": "Tools of the Trade",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 3,
+            "description": "When you reach an Artificer level specified in the Alchemist Spells table...",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-tools",
+            "name": "Tools of the Trade",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 3,
+            "description": "You gain proficiency with Smith's Tools.",
+        },
+    )
+    assert cleaned["description"] == "You gain proficiency with Smith's Tools."
+
+
+def test_same_named_subclass_features_are_deduplicated_by_tag() -> None:
+    raw = [
+        (
+            "Alchemist",
+            {
+                "type": "feature",
+                "id": "doc-feature-alchemist-tools",
+                "name": "Tools of the Trade",
+                "feature_type": "trait",
+                "tag": "subclass:alchemist",
+                "rank": 3,
+                "description": "You gain proficiency with Alchemist's Supplies.",
+                "tool_training": ["Alchemist's Supplies"],
+            },
+        ),
+        (
+            "Battle Smith",
+            {
+                "type": "feature",
+                "id": "doc-feature-battle-smith-tools",
+                "name": "Tools of the Trade",
+                "feature_type": "trait",
+                "tag": "subclass:battle-smith",
+                "rank": 3,
+                "description": "You gain proficiency with Smith's Tools.",
+                "tool_training": ["Smith's Tools"],
+            },
+        ),
+    ]
+    prepared, skipped, failed = _prepare_candidates(raw, rules_for(RULE_SET), set())
+    assert not failed
+    assert not skipped
+    by_tag = {item["tag"]: item for item in prepared}
+    assert set(by_tag) == {"subclass:alchemist", "subclass:battle-smith"}
+    assert by_tag["subclass:alchemist"]["description"].startswith("You gain proficiency")
+    assert by_tag["subclass:alchemist"]["tool_training"] == ["Alchemist's Supplies"]
+    assert by_tag["subclass:battle-smith"]["tool_training"] == ["Smith's Tools"]
+
+
+def test_subclass_review_repair_keeps_other_same_named_features(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    alchemist = {
+        "type": "feature",
+        "id": "doc-feature-alchemist-tools",
+        "name": "Tools of the Trade",
+        "feature_type": "trait",
+        "tag": "subclass:alchemist",
+        "rank": 3,
+        "description": "You gain proficiency with Alchemist's Supplies and the Herbalism Kit.",
+    }
+    battle_smith = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith-tools",
+        "name": "Tools of the Trade",
+        "feature_type": "trait",
+        "tag": "subclass:battle-smith",
+        "rank": 3,
+        "description": (
+            "As detailed in the Artificer class description, you gain this feature at level 3."
+        ),
+    }
+    fixed = {
+        **battle_smith,
+        "description": "You gain proficiency with Smith's Tools.",
+    }
+    source = (
+        "LEVEL 3: TOOLS OF THE TRADE\n"
+        "You gain proficiency with Smith's Tools. If you already have this proficiency, you "
+        "gain proficiency with one other type of Artisan's Tools of your choice.\n"
+    )
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "Artificer subclasses.",
+                "contents": ["character_option"],
+                "entries": [
+                    {
+                        "title": "Tools of the Trade",
+                        "kind": "character_option",
+                        "excerpt": 1,
+                        "summary": "Subclass tool proficiencies.",
+                    }
+                ],
+                "character_excerpts": [1],
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        if "REPAIR TASK:" in messages[0]["content"]:
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="repair",
+                        name=TOOL_NAME,
+                        arguments=json.dumps({"options": [{"definition": fixed}]}),
+                    ),
+                ),
+            )
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps(
+                        {
+                            "options": [
+                                {"definition": alchemist},
+                                {"definition": battle_smith},
+                            ]
+                        }
+                    ),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, source, filename="subclasses.md")
+    payload = _wait_for_index(client, campaign_id)
+    entry = payload["documents"][0]
+    assert entry["status"] == "ready"
+    assert entry["options"] == 2
+    assert entry["repaired_options"] == 1
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    stored_alchemist = state.custom_content["feature:doc-feature-alchemist-tools"]
+    assert stored_alchemist["tag"] == "subclass:alchemist"
+    assert stored_alchemist["description"].startswith("You gain proficiency with Alchemist's")
+    stored_battle_smith = state.custom_content["feature:doc-feature-battle-smith-tools"]
+    assert stored_battle_smith["description"] == "You gain proficiency with Smith's Tools."
 
 
 def test_minimal_template_fallback_keeps_its_progression_and_mechanics() -> None:
@@ -2268,6 +2438,86 @@ def test_extraction_runs_with_bounded_concurrency_and_preserves_order(
     assert list(state.custom_content) == [
         f"feature:doc-feature-option-{index}" for index in range(len(selected))
     ]
+
+
+def test_extraction_keeps_all_candidates_beyond_the_old_scan_cap(
+    app: FastAPI,
+    client_factory: Callable[[], TestClient],
+    fake: FakeProvider,
+):
+    client = signed_in_client(client_factory)
+    campaign_id = create_campaign_direct(client, world_template=WORLD, rule_set=RULE_SET)
+    paragraphs = [
+        f"CHUNK MARKER {index} " + ("quiet road and empty hills " * 400)
+        for index in range(MAX_SCAN_CHUNKS)
+    ]
+    text = "\n\n".join(paragraphs)
+    selected = list(range(1, MAX_SCAN_CHUNKS + 1))
+    per_chunk = 20
+
+    async def chat(model: str, messages: list[dict], tools: list[dict] | None = None):
+        names = [spec["function"]["name"] for spec in tools or []]
+        if GLANCE_TOOL_NAME in names:
+            arguments = {
+                "summary": "An options manual.",
+                "contents": ["character_option"],
+                "entries": [
+                    {
+                        "title": f"Option {index}",
+                        "kind": "character_option",
+                        "excerpt": index,
+                    }
+                    for index in selected
+                ],
+                "character_excerpts": selected,
+            }
+            return ChatReply(
+                text="",
+                tool_requests=(
+                    ToolRequest(
+                        id="glance",
+                        name=GLANCE_TOOL_NAME,
+                        arguments=json.dumps(arguments),
+                    ),
+                ),
+            )
+        user = messages[1]["content"]
+        match = re.search(r"CHUNK MARKER (\d+)", user)
+        assert match is not None
+        index = int(match.group(1))
+        options = [
+            {
+                "definition": {
+                    "type": "feature",
+                    "id": f"doc-feature-option-{index}-{number}",
+                    "name": f"Option {index} {number}",
+                    "feature_type": "trait",
+                    "tag": "general",
+                    "description": "A playable choice.",
+                }
+            }
+            for number in range(per_chunk)
+        ]
+        return ChatReply(
+            text="",
+            tool_requests=(
+                ToolRequest(
+                    id="extract",
+                    name=TOOL_NAME,
+                    arguments=json.dumps({"options": options}),
+                ),
+            ),
+        )
+
+    fake.chat = chat  # type: ignore[method-assign]
+    _add_document(client, campaign_id, text)
+    payload = _wait_for_index(client, campaign_id)
+    assert payload["documents"][0]["status"] == "ready"
+    assert payload["documents"][0]["options"] == len(selected) * per_chunk
+    with Session(app.state.engine) as session:
+        state = load_state(session, campaign_id)
+    assert len(state.custom_content) == len(selected) * per_chunk
+    assert "feature:doc-feature-option-11-19" in state.custom_content
 
 
 def test_truncated_excerpt_retries_in_parallel_parts():

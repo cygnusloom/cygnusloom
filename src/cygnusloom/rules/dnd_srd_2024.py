@@ -311,6 +311,21 @@ def _level_set(value: object, default: Sequence[int], max_level: int) -> list[in
     )
 
 
+_DND_NAMED_SPELL_ALIASES: tuple[tuple[str, str], ...] = (
+    ("Bigby's Hand", "Arcane Hand"),
+    ("Mordenkainen's Sword", "Arcane Sword"),
+    ("Otiluke's Resilient Sphere", "Resilient Sphere"),
+    ("Leomund's Secret Chest", "Secret Chest"),
+    ("Mordenkainen's Faithful Hound", "Faithful Hound"),
+    ("Mordenkainen's Private Sanctum", "Private Sanctum"),
+    ("Melf's Acid Arrow", "Acid Arrow"),
+    ("Tenser's Floating Disk", "Floating Disk"),
+    ("Tasha's Hideous Laughter", "Hideous Laughter"),
+    ("Leomund's Tiny Hut", "Tiny Hut"),
+    ("Mordenkainen's Magnificent Mansion", "Magnificent Mansion"),
+)
+
+
 def _spell_lookup(character: CharacterSpec) -> tuple[dict[str, str], dict[str, str]]:
     """Custom and bundled spell features by id and by normalized name."""
     by_id: dict[str, str] = {}
@@ -341,10 +356,10 @@ def _spell_name_candidates(text: str) -> list[str]:
     if "'s " in base_no_suffix:
         candidates.append(base_no_suffix.split("'s ", 1)[1].strip())
     slug = _slug(base_no_suffix).replace("-", "")
-    if slug == "bigbyshand":
-        candidates.append("Arcane Hand")
-    elif slug == "mordenkainenssword":
-        candidates.append("Arcane Sword")
+    for printed, renamed in _DND_NAMED_SPELL_ALIASES:
+        if slug == _slug(printed).replace("-", ""):
+            candidates.append(renamed)
+            break
     return candidates
 
 
@@ -1221,8 +1236,12 @@ _DND_FIELD_OVERLAYS: Mapping[str, Mapping[str, Mapping[str, Any]]] = {
             "choices": ("light", "medium", "heavy", "shield"),
         },
         "weapon_training": {
-            "description": "Weapon training this D&D feature grants.",
-            "choices": ("simple", "martial"),
+            "description": (
+                "Weapon training this D&D feature grants: simple, martial, or a category "
+                "qualified by weapon property such as martial:ammunition for Martial Ranged "
+                "weapons or martial:finesse."
+            ),
+            "choices": ("simple", "martial", "simple:ammunition", "martial:ammunition"),
         },
         "tool_training": {
             "description": "Tool proficiency names this D&D feature grants.",
@@ -1309,17 +1328,42 @@ def _document_armor_training(text: str, name: str = "") -> list[str]:
 
 def _document_weapon_training(text: str, name: str = "") -> list[str]:
     """Read simple/martial weapon training from printed training prose."""
-    lower = f"{name}\n{text}".casefold()
-    context = text if "weapon training" in lower else _document_training_sentences(text, "weapon")
+    cleaned = re.sub(r"(?<=[A-Za-z])-\s+(?=[A-Za-z])", "", f"{name}\n{text}")
+    lower = cleaned.casefold()
+    context = (
+        cleaned if "weapon training" in lower else _document_training_sentences(cleaned, "weapon")
+    )
     if not context:
         return []
     lower_context = context.casefold()
-    return [value for value in ("simple", "martial") if re.search(rf"\b{value}\b", lower_context)]
+    values: list[str] = []
+    for category in ("simple", "martial"):
+        matches = list(re.finditer(rf"\b{category}\b", lower_context))
+        if not matches:
+            continue
+        unqualified = False
+        ranged = False
+        for match in matches:
+            after = lower_context[match.end() : match.end() + 24]
+            before = lower_context[max(0, match.start() - 24) : match.start()]
+            if re.match(r"\s+ranged\b", after) or re.search(r"\branged\s+$", before):
+                ranged = True
+            elif re.match(r"\s+melee\b", after) or re.search(r"\bmelee\s+$", before):
+                continue
+            else:
+                unqualified = True
+        if unqualified:
+            values.append(category)
+        elif ranged:
+            # Ranged weapons are modelled by the Ammunition property in the D&D rule set.
+            values.append(f"{category}:ammunition")
+    return values
 
 
 def _document_tool_training(text: str, name: str = "") -> list[str]:
     """Read named tool proficiencies from printed training prose."""
-    parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
+    text = re.sub(r"(?<=[A-Za-z])-\s+(?=[A-Za-z])", "", text or "")
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text)
     granted = [
         part
         for part in parts
@@ -1365,14 +1409,39 @@ def _document_training_list(value: object, kind: str) -> list[str]:
                     found.add(category)
         return [value for value in ("light", "medium", "heavy", "shield") if value in found]
     if kind == "weapon":
-        found = set()
+        found: set[str] = set()
         for item in raw:
-            lower = item.casefold()
-            for category in ("simple", "martial"):
-                if re.search(rf"\b{category}\b", lower):
-                    found.add(category)
-            if not any(category in lower for category in ("simple", "martial")):
+            lower = re.sub(r"\s+", " ", item.casefold()).strip()
+            if not lower:
+                continue
+            matches = list(re.finditer(r"\b(simple|martial)\b", lower))
+            if not matches:
                 found.add(lower)
+                continue
+            for match in matches:
+                category = match.group(1)
+                qualifier = ""
+                if ":" in lower:
+                    qualifier = lower.split(":", 1)[1].strip()
+                else:
+                    after = lower[match.end() :]
+                    before = lower[: match.start()]
+                    after_match = re.match(r"\s+(ranged|melee)\b", after)
+                    before_match = re.search(r"\b(ranged|melee)\s+$", before)
+                    if after_match is not None:
+                        qualifier = after_match.group(1)
+                    elif before_match is not None:
+                        qualifier = before_match.group(1)
+                qualifier = re.sub(r"\s+weapons?$", "", qualifier).strip()
+                if qualifier == "ranged":
+                    found.add(f"{category}:ammunition")
+                elif qualifier:
+                    found.add(f"{category}:{qualifier}")
+                else:
+                    found.add(category)
+        for category in ("simple", "martial"):
+            if category in found:
+                found = {entry for entry in found if not entry.startswith(f"{category}:")}
         return sorted(found)
     cleaned = [
         re.sub(r"\s*\([^)]*\)", "", item.replace("’", "'")).strip() for item in raw
@@ -1537,7 +1606,9 @@ def _document_source_window(
     return fallback
 
 
-def _document_feature_prose_window(name: str, chunks: Sequence[str]) -> str:
+def _document_feature_prose_window(
+    name: str, chunks: Sequence[str], *, after: int = 1400
+) -> str:
     """Source prose around a feature heading, skipping a plain class-table row."""
     if not name or not chunks:
         return ""
@@ -1550,12 +1621,20 @@ def _document_feature_prose_window(name: str, chunks: Sequence[str]) -> str:
             # A features-table row such as "10 +4 Magic Item Adept 6 4 3 9" has no prose.
             if len(re.findall(r"\b\d+\b", line)) >= 4:
                 continue
-            tail = chunk[match.end() : min(len(chunk), match.end() + 1400)]
+            tail = chunk[match.end() : min(len(chunk), match.end() + after)]
             if len(re.sub(r"[^A-Za-z]", "", tail)) < 60:
                 continue
-            before = chunk[max(0, match.start() - 100) : match.end()]
-            if re.search(r"(?i)\blevel\b|\bleve\w*\s*\d+\s*:", before) or ":" in line:
-                return chunk[max(0, line_start - 40) : min(len(chunk), match.end() + 1400)].strip()
+            prefix = chunk[line_start : match.start()].strip()
+            heading_prefix = bool(
+                re.match(
+                    r"(?i)^(?:.*\b)?(?:level|leve[lr]|levet)\s*\d{1,2}\s*:?\s*$",
+                    prefix,
+                )
+            )
+            if not prefix or heading_prefix:
+                return chunk[
+                    max(0, line_start - 40) : min(len(chunk), match.end() + after)
+                ].strip()
     target = _document_word_key(name)
     target_words = target.split()
     if not target_words:
@@ -1575,9 +1654,9 @@ def _document_feature_prose_window(name: str, chunks: Sequence[str]) -> str:
                     and candidate_words[-1] == target_words[-1]
                     and SequenceMatcher(None, candidate, target).ratio() >= 0.82
                 ):
-                    tail = chunk[offset + len(line) : offset + len(line) + 1400]
+                    tail = chunk[offset + len(line) : offset + len(line) + after]
                     if len(re.sub(r"[^A-Za-z]", "", tail)) >= 60:
-                        return chunk[offset : offset + len(line) + 1400].strip()
+                        return chunk[offset : offset + len(line) + after].strip()
             offset += len(line)
     return ""
 
@@ -1611,10 +1690,7 @@ def _document_spell_references(
         ):
             add(data.get("name"), data.get("id"))
     known = {alias: ident for alias, ident in entries}
-    for alias, printed in (
-        ("Bigby's Hand", "Arcane Hand"),
-        ("Mordenkainen's Sword", "Arcane Sword"),
-    ):
+    for alias, printed in _DND_NAMED_SPELL_ALIASES:
         ident = known.get(printed.casefold())
         if ident:
             entries.append((alias.casefold(), ident))
@@ -1622,6 +1698,283 @@ def _document_spell_references(
     for entry in sorted(entries, key=lambda pair: len(pair[0]), reverse=True):
         ordered[entry] = None
     return list(ordered)
+
+
+_DND_SCHOOL_WORDS = (
+    "abjuration",
+    "conjuration",
+    "divination",
+    "enchantment",
+    "evocation",
+    "illusion",
+    "necromancy",
+    "transmutation",
+)
+
+
+def _document_spell_name_key(value: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").replace("\u2019", "'").casefold())
+
+
+def _document_spell_lookup(
+    rule_set: RuleSet | None, definitions: Sequence[Mapping[str, Any]]
+) -> tuple[dict[str, str], dict[str, str], list[tuple[str, str]], list[tuple[str, str]]]:
+    """Normalized lookup, spell id to name, fuzzy entries, and printed name aliases."""
+    lookup: dict[str, str] = {}
+    canonical: dict[str, str] = {}
+    fuzzy: list[tuple[str, str]] = []
+    printed: list[tuple[str, str]] = []
+    if rule_set is not None:
+        for feature in rule_set.character.features.values():
+            if feature.feature_type == "spell":
+                canonical.setdefault(feature.id, feature.name)
+    for data in definitions:
+        if (
+            str(data.get("type")) == "feature"
+            and str(data.get("feature_type", "")).casefold() == "spell"
+            and str(data.get("id") or "").strip()
+        ):
+            canonical[str(data["id"]).strip()] = str(data.get("name") or data["id"]).strip()
+    for alias, ident in _document_spell_references(rule_set, definitions):
+        key = _document_spell_name_key(alias)
+        if key:
+            lookup.setdefault(key, ident)
+        printed.append((alias, ident))
+    for ident, name in canonical.items():
+        key = _document_spell_name_key(name)
+        if key:
+            lookup.setdefault(key, ident)
+            fuzzy.append((key, ident))
+        printed.append((name, ident))
+        for alias, alias_ident in list(lookup.items()):
+            if alias_ident == ident and alias not in {key for key, _ in fuzzy}:
+                fuzzy.append((alias, ident))
+    return lookup, canonical, fuzzy, printed
+
+
+def _document_resolve_spell_name(
+    name: str,
+    lookup: Mapping[str, str],
+    fuzzy: Sequence[tuple[str, str]],
+    *,
+    threshold: float = 0.84,
+) -> str:
+    key = _document_spell_name_key(name)
+    if not key:
+        return ""
+    if key in lookup:
+        return lookup[key]
+    best = ""
+    best_ratio = 0.0
+    for candidate_key, ident in fuzzy:
+        if abs(len(candidate_key) - len(key)) > max(3, len(candidate_key) // 4):
+            continue
+        ratio = SequenceMatcher(None, key, candidate_key).ratio()
+        if ratio > best_ratio:
+            best_ratio, best = ratio, ident
+    return best if best_ratio >= threshold else ""
+
+
+def _document_source_spell_ids(
+    segment: str,
+    lookup: Mapping[str, str],
+    fuzzy: Sequence[tuple[str, str]],
+    printed: Sequence[tuple[str, str]] = (),
+) -> set[str]:
+    """Spell ids named in a printed class spell-list segment.
+
+    Reads school-ended lines, and also finds known spell names printed on lines with a
+    school word (or at a line start) so OCR column jams such as "AlcheRevivify" or
+    "TRADEHaste" still count as printed.
+    """
+    if not segment:
+        return set()
+    text = re.sub(r"-\s*\n\s*", "", segment.replace("\u2019", "'"))
+    stop_words = {
+        "spell",
+        "spells",
+        "school",
+        "special",
+        "level",
+        "cantrip",
+        "cantrips",
+        "artificer",
+        "er",
+    }
+    found: set[str] = set()
+    school_lines: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        words = re.findall(r"[A-Za-z][A-Za-z'/\-]*", line)
+        has_school = False
+        for index, word in enumerate(words):
+            lower_word = word.casefold()
+            best_school = max(
+                _DND_SCHOOL_WORDS,
+                key=lambda school: SequenceMatcher(None, lower_word, school).ratio(),
+            )
+            if SequenceMatcher(None, lower_word, best_school).ratio() < 0.78:
+                continue
+            has_school = True
+            before: list[str] = []
+            for prior in reversed(words[:index]):
+                prior_lower = prior.casefold()
+                if prior_lower in stop_words:
+                    break
+                prior_school = max(
+                    _DND_SCHOOL_WORDS,
+                    key=lambda school: SequenceMatcher(None, prior_lower, school).ratio(),
+                )
+                if SequenceMatcher(None, prior_lower, prior_school).ratio() >= 0.78:
+                    break
+                before.insert(0, prior)
+                if len(before) >= 6:
+                    break
+            if not before:
+                continue
+            ident = _document_resolve_spell_name(" ".join(before), lookup, fuzzy)
+            if ident:
+                found.add(ident)
+        if has_school:
+            school_lines.append(line)
+    if not printed:
+        return found
+    school_text = "\n".join(school_lines)
+    school_word_keys = {
+        _document_spell_name_key(word) for word in _DND_SCHOOL_WORDS
+    }
+    for display, ident in printed:
+        name = display.replace("\u2019", "'").strip()
+        if not name or _document_spell_name_key(name) in school_word_keys:
+            continue
+        # Case-sensitive first: a title-case name jammed after another word
+        # ("AlcheRevivify", "TRADEHaste") still starts with its capital letter.
+        pattern = re.compile(re.escape(name).replace(r"\ ", r"\s+") + r"(?![A-Za-z])")
+        if school_text and pattern.search(school_text):
+            found.add(ident)
+    for raw_line in text.splitlines():
+        line = re.sub(r"^[^A-Za-z]+", "", raw_line.strip())
+        if not line:
+            continue
+        for display, ident in printed:
+            name = display.replace("\u2019", "'").strip()
+            if not name:
+                continue
+            pattern = re.compile(
+                r"^" + re.escape(name).replace(r"\ ", r"\s+") + r"(?![A-Za-z])",
+                re.IGNORECASE,
+            )
+            if pattern.search(line):
+                found.add(ident)
+    return found
+
+
+def _document_spell_display_words(text: str) -> list[str]:
+    normalized = re.sub(r"-\s*\n\s*", "", text.replace("\u2019", "'"))
+    normalized = re.sub(r"[^a-z0-9\s/]", " ", normalized.casefold())
+    return normalized.split()
+
+
+def _document_spell_text_match(name: str, words: Sequence[str]) -> float:
+    """How closely a printed spell name appears in a normalized word list (0..1)."""
+    target = _document_spell_display_words(name)
+    if not target:
+        return 1.0
+    if not words:
+        return 0.0
+    size = len(target)
+    if size <= 3:
+        sizes = [size]
+    else:
+        sizes = sorted({max(1, size - 1), size, size + 1})
+    best = 0.0
+    target_text = " ".join(target)
+    for window in sizes:
+        if window > len(words):
+            continue
+        for start in range(len(words) - window + 1):
+            ratio = SequenceMatcher(
+                None, target_text, " ".join(words[start : start + window])
+            ).ratio()
+            best = max(best, ratio)
+    return best
+
+
+def _document_spell_list_text(
+    class_name: str, chunks: Sequence[str]
+) -> tuple[str, bool]:
+    """The printed class spell list segment, and whether a subclass heading bounded it."""
+    name = class_name.strip()
+    if not name or not chunks:
+        return "", False
+    heading = re.compile(rf"{re.escape(name)}\s+spell\s+list", re.IGNORECASE)
+    lines = {
+        f"{name} spell list".casefold(),
+        f"the {name} spell list".casefold(),
+        f"spell list ({name})".casefold(),
+    }
+
+    def school_word_count(text: str) -> int:
+        names: set[str] = set()
+        for word in re.findall(r"[A-Za-z]+", text.casefold()):
+            for school in _DND_SCHOOL_WORDS:
+                if SequenceMatcher(None, word, school).ratio() >= 0.78:
+                    names.add(school)
+                    break
+        return len(names)
+
+    def extract(chunk_index: int, found: re.Match[str]) -> tuple[str, bool]:
+        chunk = chunks[chunk_index]
+        start = max(0, found.start() - 120)
+        segment = chunk[start : start + 7000]
+        last_line = segment.rstrip().splitlines()[-1] if segment.strip() else ""
+        unfinished = (
+            school_word_count(last_line) > 0
+            or bool(re.search(r"(?i)\b(?:spell|spells|school|special|level|levet)\b", last_line))
+            or segment.rstrip().endswith((",", "and", "or", "-"))
+        )
+        if unfinished and len(segment) < 7000:
+            for later in chunks[chunk_index + 1 :]:
+                if len(segment) >= 7000 or school_word_count(later[:600]) < 2:
+                    break
+                segment = segment + "\n" + later[: 7000 - len(segment)]
+        segment = segment.strip()
+        boundary = re.search(
+            r"(?im)^\s*(?:level|leve[lr]|levet)\s+\d{1,2}\s*:\s*[^\n]*\bspells\b[^\n]*$",
+            segment,
+        )
+        if boundary is not None and boundary.start() > 0:
+            return segment[: boundary.start()].strip(), True
+        return segment, False
+
+    candidates: list[tuple[re.Match[str], int]] = []
+    for chunk_index, chunk in enumerate(chunks):
+        for found in heading.finditer(chunk):
+            line_start = chunk.rfind("\n", 0, found.start()) + 1
+            line_end = chunk.find("\n", found.end())
+            line = chunk[line_start : line_end if line_end >= 0 else len(chunk)]
+            stripped = line.strip().strip(".:").casefold()
+            candidates.append((found, chunk_index))
+            if stripped in lines or stripped == "spell list":
+                return extract(chunk_index, found)
+    for found, chunk_index in candidates:
+        after = chunks[chunk_index][found.start() : found.start() + 900]
+        if re.search(r"(?i)cantrips", after) and re.search(
+            r"(?i)level\s+1|1st[- ]level", after
+        ):
+            return extract(chunk_index, found)
+    if candidates:
+        found, chunk_index = candidates[0]
+        return extract(chunk_index, found)
+    for chunk_index, chunk in enumerate(chunks):
+        if name.casefold() not in chunk.casefold():
+            continue
+        found = re.search(r"spell\s+list", chunk, re.IGNORECASE)
+        if found is not None:
+            return extract(chunk_index, found)
+    return "", False
 
 
 def _document_spells_mentioned(text: str, entries: Sequence[tuple[str, str]]) -> list[str]:
@@ -1701,7 +2054,115 @@ def _document_complete_feat_spells(
         feature["learn_spells_by_level"] = combined
     if prepared_found or by_level:
         feature["always_prepared"] = True
-    has_spells = bool(feature.get("learn_spells") or feature.get("learn_spells_by_level"))
+    if str(feature.get("feature_type", "")).casefold() == "feat":
+        raw_picks = feature.get("picks")
+        existing_picks = [
+            dict(pick) if isinstance(pick, Mapping) else pick
+            for pick in (raw_picks if isinstance(raw_picks, list) else [])
+        ]
+        if re.search(
+            r"(?i)always (?:have|has) (?:that|the|this|these|those) spell[s]? prepared",
+            description,
+        ):
+            for pick in existing_picks:
+                if not (
+                    isinstance(pick, Mapping)
+                    and str(pick.get("kind", "")).casefold() == "spell"
+                ):
+                    continue
+                ranks = [pick.get("min_rank"), pick.get("max_rank")]
+                if any(isinstance(rank, int) and rank >= 1 for rank in ranks):
+                    pick["always_prepared"] = True
+        if not any(
+            isinstance(pick, Mapping) and str(pick.get("kind", "")).casefold() == "spell"
+            for pick in existing_picks
+        ):
+            class_names = (
+                "artificer",
+                "bard",
+                "cleric",
+                "druid",
+                "paladin",
+                "ranger",
+                "sorcerer",
+                "warlock",
+                "wizard",
+            )
+            groups: set[str] = set()
+            for sentence in sentences:
+                if "spell list" not in sentence.casefold():
+                    continue
+                for found in re.findall(
+                    r"(?i)\b(" + "|".join(class_names) + r")\b", sentence
+                ):
+                    groups.add(found.casefold())
+            if len(groups) == 1:
+                group = next(iter(groups))
+                pick_ids = {
+                    str(pick.get("id", "")).casefold()
+                    for pick in existing_picks
+                    if isinstance(pick, Mapping)
+                }
+
+                def add_pick(pick: dict[str, Any]) -> None:
+                    pick_id = str(pick["id"])
+                    suffix = 2
+                    while pick_id.casefold() in pick_ids:
+                        pick_id = f"{pick['id']}-{suffix}"
+                        suffix += 1
+                    pick["id"] = pick_id
+                    pick_ids.add(pick_id.casefold())
+                    existing_picks.append(pick)
+
+                cantrip = re.search(
+                    r"(?i)\b(?:know|learn)\s+(one|two|three|four|\d+)\s+cantrips?\s+of\s+your\s+choice\b",
+                    description,
+                )
+                if cantrip is not None:
+                    word = cantrip.group(1).casefold()
+                    count = {"one": 1, "two": 2, "three": 3, "four": 4}.get(
+                        word, int(word) if word.isdigit() else 0
+                    )
+                    if count > 0:
+                        add_pick(
+                            {
+                                "id": "cantrip" if count == 1 else "cantrips",
+                                "kind": "spell",
+                                "label": "Cantrip" if count == 1 else "Cantrips",
+                                "grant": "learn",
+                                "count": count,
+                                "max_rank": 0,
+                                "groups": [group],
+                            }
+                        )
+                if re.search(
+                    r"(?i)\b(?:choose|learn)\s+(?:a|one|\d+)\s+level\s*1\s+spell\b"
+                    r"|\blevel\s*1\s+spell\s+from\s+that\s+spell\s+list\b",
+                    description,
+                ):
+                    add_pick(
+                        {
+                            "id": "spell",
+                            "kind": "spell",
+                            "label": "Level 1 spell",
+                            "grant": "learn",
+                            "always_prepared": True,
+                            "count": 1,
+                            "min_rank": 1,
+                            "max_rank": 1,
+                            "groups": [group],
+                        }
+                    )
+        if existing_picks:
+            feature["picks"] = existing_picks
+    has_spells = bool(
+        feature.get("learn_spells")
+        or feature.get("learn_spells_by_level")
+        or any(
+            isinstance(pick, Mapping) and str(pick.get("kind", "")).casefold() == "spell"
+            for pick in feature.get("picks", []) or []
+        )
+    )
     if has_spells and re.search(
         r"(?i)\b(?:intelligence|wisdom|charisma)(?:,\s*(?:wisdom|charisma|intelligence|or\s+\w+))+\s+"
         r"is your spellcasting ability",
@@ -1989,9 +2450,90 @@ def _document_normalize_dragonmark_feats(definitions: Sequence[dict[str, Any]]) 
         if not is_dragonmark:
             continue
         item["tag"] = "dragonmark"
-        rank = item.get("rank")
-        if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
-            item["rank"] = 1
+        item["rank"] = 1
+
+
+def _document_dedupe_normalized_features(definitions: Sequence[dict[str, Any]]) -> None:
+    """Collapse features that become identical after tag normalization, remapping refs."""
+    if not isinstance(definitions, list):
+        return
+
+    def richness(item: Mapping[str, Any]) -> tuple[int, int]:
+        structured = sum(
+            1
+            for key in (
+                "picks",
+                "learn_spells",
+                "learn_spells_by_level",
+                "always_prepared",
+                "free_cast",
+                "casting_ability",
+                "tool_training",
+                "armor_training",
+                "weapon_training",
+                "attacks_per_turn",
+                "requires_feature",
+            )
+            if item.get(key) not in (None, "", [], {})
+        )
+        return structured, len(str(item.get("description") or ""))
+
+    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for item in definitions:
+        if str(item.get("type")) != "feature":
+            continue
+        key = (
+            str(item.get("feature_type", "")).casefold(),
+            str(item.get("tag", "")).strip().casefold(),
+            _document_feature_name_key(item.get("name")),
+        )
+        if key[2]:
+            groups.setdefault(key, []).append(item)
+    dropped: dict[str, str] = {}
+    for group in groups.values():
+        if len(group) <= 1:
+            continue
+        best = max(group, key=richness)
+        best_id = str(best.get("id") or "")
+        if not best_id:
+            continue
+        for other in group:
+            other_id = str(other.get("id") or "")
+            if other is best or not other_id or other_id == best_id:
+                continue
+            dropped[other_id] = best_id
+    if not dropped:
+        return
+    definitions[:] = [
+        item
+        for item in definitions
+        if not (
+            str(item.get("type")) == "feature"
+            and str(item.get("id") or "") in dropped
+        )
+    ]
+    for item in definitions:
+        if str(item.get("type")) == "template":
+            refs = item.get("features")
+            if isinstance(refs, list):
+                remapped: list[Any] = []
+                for ref in refs:
+                    if isinstance(ref, str):
+                        value: Any = dropped.get(ref, ref)
+                    elif isinstance(ref, Mapping) and isinstance(ref.get("feature"), str):
+                        value = {
+                            **ref,
+                            "feature": dropped.get(str(ref["feature"]), ref["feature"]),
+                        }
+                    else:
+                        value = ref
+                    if value not in remapped:
+                        remapped.append(value)
+                item["features"] = remapped
+        elif str(item.get("type")) == "feature":
+            required = item.get("requires_feature")
+            if isinstance(required, str) and required in dropped:
+                item["requires_feature"] = dropped[required]
 
 
 def _document_complete_feat_prerequisites(
@@ -2189,7 +2731,8 @@ def _document_subclass_feature_gaps(
 
     def marker_anchors(marker: Mapping[str, Any], chunk: str) -> list[int]:
         pattern = marker_patterns[id(marker)]
-        name_positions = [found.start() for found in pattern.finditer(chunk)]
+        matches = list(pattern.finditer(chunk))
+        name_positions = [found.start() for found in matches]
         anchors: list[int] = []
         description = str(marker.get("description") or "")
         description = re.sub(r"(?i)^artificer subclass:\s*[^.]*\.\s*", "", description)
@@ -2212,12 +2755,21 @@ def _document_subclass_feature_gaps(
                 )
         if anchors:
             return sorted(set(anchors))
+
+        def heading_like(found: re.Match[str]) -> bool:
+            line_end = chunk.find("\n", found.end())
+            rest = chunk[found.end() : line_end if line_end >= 0 else len(chunk)].strip()
+            if rest and (rest[0].islower() or rest[0] in ",.;:)]}"):
+                return False
+            return not re.match(r"(?i)^subclass(?:es)?\b", rest)
+
         standalone = [
-            position
-            for position in name_positions
-            if position == 0 or chunk[position - 1] == "\n"
+            found.start()
+            for found in matches
+            if (found.start() == 0 or chunk[found.start() - 1] == "\n")
+            and heading_like(found)
         ]
-        return standalone or name_positions
+        return standalone or [found.start() for found in matches if heading_like(found)]
 
     missing_by_marker: dict[int, dict[str, tuple[int, str, str]]] = {
         id(marker): {} for marker in subclass_markers
@@ -2319,6 +2871,638 @@ def _document_subclass_feature_gaps(
     return gaps
 
 
+def _positive_rank(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 20:
+        return 0
+    return value
+
+
+def _subclass_marker_slugs(marker: Mapping[str, Any]) -> set[str]:
+    """Slug candidates that a subclass marker gives its tagged features."""
+    marker_name = str(marker.get("name") or "")
+    marker_id = str(marker.get("id") or "")
+    slugs = {_slug(marker_name), _slug(marker_name.replace(" ", ""))}
+    for prefix in ("doc-feature-", "doc-subclass-", "doc-", "subclass-"):
+        if marker_id.casefold().startswith(prefix):
+            stripped = marker_id[len(prefix) :]
+            slugs.add(_slug(stripped))
+            slugs.add(_slug(stripped.replace("_", "-")))
+    return {value for value in slugs if value}
+
+
+def _document_drop_class_duplicate_traits(definitions: Sequence[dict[str, Any]]) -> None:
+    """Drop subclass-tagged copies of a class's own features (OCR repeats, column bleed)."""
+    if not isinstance(definitions, list):
+        return
+    features_by_id = {
+        str(item.get("id")): item
+        for item in definitions
+        if str(item.get("type")) == "feature"
+    }
+    class_features: list[tuple[str, int]] = []
+
+    def add_class_feature(name: object, rank: object) -> None:
+        key = _document_word_key(name)
+        value = _positive_rank(rank)
+        if key and value:
+            class_features.append((key, value))
+
+    for item in definitions:
+        if str(item.get("type")) != "feature":
+            continue
+        tag = str(item.get("tag", "")).strip().casefold()
+        if tag.startswith("class:"):
+            add_class_feature(item.get("name"), item.get("rank"))
+    for item in definitions:
+        if (
+            str(item.get("type")) != "template"
+            or str(item.get("kind", "")).casefold() != "class"
+        ):
+            continue
+        for ref in item.get("features", []) or []:
+            feature_id = (
+                ref
+                if isinstance(ref, str)
+                else ref.get("feature")
+                if isinstance(ref, Mapping)
+                else ""
+            )
+            feature = features_by_id.get(str(feature_id))
+            if feature is None:
+                continue
+            tag = str(feature.get("tag", "")).strip().casefold()
+            if tag.startswith("subclass"):
+                continue
+            add_class_feature(feature.get("name"), feature.get("rank"))
+    if not class_features:
+        return
+    dropped: set[str] = set()
+    for item in definitions:
+        if str(item.get("type")) != "feature":
+            continue
+        tag = str(item.get("tag", "")).strip().casefold()
+        if not tag.startswith("subclass:"):
+            continue
+        key = _document_word_key(item.get("name"))
+        rank = _positive_rank(item.get("rank"))
+        if not key or not rank:
+            continue
+        for class_key, class_rank in class_features:
+            if rank != class_rank:
+                continue
+            if key == class_key or (
+                abs(len(key) - len(class_key)) <= 2
+                and SequenceMatcher(None, key, class_key).ratio() >= 0.84
+            ):
+                ident = str(item.get("id") or "")
+                if ident:
+                    dropped.add(ident)
+                break
+    if not dropped:
+        return
+    definitions[:] = [
+        item
+        for item in definitions
+        if not (
+            str(item.get("type")) == "feature"
+            and str(item.get("id") or "") in dropped
+        )
+    ]
+    for item in definitions:
+        if str(item.get("type")) != "template":
+            continue
+        refs = item.get("features")
+        if isinstance(refs, list):
+            kept = [
+                ref
+                for ref in refs
+                if str(
+                    ref
+                    if isinstance(ref, str)
+                    else ref.get("feature")
+                    if isinstance(ref, Mapping)
+                    else ""
+                )
+                not in dropped
+            ]
+            if kept:
+                item["features"] = kept
+            else:
+                item.pop("features", None)
+
+
+def _document_infer_subclass_ranks(definitions: Sequence[dict[str, Any]]) -> None:
+    """Fill a missing subclass feature rank from sibling subclass ranks and printed names."""
+    if not isinstance(definitions, list):
+        return
+    templates = [
+        item
+        for item in definitions
+        if str(item.get("type")) == "template"
+        and str(item.get("kind", "")).casefold() == "class"
+    ]
+    markers = [
+        item
+        for item in definitions
+        if str(item.get("type")) == "feature"
+        and str(item.get("tag", "")).strip().casefold() == "subclass"
+        and not name_key(str(item.get("name", ""))).endswith(" subclass")
+    ]
+    if not templates or not markers:
+        return
+    for template in templates:
+        progression = template.get("progression")
+        listed: set[str] = set()
+        if isinstance(progression, Mapping):
+            raw_listed = progression.get("subclasses")
+            if isinstance(raw_listed, Sequence) and not isinstance(raw_listed, (str, bytes)):
+                listed = {
+                    str(value).strip().casefold()
+                    for value in raw_listed
+                    if isinstance(value, (str, int)) and str(value).strip()
+                }
+        class_markers = [
+            marker
+            for marker in markers
+            if str(marker.get("id") or "").strip().casefold() in listed
+        ]
+        if not class_markers and len(templates) == 1:
+            class_markers = markers
+        if not class_markers:
+            continue
+        groups: list[list[dict[str, Any]]] = []
+        all_ranks: set[int] = set()
+        for marker in class_markers:
+            slugs = _subclass_marker_slugs(marker)
+            group: list[dict[str, Any]] = []
+            for feature in definitions:
+                if feature is marker or str(feature.get("type")) != "feature":
+                    continue
+                tag = str(feature.get("tag", "")).strip().casefold()
+                if not tag.startswith("subclass:"):
+                    continue
+                suffix = _slug(tag.split(":", 1)[1].strip())
+                if suffix in slugs:
+                    group.append(feature)
+            groups.append(group)
+            all_ranks.update(
+                rank
+                for feature in group
+                if (rank := _positive_rank(feature.get("rank")))
+            )
+        if len(all_ranks) < 2:
+            continue
+        # First match by printed feature name to a ranked sibling feature.
+        for group in groups:
+            for feature in group:
+                if _positive_rank(feature.get("rank")):
+                    continue
+                key = _document_word_key(feature.get("name"))
+                if not key:
+                    continue
+                matches: set[int] = set()
+                for other in groups:
+                    if other is group:
+                        continue
+                    for candidate in other:
+                        rank = _positive_rank(candidate.get("rank"))
+                        other_key = _document_word_key(candidate.get("name"))
+                        if not rank or not other_key:
+                            continue
+                        if other_key == key or SequenceMatcher(None, key, other_key).ratio() >= 0.86:
+                            matches.add(rank)
+                if len(matches) == 1:
+                    feature["rank"] = next(iter(matches))
+        # Then use the one rank every sibling subclass has that this one is missing.
+        for group in groups:
+            ranked = {
+                rank
+                for feature in group
+                if (rank := _positive_rank(feature.get("rank")))
+            }
+            unranked = [
+                feature for feature in group if not _positive_rank(feature.get("rank"))
+            ]
+            missing = sorted(all_ranks - ranked)
+            if len(unranked) == 1 and len(missing) == 1:
+                unranked[0]["rank"] = missing[0]
+
+
+_STATBLOCK_HEADING = re.compile(
+    r"(?m)([A-Z][A-Z0-9'’\- ]{2,}?)\s+"
+    r"(?:Tiny|Small|Medium|Large|Huge|Gargantuan)\s+"
+    r"(?:Construct|Beast|Dragon|Fey|Fiend|Celestial|Elemental|Giant|Humanoid|Monstrosity|"
+    r"Ooze|Plant|Undead)\b"
+)
+_PLACEHOLDER_NOTE = re.compile(
+    r"\s*\((?:[^()]*(?:excerpt|appears elsewhere in the source|cut off|see text|"
+    r"continuation of this|portion above|the rest of this option)[^()]*)\)",
+    re.IGNORECASE,
+)
+
+
+def _document_clean_feature_description(
+    description: str,
+    feature_name: str = "",
+    other_feature_names: Sequence[str] = (),
+) -> str:
+    """Clean OCR line breaks, LLM placeholder notes, and appended creature stat blocks."""
+    text = re.sub(r"(?<=[A-Za-z])-\s+(?=[A-Za-z])", "", description or "")
+    text = re.sub(r"\b(Speed is|level is) O\b", r"\1 0", text)
+    text = _PLACEHOLDER_NOTE.sub("", text)
+    text = re.sub(r"[ \t]{2,}", " ", text).strip()
+    lead = re.search(r"(?i)\byou gain the following benefits\b", text)
+    if lead is not None and 0 < lead.start() <= 80:
+        prefix = text[: lead.start()]
+        if re.search(r"[A-Za-z]", prefix) and not re.match(
+            r"(?i)^\s*(?:at\b|level\b|when\b|you\b|this\b|the\b|as\b|in\b|while\b|"
+            r"once\b|choose\b|make\b|each\b|if\b|spells?\b|cantrips?\b)",
+            prefix,
+        ):
+            text = text[lead.start() :]
+            text = re.sub(
+                r"\b[A-Z]{3,}(?:\s+[A-Z]{3,})+\s+(?=[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*[.:])",
+                "",
+                text,
+            )
+    for match in _STATBLOCK_HEADING.finditer(text):
+        creature = _document_word_key(match.group(1))
+        name = _document_word_key(feature_name)
+        if creature and name and (
+            creature == name or SequenceMatcher(None, creature, name).ratio() >= 0.8
+        ):
+            continue
+        borrowed = any(
+            creature
+            and other
+            and (
+                creature == other
+                or SequenceMatcher(None, creature, other).ratio() >= 0.85
+            )
+            for other in (_document_word_key(value) for value in other_feature_names)
+        )
+        if not borrowed:
+            continue
+        prefix = text[: match.start()]
+        end = max(prefix.rfind("."), prefix.rfind("!"), prefix.rfind("?"))
+        text = prefix[: end + 1].strip() if end >= 30 else prefix.rstrip(" ,;:-").strip()
+        break
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
+def _document_printed_unknown_spells(
+    segment: str,
+    lookup: Mapping[str, str],
+    fuzzy: Sequence[tuple[str, str]],
+    ranks: Mapping[str, int],
+) -> list[tuple[int, str]]:
+    """Clean printed spell names absent from the ruleset, with inferred levels."""
+    if not segment:
+        return []
+    connectors = {
+        "of",
+        "the",
+        "from",
+        "with",
+        "and",
+        "to",
+        "in",
+        "on",
+        "a",
+        "an",
+        "at",
+        "by",
+        "for",
+        "into",
+        "upon",
+    }
+    stop_words = {
+        "spell",
+        "spells",
+        "school",
+        "special",
+        "level",
+        "cantrip",
+        "cantrips",
+        "artificer",
+        "er",
+    }
+
+    def clean_name(name: str) -> bool:
+        words = name.split()
+        if not 1 <= len(words) <= 6:
+            return False
+        for word in words:
+            if word.casefold() in connectors:
+                if not word.islower():
+                    return False
+                continue
+            if not re.fullmatch(r"[A-Z][a-z]+(?:['\u2019\-][A-Za-z]+)*", word):
+                return False
+        return True
+
+    known_lines: list[tuple[int, int]] = []
+    candidates: list[tuple[int, str]] = []
+    for line_index, raw_line in enumerate(segment.splitlines()):
+        line = raw_line.strip()
+        words = re.findall(r"[A-Za-z][A-Za-z'/\-]*", line)
+        for word_index, word in enumerate(words):
+            lower_word = word.casefold()
+            best_school = max(
+                _DND_SCHOOL_WORDS,
+                key=lambda school: SequenceMatcher(
+                    None, lower_word, school
+                ).ratio(),
+            )
+            if SequenceMatcher(None, lower_word, best_school).ratio() < 0.78:
+                continue
+            before: list[str] = []
+            for prior in reversed(words[:word_index]):
+                prior_lower = prior.casefold()
+                if prior_lower in stop_words:
+                    break
+                prior_school = max(
+                    _DND_SCHOOL_WORDS,
+                    key=lambda school: SequenceMatcher(
+                        None, prior_lower, school
+                    ).ratio(),
+                )
+                if SequenceMatcher(None, prior_lower, prior_school).ratio() >= 0.78:
+                    break
+                before.insert(0, prior)
+                if len(before) >= 6:
+                    break
+            if before:
+                name = " ".join(before)
+                ident = _document_resolve_spell_name(name, lookup, fuzzy)
+                rank = ranks.get(ident) if ident else None
+                if rank is not None:
+                    known_lines.append((line_index, rank))
+                elif not ident and clean_name(name):
+                    candidates.append((line_index, name))
+            break
+    if not known_lines or not candidates:
+        return []
+    found: dict[str, tuple[int, str]] = {}
+    for line_index, name in candidates:
+        nearest = sorted(
+            known_lines, key=lambda item: (abs(item[0] - line_index), item[0])
+        )[:5]
+        counts: dict[int, int] = {}
+        for _, rank in nearest:
+            counts[rank] = counts.get(rank, 0) + 1
+        rank, count = max(counts.items(), key=lambda item: (item[1], -item[0]))
+        if count < 2 or count <= len(nearest) // 2:
+            continue
+        key = _document_spell_name_key(name)
+        if key and key not in found:
+            found[key] = (rank, name)
+    return [found[key] for key in sorted(found, key=lambda item: found[item])]
+
+
+def _document_reconcile_spell_list(
+    definitions: Sequence[dict[str, Any]],
+    source_chunks: Sequence[str],
+    rule_set: RuleSet | None,
+) -> None:
+    """Drop unprinted class spells and add printed known spells the extractor missed."""
+    if rule_set is None or not isinstance(definitions, list):
+        return
+    lookup, canonical, fuzzy, printed = _document_spell_lookup(rule_set, definitions)
+    ranks: dict[str, int] = {}
+    for feature in rule_set.character.features.values():
+        if feature.feature_type == "spell":
+            ranks[feature.id] = feature.rank
+    for item in definitions:
+        if (
+            str(item.get("type")) == "feature"
+            and str(item.get("feature_type", "")).casefold() == "spell"
+        ):
+            ident = str(item.get("id") or "").strip()
+            rank = item.get("rank")
+            if ident and isinstance(rank, int) and not isinstance(rank, bool):
+                ranks[ident] = rank
+    for template in definitions:
+        if (
+            str(template.get("type")) != "template"
+            or str(template.get("kind", "")).casefold() != "class"
+        ):
+            continue
+        progression = template.get("progression")
+        if not isinstance(progression, Mapping):
+            continue
+        casting = str(
+            progression.get("slot_table") or progression.get("casting") or "none"
+        ).casefold()
+        spell_list = progression.get("spell_list")
+        if casting == "none" or not isinstance(spell_list, Mapping):
+            continue
+        class_name = str(template.get("name") or "").strip()
+        segment, bounded = _document_spell_list_text(class_name, source_chunks)
+        if not bounded or len(re.sub(r"[^A-Za-z]", "", segment)) < 300:
+            continue
+        source_ids = _document_source_spell_ids(segment, lookup, fuzzy, printed)
+        if len(source_ids) < 4:
+            continue
+        words = _document_spell_display_words(segment)
+        new_map: dict[str, Any] = {}
+        changed = False
+        for level, raw_spells in spell_list.items():
+            level_key = str(level)
+            if not isinstance(raw_spells, Sequence) or isinstance(raw_spells, (str, bytes)):
+                new_map[level_key] = raw_spells
+                continue
+            kept: list[str] = []
+            for raw_name in raw_spells:
+                if not isinstance(raw_name, str) or not raw_name.strip():
+                    continue
+                name = raw_name.strip()
+                ident = _document_resolve_spell_name(name, lookup, fuzzy)
+                if _document_spell_text_match(name, words) < 0.66 and (
+                    not ident or ident not in source_ids
+                ):
+                    changed = True
+                    continue
+                kept.append(name)
+            new_map[level_key] = kept
+        present_ids: set[str] = set()
+        for names in new_map.values():
+            if not isinstance(names, list):
+                continue
+            for raw_name in names:
+                ident = _document_resolve_spell_name(str(raw_name), lookup, fuzzy)
+                if ident:
+                    present_ids.add(ident)
+        for ident in sorted(source_ids - present_ids, key=lambda value: canonical.get(value, value)):
+            rank = ranks.get(ident)
+            name = canonical.get(ident)
+            if rank is None or not 0 <= rank <= 9 or not name:
+                continue
+            bucket = new_map.setdefault(str(rank), [])
+            if not isinstance(bucket, list):
+                continue
+            if name not in bucket:
+                bucket.append(name)
+                changed = True
+        existing_keys = {
+            _document_spell_name_key(str(name))
+            for names in new_map.values()
+            if isinstance(names, list)
+            for name in names
+        }
+        for rank, name in _document_printed_unknown_spells(
+            segment, lookup, fuzzy, ranks
+        ):
+            key = _document_spell_name_key(name)
+            if not key or key in existing_keys or not 0 <= rank <= 9:
+                continue
+            bucket = new_map.setdefault(str(rank), [])
+            if not isinstance(bucket, list):
+                continue
+            bucket.append(name)
+            existing_keys.add(key)
+            changed = True
+        if not changed:
+            continue
+        for level_key, names in new_map.items():
+            if isinstance(names, list):
+                new_map[level_key] = sorted(names, key=lambda value: str(value).casefold())
+        updated = dict(progression)
+        updated["spell_list"] = new_map
+        template["progression"] = updated
+
+
+def _document_complete_feature_texts(
+    definitions: Sequence[dict[str, Any]], source_chunks: Sequence[str]
+) -> None:
+    """Replace truncated or benefit-incomplete feature prose from its unique printed heading."""
+    if not isinstance(definitions, list) or not source_chunks:
+        return
+    joined = "\n".join(source_chunks)
+    if not joined.strip():
+        return
+    truncation = re.compile(
+        r"(?i)\bcut off in the (?:excerpt|text)\b|"
+        r"\bcontinuation of this feature\b|"
+        r"\bprints only the opening\b|"
+        r"\bonly the opening (?:line|portion)\b|"
+        r"\(see text\)|\bsee text\b|"
+        r"\b(?:not|never) (?:fully )?(?:printed|included|shown) in (?:this|the) excerpt\b|"
+        r"(?:\.{3,}|\u2026)\s*$|"
+        r"\b(?:your|the|a|an|to|of|for|with|and|or|in|on|at|by|as|from)\.\s*$"
+    )
+    label_pattern = re.compile(
+        r"(?<![A-Za-z])([A-Z][A-Za-z'\u2019\-]+(?:\s+[A-Z][A-Za-z'\u2019\-]+){1,3})[:.]\s+"
+        r"(?:You|When|While|As|On|The|Each|If|Once|Choose|Make)\b"
+    )
+    for feature in definitions:
+        if str(feature.get("type")) != "feature":
+            continue
+        feature_type = str(feature.get("feature_type", "")).casefold()
+        tag = str(feature.get("tag", "")).strip().casefold()
+        if feature_type not in {"trait", "feat"}:
+            continue
+        if not (tag.startswith("subclass:") or feature_type == "feat"):
+            continue
+        description = str(feature.get("description") or "")
+        if not description.strip():
+            continue
+        desc_labels = {
+            found.group(1).casefold() for found in label_pattern.finditer(description)
+        }
+        needs_truncation = bool(truncation.search(description))
+        if not desc_labels and not needs_truncation:
+            continue
+        base_name = re.sub(
+            r"\s*\([^)]*\)\s*$", "", str(feature.get("name") or "")
+        ).strip()
+        if not base_name:
+            continue
+        name_pattern = re.compile(
+            re.escape(base_name).replace(r"\ ", r"\s+"), re.IGNORECASE
+        )
+        headings: list[re.Match[str]] = []
+        for found in name_pattern.finditer(joined):
+            line_start = joined.rfind("\n", 0, found.start()) + 1
+            prefix = joined[line_start : found.start()].strip()
+            heading_prefix = bool(
+                re.match(
+                    r"(?i)^(?:.*\b)?(?:level|leve[lr]|levet)\s*\d{1,2}\s*:?\s*$",
+                    prefix,
+                )
+            )
+            if not prefix or heading_prefix:
+                line_end = joined.find("\n", found.end())
+                rest = joined[found.end() : line_end if line_end >= 0 else len(joined)].strip()
+                if not re.match(r"^[A-Z]{3,}\b", rest):
+                    headings.append(found)
+        if len(headings) != 1:
+            continue
+        found = headings[0]
+        tail = joined[found.end() :]
+        level_boundary = re.search(
+            r"(?im)^.*?\b(?:level|leve[lr]|levet)\s+\d{1,2}\s*:", tail
+        )
+        heading_boundary = re.search(
+            r"(?m)^.*?[A-Z][A-Z0-9'\u2019\- ]{3,}\s+(?:SPELLS|FEAT)\b", tail
+        )
+        starts = [
+            match.start()
+            for match in (level_boundary, heading_boundary)
+            if match is not None
+        ]
+        if not starts or min(starts) > 3500:
+            continue
+        snippet = tail[: min(starts)].strip()
+        lead = re.search(
+            r"(?i)(?:you gain the following benefits|dragonmark feat\s*\()", snippet
+        )
+        if lead is not None and lead.start() <= 160:
+            snippet = snippet[lead.start() :]
+        if not snippet:
+            continue
+        source_labels = {
+            found.group(1).casefold() for found in label_pattern.finditer(snippet)
+        }
+        missing_labels = desc_labels and bool(source_labels - desc_labels)
+        if not needs_truncation and not missing_labels:
+            continue
+        if len(re.sub(r"[^A-Za-z]", "", snippet)) <= len(
+            re.sub(r"[^A-Za-z]", "", description)
+        ):
+            continue
+        cleaned = _document_clean_feature_description(
+            re.sub(r"\s+", " ", snippet), base_name
+        )
+        if cleaned:
+            feature["description"] = cleaned
+
+
+def _document_finalize_candidates(
+    definitions: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Apply deterministic cleanup to prepared definitions just before import."""
+    feature_names = [
+        str(item.get("name") or "")
+        for item in definitions
+        if str(item.get("type")) == "feature"
+    ]
+    result: list[dict[str, Any]] = []
+    for item in definitions:
+        data = dict(item)
+        if str(data.get("type")) == "feature":
+            description = data.get("description")
+            if isinstance(description, str) and description.strip():
+                name = str(data.get("name") or "")
+                data["description"] = _document_clean_feature_description(
+                    description,
+                    name,
+                    [candidate for candidate in feature_names if candidate != name],
+                )
+        result.append(data)
+    return result
+
+
 @dataclass(frozen=True)
 class DndDocumentProfile:
     """D&D-specific guidance and normalization for uploaded source documents.
@@ -2350,6 +3534,13 @@ class DndDocumentProfile:
             "its printed level.\n"
             "- Subclass always-prepared spell tables use `learn_spells_by_level` as documented "
             "inline under FEATURE GUIDE; include every row, not only the level-3 row.\n"
+            "- A feature that grants only part of a weapon category (such as Martial Ranged "
+            "weapons) uses a property-qualified `weapon_training` entry like "
+            "`martial:ammunition`, not the bare category.\n"
+            "- A feat that says to choose a cantrip or level 1 spell from a class spell list "
+            "uses `picks` with kind `spell`, `grant: learn`, the class in `groups`, "
+            "`max_rank: 0` for the cantrip and `min_rank`/`max_rank` 1 with "
+            "`always_prepared: true` for the level 1 spell.\n"
             "- When a new spell's stat block is printed, create a `feature` with feature_type "
             "`spell`, id `doc-spell-<name>`, its school as `tag`, and its spell level as `rank`, "
             "so class and subclass spell lists can reference it.\n"
@@ -2448,7 +3639,10 @@ class DndDocumentProfile:
         result = [dict(item) for item in definitions if isinstance(item, Mapping)]
         _document_normalize_skill_tables(result, rule_set)
         _document_normalize_dragonmark_feats(result)
+        _document_dedupe_normalized_features(result)
         _document_complete_class_subclasses(result)
+        _document_drop_class_duplicate_traits(result)
+        _document_infer_subclass_ranks(result)
         _document_complete_backgrounds(result, rule_set)
         _document_complete_feat_prerequisites(result, rule_set)
         spell_entries = _document_spell_references(rule_set, result)
@@ -2518,9 +3712,12 @@ class DndDocumentProfile:
         self,
         definitions: Sequence[Mapping[str, Any]],
         source_chunks: Sequence[str],
+        rule_set: RuleSet | None = None,
     ) -> list[dict[str, Any]]:
-        """Add printed subclass features the extractor missed, using their source prose."""
+        """Add printed subclass features and spell-list entries the extractor missed."""
         items = [dict(item) for item in definitions if isinstance(item, Mapping)]
+        _document_reconcile_spell_list(items, source_chunks, rule_set)
+        _document_complete_feature_texts(items, source_chunks)
         gaps = _document_subclass_feature_gaps(items, source_chunks)
         if not gaps:
             return items
@@ -2574,6 +3771,7 @@ class DndDocumentProfile:
         definitions: Sequence[Mapping[str, Any]],
         source_by_name: Mapping[str, str] | None = None,
         source_chunks: Sequence[str] = (),
+        rule_set: RuleSet | None = None,
     ) -> list[dict[str, Any]]:
         """Find printed D&D details that sit in prose but are missing from structured fields."""
         items = [dict(item) for item in definitions if isinstance(item, Mapping)]
@@ -2581,6 +3779,7 @@ class DndDocumentProfile:
             str(item.get("id")): item for item in items if str(item.get("type", "")) == "feature"
         }
         sources = source_by_name or {}
+        joined_source = "\n".join(source_chunks)
         issues: list[dict[str, Any]] = []
 
         def add(
@@ -2612,45 +3811,7 @@ class DndDocumentProfile:
             return ""
 
         def spell_list_source(class_name: str) -> str:
-            name = class_name.strip()
-            if not name:
-                return ""
-            heading = re.compile(rf"{re.escape(name)}\s+spell\s+list", re.IGNORECASE)
-            lines = {
-                f"{name} spell list".casefold(),
-                f"the {name} spell list".casefold(),
-                f"spell list ({name})".casefold(),
-            }
-            candidates: list[tuple[re.Match[str], str]] = []
-            for chunk in source_chunks:
-                for found in heading.finditer(chunk):
-                    line_start = chunk.rfind("\n", 0, found.start()) + 1
-                    line_end = chunk.find("\n", found.end())
-                    line = chunk[line_start : line_end if line_end >= 0 else len(chunk)]
-                    stripped = line.strip().strip(".:").casefold()
-                    candidates.append((found, chunk))
-                    if stripped in lines or stripped == "spell list":
-                        start = max(0, found.start() - 120)
-                        return chunk[start : start + 7000].strip()
-            for found, chunk in candidates:
-                after = chunk[found.start() : found.start() + 900]
-                if re.search(r"(?i)cantrips", after) and re.search(
-                    r"(?i)level\s+1|1st[- ]level", after
-                ):
-                    start = max(0, found.start() - 120)
-                    return chunk[start : start + 7000].strip()
-            if candidates:
-                found, chunk = candidates[0]
-                start = max(0, found.start() - 120)
-                return chunk[start : start + 7000].strip()
-            for chunk in source_chunks:
-                if name.casefold() not in chunk.casefold():
-                    continue
-                found = re.search(r"spell\s+list", chunk, re.IGNORECASE)
-                if found is not None:
-                    start = max(0, found.start() - 120)
-                    return chunk[start : start + 7000].strip()
-            return ""
+            return _document_spell_list_text(class_name, source_chunks)[0]
 
         class_templates = [
             item
@@ -2945,7 +4106,8 @@ class DndDocumentProfile:
 
             def marker_anchors(marker: Mapping[str, Any], chunk: str) -> list[int]:
                 pattern = marker_patterns[id(marker)]
-                name_positions = [found.start() for found in pattern.finditer(chunk)]
+                matches = list(pattern.finditer(chunk))
+                name_positions = [found.start() for found in matches]
                 anchors: list[int] = []
                 description = str(marker.get("description") or "")
                 description = re.sub(
@@ -2972,12 +4134,23 @@ class DndDocumentProfile:
                         )
                 if anchors:
                     return sorted(set(anchors))
+
+                def heading_like(found: re.Match[str]) -> bool:
+                    line_end = chunk.find("\n", found.end())
+                    rest = chunk[
+                        found.end() : line_end if line_end >= 0 else len(chunk)
+                    ].strip()
+                    if rest and (rest[0].islower() or rest[0] in ",.;:)]}"):
+                        return False
+                    return not re.match(r"(?i)^subclass(?:es)?\b", rest)
+
                 standalone = [
-                    position
-                    for position in name_positions
-                    if position == 0 or chunk[position - 1] == "\n"
+                    found.start()
+                    for found in matches
+                    if (found.start() == 0 or chunk[found.start() - 1] == "\n")
+                    and heading_like(found)
                 ]
-                return standalone or name_positions
+                return standalone or [found.start() for found in matches if heading_like(found)]
 
             missing_by_marker: dict[int, dict[str, tuple[str, str]]] = {
                 id(marker): {} for marker in subclass_markers
@@ -3038,6 +4211,49 @@ class DndDocumentProfile:
                         max(0, match.start() - 140) : min(len(chunk), match.end() + 1600)
                     ].strip()
                     missing[key] = (f"Level {level}: {display_name}", excerpt)
+            rank_sets = {
+                id(marker): {
+                    rank
+                    for feature in tag_features_by_marker[id(marker)]
+                    if (rank := _positive_rank(feature.get("rank")))
+                }
+                for marker in subclass_markers
+            }
+            if len(subclass_markers) >= 2:
+                rank_counts: dict[int, int] = {}
+                for ranks in rank_sets.values():
+                    for rank in ranks:
+                        rank_counts[rank] = rank_counts.get(rank, 0) + 1
+                standard_ranks = {
+                    rank
+                    for rank, count in rank_counts.items()
+                    if count >= max(2, len(subclass_markers) // 2 + 1)
+                }
+                for marker in subclass_markers:
+                    missing_ranks = sorted(standard_ranks - rank_sets[id(marker)])
+                    if not missing_ranks:
+                        continue
+                    marker_name = str(marker.get("name") or "").strip()
+                    marker_tag = f"subclass:{_slug(marker_name)}"
+                    excerpt = ""
+                    for chunk in source_chunks:
+                        anchors = marker_anchors(marker, chunk)
+                        if anchors:
+                            excerpt = chunk[anchors[0] : anchors[0] + 6000].strip()
+                            break
+                    if not excerpt:
+                        continue
+                    levels = ", ".join(str(rank) for rank in missing_ranks)
+                    add(
+                        marker,
+                        f"Subclass {marker_name} has no extracted feature at level(s) "
+                        f"{levels} while the other subclasses have one; the printed heading "
+                        "may be missing or OCR'd. Read the source excerpt and return the "
+                        f"missing subclass feature(s) from the printed text tagged {marker_tag} "
+                        "with the matching rank and full description.",
+                        "subclass-features",
+                        excerpt,
+                    )
             for marker in subclass_markers:
                 marker_name = str(marker.get("name") or "").strip()
                 marker_slug = _slug(marker_name)
@@ -3082,6 +4298,22 @@ class DndDocumentProfile:
                         f"fields, rank matching the printed level, and tag {marker_tag}.",
                         "subclass-features",
                         excerpt,
+                    )
+                for feature in tag_features:
+                    feature_name = str(feature.get("name") or "")
+                    if "tool" not in _document_word_key(feature_name):
+                        continue
+                    if feature.get("tool_training") or not tool_excerpt:
+                        continue
+                    add(
+                        feature,
+                        f"Subclass feature {feature_name!r} grants tool proficiencies in the "
+                        f"printed {marker_name} text but has no `tool_training` (and its "
+                        "description may belong to another feature). Return the corrected "
+                        "feature with the printed description and the printed tool names in "
+                        "`tool_training`, plus any armor or weapon training the text grants.",
+                        "subclass-tools",
+                        tool_excerpt,
                     )
         for template in items:
             if (
@@ -3187,23 +4419,204 @@ class DndDocumentProfile:
                     "background",
                     source_excerpt,
                 )
+        def feature_source_excerpt(feature_name: str) -> str:
+            feature_name = (
+                re.sub(r"\s*\([^)]*\)\s*$", "", feature_name).strip() or feature_name
+            )
+            excerpt = _document_feature_prose_window(
+                feature_name, [joined_source] if joined_source else [], after=2400
+            )
+            if excerpt:
+                target = re.search(
+                    re.escape(feature_name).replace(r"\ ", r"\s+"), excerpt, re.IGNORECASE
+                )
+                if target is not None:
+                    tail = excerpt[target.end() :]
+                    next_heading = re.search(
+                        r"(?im)^.*?\b(?:level|leve[lr]|levet)\s+\d{1,2}\s*:\s*.+$", tail
+                    )
+                    if next_heading is not None:
+                        excerpt = excerpt[: target.end() + next_heading.start()].strip()
+            if not excerpt:
+                excerpt = _document_source_window(
+                    feature_name, [joined_source] if joined_source else [], after=2200
+                )
+            if not excerpt:
+                excerpt = sources.get(name_key(feature_name), "")
+            return excerpt
+
         placeholder = re.compile(
             r"(?i)\bas detailed in\b[^.]{0,80}\bclass description\b|"
             r"\byou gain (?:the )?[^.]{1,80} feature at [a-z ]*level \d+"
         )
+        truncation = re.compile(
+            r"(?i)\bcut off in the (?:excerpt|text)\b|"
+            r"\bcontinuation of this feature\b|"
+            r"\bprints only the opening\b|"
+            r"\bonly the opening (?:line|portion)\b|"
+            r"\(see text\)|\bsee text\b|"
+            r"\b(?:not|never) (?:fully )?(?:printed|included|shown) in (?:this|the) excerpt\b|"
+            r"(?:\.{3,}|\u2026)\s*$|"
+            r"\b(?:your|the|a|an|to|of|for|with|and|or|in|on|at|by|as|from)\.\s*$"
+        )
         for feature in features.values():
             description = str(feature.get("description") or "")
-            if len(description) > 400 or not placeholder.search(description):
+            is_placeholder = len(description) <= 400 and bool(placeholder.search(description))
+            is_truncated = bool(truncation.search(description))
+            if not (is_placeholder or is_truncated):
                 continue
             name = str(feature.get("name") or "")
-            excerpt = _document_feature_prose_window(name, source_chunks)
+            excerpt = feature_source_excerpt(name)
             if not excerpt:
+                continue
+            if is_truncated and len(re.sub(r"[^A-Za-z]", "", excerpt)) <= len(
+                re.sub(r"[^A-Za-z]", "", description)
+            ):
                 continue
             add(
                 feature,
-                "Feature description is a placeholder that points back to the class description. "
+                "Feature description is a placeholder or truncated copy of the printed feature. "
                 "Return the complete printed feature description from the source excerpt and keep "
                 "its tag, rank, and structured fields.",
+                "feature-text",
+                excerpt,
+            )
+        for feature in features.values():
+            description = str(feature.get("description") or "")
+            match = _STATBLOCK_HEADING.search(description)
+            if match is None:
+                continue
+            creature_key = _document_word_key(match.group(1))
+            name = str(feature.get("name") or "")
+            name_key_value = _document_word_key(name)
+            if creature_key and name_key_value and (
+                creature_key == name_key_value
+                or SequenceMatcher(None, creature_key, name_key_value).ratio() >= 0.8
+            ):
+                continue
+            owner = next(
+                (
+                    other
+                    for other in features.values()
+                    if other is not feature
+                    and _document_word_key(other.get("name"))
+                    and (
+                        _document_word_key(other.get("name")) == creature_key
+                        or SequenceMatcher(
+                            None, _document_word_key(other.get("name")), creature_key
+                        ).ratio()
+                        >= 0.85
+                    )
+                ),
+                None,
+            )
+            if owner is None:
+                continue
+            excerpt = ""
+            statblock_pattern = re.compile(
+                re.escape(match.group(0)).replace(r"\ ", r"\s+"), re.IGNORECASE
+            )
+            name_pattern = re.compile(
+                re.escape(name).replace(r"\ ", r"\s+"), re.IGNORECASE
+            )
+            for chunk in source_chunks:
+                for found in name_pattern.finditer(chunk):
+                    tail = chunk[found.start() : found.start() + 3200]
+                    if statblock_pattern.search(tail):
+                        excerpt = chunk[
+                            max(0, found.start() - 120) : min(
+                                len(chunk), found.start() + 1800
+                            )
+                        ].strip()
+                        break
+                if excerpt:
+                    break
+            add(
+                feature,
+                f"Feature description includes an appended creature stat block "
+                f"({match.group(1).strip()}) that belongs to {owner.get('name')!r}. Return this "
+                "feature's own printed text from the source excerpt without the stat block.",
+                "feature-text",
+                excerpt,
+            )
+        benefit_label = re.compile(
+            r"(?<![A-Za-z])([A-Z][A-Za-z'\u2019\-]+(?:\s+[A-Z][A-Za-z'\u2019\-]+){1,3})[:.]\s+"
+            r"(?:You|When|While|As|On|The|Each|If|Once|Choose|Make)\b"
+        )
+        for feature in features.values():
+            tag = str(feature.get("tag", "")).strip().casefold()
+            if not tag.startswith("subclass:"):
+                continue
+            feature_id = str(feature.get("id") or "")
+            if feature_id and any(
+                issue["problem"].startswith("[feature-text]")
+                and str(issue["definition"].get("id") or "") == feature_id
+                for issue in issues
+            ):
+                continue
+            description = str(feature.get("description") or "")
+            desc_keys = {
+                found.group(1).casefold() for found in benefit_label.finditer(description)
+            }
+            if not desc_keys:
+                continue
+            base_name = (
+                re.sub(r"\s*\([^)]*\)\s*$", "", str(feature.get("name") or "")).strip()
+            )
+            if not base_name:
+                continue
+            name_pattern = re.compile(
+                re.escape(base_name).replace(r"\ ", r"\s+"), re.IGNORECASE
+            )
+            headings: list[re.Match[str]] = []
+            for found in name_pattern.finditer(joined_source):
+                line_start = joined_source.rfind("\n", 0, found.start()) + 1
+                line_end = joined_source.find("\n", found.end())
+                line = joined_source[
+                    line_start : line_end if line_end >= 0 else len(joined_source)
+                ]
+                prefix = joined_source[line_start : found.start()].strip()
+                heading_prefix = bool(
+                    re.match(
+                        r"(?i)^(?:.*\b)?(?:level|leve[lr]|levet)\s*\d{1,2}\s*:?\s*$",
+                        prefix,
+                    )
+                )
+                if not prefix or heading_prefix or ":" in line:
+                    rest = joined_source[
+                        found.end() : line_end if line_end >= 0 else len(joined_source)
+                    ].strip()
+                    if not re.match(r"^[A-Z]{3,}\b", rest):
+                        headings.append(found)
+            if len(headings) != 1:
+                continue
+            found = headings[0]
+            line_start = joined_source.rfind("\n", 0, found.start()) + 1
+            next_heading = re.search(
+                r"(?im)^.*?\b(?:level|leve[lr]|levet)\s+\d{1,2}\s*:\s*.+$",
+                joined_source[found.end() :],
+            )
+            if next_heading is None or next_heading.start() > 3000:
+                continue
+            excerpt = joined_source[
+                max(0, line_start - 40) : found.end() + next_heading.start()
+            ].strip()
+            source_labels: dict[str, str] = {}
+            for label in benefit_label.finditer(excerpt):
+                source_labels.setdefault(label.group(1).casefold(), label.group(1))
+            missing_labels = [
+                original
+                for key, original in source_labels.items()
+                if key not in desc_keys
+            ]
+            if not missing_labels:
+                continue
+            add(
+                feature,
+                "Feature description omits printed benefit(s) "
+                + ", ".join(repr(label) for label in missing_labels)
+                + ". Return the complete printed feature description from the source "
+                "excerpt and keep its tag, rank, and structured fields.",
                 "feature-text",
                 excerpt,
             )
@@ -3235,6 +4648,12 @@ class DndDocumentProfile:
                 excerpt,
             )
         return issues
+
+    def finalize_candidates(
+        self, definitions: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Clean OCR artifacts and placeholder notes before the options are imported."""
+        return _document_finalize_candidates(definitions)
 
     def normalize_template(self, data: Mapping[str, Any]) -> dict[str, Any]:
         """Fill a class template's level-1 counters from its extracted progression."""
