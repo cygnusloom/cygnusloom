@@ -1204,6 +1204,609 @@ def test_dnd_document_review_flags_missing_spell_levels_from_source() -> None:
     )
 
 
+def test_dnd_document_normalization_completes_backgrounds_feats_and_subclass_spells() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "template",
+            "id": "doc-background-cannith-heir",
+            "kind": "background",
+            "name": "Cannith Heir",
+            "description": (
+                "Ability Scores: Strength, Dexterity, Intelligence\n"
+                "Feat: Mark of Making (a Dragonmark feat; see \u201cDragonmark Feats\u201d)\n"
+                "Skill Proficiencies: Investigation and Sleight of Hand\n"
+                "Tool Proficiency: Choose one kind of Artisan's Tools\n"
+                "Equipment: Choose A or B: (A) Crowbar, Fine Clothes, 2 Pouches, 17 GP; "
+                "or (B) 50 GP\n"
+            ),
+            "features": ["doc-feature-cannith-heir-ability-scores"],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-cannith-heir-ability-scores",
+            "name": "Cannith Heir: Ability Scores",
+            "feature_type": "trait",
+            "tag": "background",
+            "description": "Ability Scores: Strength, Dexterity, Intelligence",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-mark-of-making",
+            "name": "Mark of Making",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "description": (
+                "Spellsmith. You know the Mending cantrip. You also always have the Magic "
+                "Weapon spell prepared. You can cast it once without a spell slot, and you "
+                "regain the ability to cast it in that way when you finish a Long Rest. "
+                "Intelligence, Wisdom, or Charisma is your spellcasting ability for these "
+                "spells (choose when you select this feat)."
+            ),
+            "picks": [
+                {
+                    "id": "casting_ability",
+                    "kind": "option",
+                    "label": "Spellcasting Ability",
+                    "table": "doc-table-dragonmark-casting-ability",
+                }
+            ],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-mark-of-detection",
+            "name": "Mark of Detection",
+            "feature_type": "feat",
+            "tag": "origin",
+            "rank": 1,
+            "description": (
+                "Dragonmark Feat (Prerequisite: Eberron Campaign, Can't Have Another "
+                "Dragonmark Feat)\n\nMagical Detection. You always have the Detect Magic "
+                "spell prepared. When you reach character level 3, you also always have the "
+                "See Invisibility spell prepared."
+            ),
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-spells",
+            "name": "Alchemist Spells",
+            "feature_type": "trait",
+            "tag": "subclass:alchemist",
+            "rank": 3,
+            "description": (
+                "Level 3: Alchemist Spells. When you reach an Artificer level specified in "
+                "the Alchemist Spells table, you thereafter always have the listed spells "
+                "prepared.\n\n"
+                "Artificer Level 3: Healing Word, Ray of Sickness\n"
+                "Artificer Level 5: Flaming Sphere, Melf's Acid Arrow\n"
+            ),
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-greater-mark-of-making",
+            "name": "Greater Mark of Making",
+            "feature_type": "feat",
+            "tag": "general",
+            "rank": 4,
+            "description": (
+                "General Feat (Prerequisite: Level 4+, Mark of Making Feat)\n\n"
+                "Ability Score Increase. Increase one ability score of your choice by 1, to "
+                "a maximum of 20."
+            ),
+        },
+        {
+            "type": "feature",
+            "id": "doc-spell-friends",
+            "name": "Friends",
+            "feature_type": "spell",
+            "tag": "enchantment",
+            "rank": 0,
+            "description": "Enchantment cantrip.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-fey-gift",
+            "name": "Fey Gift",
+            "feature_type": "trait",
+            "tag": "species",
+            "rank": 0,
+            "description": (
+                "You know the Friends cantrip. Whenever you finish a Long Rest, you can "
+                "replace that cantrip with a different cantrip from the Wizard spell list."
+            ),
+        },
+    ]
+    normalized = {
+        item["id"]: item for item in profile.normalize_candidates(definitions, rule_set=_dnd_rules())
+    }
+    background = normalized["doc-background-cannith-heir"]
+    assert background["features"] == [
+        "doc-feature-cannith-heir-ability-scores",
+        "doc-feat-mark-of-making",
+    ]
+    assert background["skills"] == {"sleight_of_hand": 1, "investigation": 1}
+    ability_scores = normalized["doc-feature-cannith-heir-ability-scores"]
+    assert ability_scores["tool_training"] == ["Artisan's Tools"]
+    grant = background["grant"]["options"]
+    assert grant[0]["id"] == "a"
+    assert grant[0]["items"] == ["Crowbar", "Fine Clothes", "Pouches", "Pouches"]
+    assert grant[0]["silver"] == 170
+    assert grant[1] == {"id": "b", "label": "B: 50 GP", "silver": 500}
+
+    making = normalized["doc-feat-mark-of-making"]
+    assert making["learn_spells"] == ["spell-mending", "spell-magic-weapon"]
+    assert making["always_prepared"] is True
+    assert making["free_cast"] is True
+    assert making["picks"] == [
+        {
+            "id": "ability",
+            "kind": "stat",
+            "label": "Casting ability",
+            "choices": ["int", "wis", "cha"],
+            "count": 1,
+        }
+    ]
+
+    detection = normalized["doc-feat-mark-of-detection"]
+    assert detection["tag"] == "dragonmark"
+    assert detection["rank"] == 1
+    assert detection["learn_spells"] == ["spell-detect-magic"]
+    assert detection["learn_spells_by_level"] == {"3": ["spell-see-invisibility"]}
+    assert "spell-invisibility" not in [
+        *detection.get("learn_spells", []),
+        *detection.get("learn_spells_by_level", {}).get("3", []),
+    ]
+
+    alchemist = normalized["doc-feature-alchemist-spells"]
+    assert alchemist["always_prepared"] is True
+    assert {
+        level: set(spells) for level, spells in alchemist["learn_spells_by_level"].items()
+    } == {
+        "3": {"spell-healing-word", "spell-ray-of-sickness"},
+        "5": {"spell-flaming-sphere", "spell-acid-arrow"},
+    }
+    assert normalized["doc-feat-greater-mark-of-making"]["requires_feature"] == (
+        "doc-feat-mark-of-making"
+    )
+    assert normalized["doc-feature-fey-gift"]["learn_spells"] == ["doc-spell-friends"]
+
+
+def test_dnd_document_normalize_feature_ignores_spellcasting_focus_tools() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    focus = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-spellcasting",
+            "name": "Spellcasting",
+            "feature_type": "trait",
+            "description": (
+                "Tools Required. You can use Thieves' Tools, Tinker's Tools, or another kind "
+                "of Artisan's Tools with which you have proficiency as a Spellcasting Focus "
+                "when you cast an Artificer spell."
+            ),
+        }
+    )
+    assert "tool_training" not in focus
+
+    trained = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-training",
+            "name": "Armor Training",
+            "feature_type": "trait",
+            "description": (
+                "Tool Proficiencies. You have proficiency with Thieves' Tools, Tinker's "
+                "Tools, and Artisan's Tools."
+            ),
+        }
+    )
+    assert trained["tool_training"] == ["Thieves' Tools", "Tinker's Tools", "Artisan's Tools"]
+
+    cleaned = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-core",
+            "name": "Core Traits",
+            "feature_type": "trait",
+            "tool_training": ["Thieves' Tools", "Artisan's Tools (one type of your choice)"],
+        }
+    )
+    assert cleaned["tool_training"] == ["Thieves' Tools", "Artisan's Tools"]
+
+    prefixed = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist-tools",
+            "name": "Level 3: Tools of the Trade",
+            "feature_type": "trait",
+            "description": "Tool Proficiency. You gain proficiency with Alchemist's Supplies.",
+            "armor_training": ["heavy"],
+        }
+    )
+    assert prefixed["name"] == "Tools of the Trade"
+    assert "armor_training" not in prefixed
+    assert prefixed["tool_training"] == ["Alchemist's Supplies"]
+
+    gaming = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-gaming",
+            "name": "Gaming",
+            "feature_type": "trait",
+            "description": "Tool Proficiency. You gain proficiency with Gaming Set.",
+        }
+    )
+    assert gaming["tool_training"] == ["Gaming Set"]
+
+    merged = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-training",
+            "name": "Artificer Training",
+            "feature_type": "trait",
+            "tool_training": ["Thieves' Tools", "Tinker's Tools"],
+            "description": (
+                "Tool Proficiencies: Thieves' Tools, Tinker's Tools, and one type of "
+                "Artisan's Tools of your choice."
+            ),
+        }
+    )
+    assert merged["tool_training"] == ["Thieves' Tools", "Tinker's Tools", "Artisan's Tools"]
+
+    wrapped = profile.normalize_feature(
+        {
+            "type": "feature",
+            "id": "doc-feature-cartographer-tools",
+            "name": "Level 3: Tools of the Trade",
+            "feature_type": "trait",
+            "description": (
+                "Tool Proficiency. You gain proficiency with Callig-\n"
+                "rapher\u2019s Supplies and Cartographer\u2019s Tools. If you\n"
+                "already have one of these proficiencies, you gain\n"
+                "proficiency with one other type of Artisan\u2019s Tools.\n"
+            ),
+        }
+    )
+    assert wrapped["tool_training"] == ["Calligrapher's Supplies", "Cartographer's Tools"]
+
+
+def test_dnd_renamed_spells_resolve_for_custom_class_lists() -> None:
+    spec = _dnd_rules().character
+    resolved = dnd_srd_2024._custom_spell_list(
+        {
+            "2": ["Melf's Acid Arrow"],
+            "4": [
+                "Leomund's Secret Chest",
+                "Mordenkainen's Faithful Hound",
+                "Otiluke's Resilient Sphere",
+                "Mordenkainen's Private Sanctum",
+                "Faithful Hound",
+            ],
+            "5": ["Bigby's Hand"],
+            "7": ["Mordenkainen's Sword"],
+        },
+        spec,
+        20,
+    )
+    assert resolved["2"] == ["spell-acid-arrow"]
+    assert set(resolved["4"]) == {
+        "spell-secret-chest",
+        "spell-faithful-hound",
+        "spell-resilient-sphere",
+        "spell-private-sanctum",
+    }
+    assert resolved["5"] == ["spell-arcane-hand"]
+    assert resolved["7"] == ["spell-arcane-sword"]
+
+
+def test_dnd_document_normalization_synthesizes_a_missing_background_ability_score_feature() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "template",
+            "id": "doc-background-cannith-heirs",
+            "kind": "background",
+            "name": "Cannith Heirs",
+            "description": (
+                "As a scion of House Cannith, you carry a proud legacy.\n\n"
+                "Ability Scores: Strength, Dexterity, Intelligence\n"
+                "Feat: Mark of Making (see \"Dragonmark Feats\")\n"
+                "Skill Proficiencies: Investigation and Sleight of Hand\n"
+                "Tool Proficiency: Choose one kind of Artisan's Tools\n"
+                "Equipment: Choose A or B: (A) Crowbar, 17 GP; or (B) 50 GP"
+            ),
+            "features": ["doc-feat-mark-of-making"],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feat-mark-of-making",
+            "name": "Mark of Making",
+            "feature_type": "feat",
+            "tag": "dragonmark",
+            "description": "You know the Mending cantrip.",
+        },
+    ]
+    normalized = profile.normalize_candidates(definitions, rule_set=_dnd_rules())
+    by_id = {item["id"]: item for item in normalized}
+    background = by_id["doc-background-cannith-heirs"]
+    assert background["features"][0] == "doc-feature-cannith-heirs-ability-scores"
+    assert background["skills"] == {"investigation": 1, "sleight_of_hand": 1}
+    scores = by_id["doc-feature-cannith-heirs-ability-scores"]
+    assert scores["tag"] == "background"
+    assert scores["tool_training"] == ["Artisan's Tools"]
+    assert scores["picks"] == [
+        {
+            "id": "scores",
+            "kind": "stat",
+            "label": "Ability Scores",
+            "grant": "score",
+            "amount": 1,
+            "count": 3,
+            "max_value": 20,
+            "choices": ["str", "dex", "int"],
+            "patterns": [[1, 1, 1], [2, 1]],
+        }
+    ]
+
+
+def test_dnd_document_review_uses_feature_prose_and_skips_choice_spells() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    source = (
+        "LEVEL 7: FLASH OF GENIUS\n"
+        "When you or a creature you can see within 30 feet of you fails a check, you can "
+        "use a Reaction to add your Intelligence modifier to the roll. You can use this "
+        "Reaction a number of times equal to your Intelligence modifier, and you regain "
+        "all expended uses when you finish a Long Rest.\n"
+    )
+    issues = profile.review_candidates(
+        [
+            {
+                "type": "feature",
+                "id": "doc-feature-flash-of-genius",
+                "name": "Flash of Genius",
+                "feature_type": "trait",
+                "tag": "class:artificer",
+                "rank": 7,
+                "description": (
+                    "As detailed in the Artificer class description, you gain this feature "
+                    "at level 7."
+                ),
+            },
+            {
+                "type": "feature",
+                "id": "doc-feature-magic-item-adept",
+                "name": "Magic Item Adept",
+                "feature_type": "trait",
+                "tag": "class:artificer",
+                "rank": 10,
+                "description": (
+                    "As detailed in the Artificer class description, you gain this feature "
+                    "at level 10."
+                ),
+            },
+            {
+                "type": "feature",
+                "id": "doc-feat-aberrant-dragonmark",
+                "name": "Aberrant Dragonmark",
+                "feature_type": "feat",
+                "tag": "dragonmark",
+                "description": (
+                    "You know one cantrip of your choice from the Sorcerer spell list. You "
+                    "always have that spell prepared."
+                ),
+            },
+        ],
+        source_chunks=[source],
+    )
+    feature_issues = [issue for issue in issues if issue["problem"].startswith("[feature-text]")]
+    assert [issue["definition"]["id"] for issue in feature_issues] == [
+        "doc-feature-flash-of-genius"
+    ]
+    assert "FLASH OF GENIUS" in feature_issues[0]["excerpt"]
+    assert not any(issue["problem"].startswith("[feat-spells]") for issue in issues)
+
+
+def test_dnd_document_normalizes_class_subclass_list() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    definitions = [
+        {
+            "type": "template",
+            "id": "doc-class-artificer",
+            "kind": "class",
+            "name": "Artificer",
+            "description": "A class.",
+            "progression": {"subclasses": ["doc-feature-artificer-subclass"]},
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-artificer-subclass",
+            "name": "Artificer Subclass",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "Choose a subclass.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-alchemist",
+            "name": "Alchemist",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "An Alchemist subclass.",
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith",
+            "name": "Battle Smith",
+            "feature_type": "trait",
+            "tag": "subclass",
+            "rank": 3,
+            "description": "A Battle Smith subclass.",
+        },
+    ]
+    normalized = {
+        item["id"]: item for item in profile.normalize_candidates(definitions)
+    }
+    assert normalized["doc-class-artificer"]["progression"]["subclasses"] == [
+        "doc-feature-alchemist",
+        "doc-feature-battle-smith",
+    ]
+
+
+def test_dnd_document_completion_adds_missing_subclass_features_from_source() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    marker = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith",
+        "name": "Battle Smith",
+        "feature_type": "trait",
+        "tag": "subclass",
+        "rank": 3,
+        "description": (
+            "Artificer Subclass: Battle Smith. Command a Construct Guardian. A Battle "
+            "Smith combines protection and artifice."
+        ),
+    }
+    source = (
+        "BATTLE SMITH\n"
+        "Command a Construct Guardian\n"
+        "A Battle Smith is a combination of protector and medic.\n"
+        "LEVEL 3: TOOLS OF THE TRADE\n"
+        "You gain the following benefits.\n"
+        "Tool Proficiency. You gain proficiency with Smith's Tools. If you already have "
+        "this proficiency, you gain proficiency with one other type of Artisan's Tools.\n"
+        "LeveL 5: EXTRA ATTACK\n"
+        "You can attack twice instead of once whenever you take the Attack action.\n"
+    )
+    completed = profile.complete_from_source([marker], [source])
+    by_name = {
+        str(item.get("name")): item
+        for item in completed
+        if str(item.get("type")) == "feature"
+    }
+    assert "Tools of the Trade" in by_name
+    tools = by_name["Tools of the Trade"]
+    assert tools["tag"] == "subclass:battle-smith"
+    assert tools["rank"] == 3
+    assert tools["tool_training"] == ["Smith's Tools"]
+    assert "Smith's Tools" in tools["description"]
+    assert "Extra Attack" in by_name
+    extra = by_name["Extra Attack"]
+    assert extra["tag"] == "subclass:battle-smith"
+    assert extra["rank"] == 5
+    assert extra["attacks_per_turn"] == 2
+
+    again = profile.complete_from_source(completed, [source])
+    assert len(again) == len(completed)
+
+
+def test_dnd_document_review_flags_missing_printed_subclass_features() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    marker = {
+        "type": "feature",
+        "id": "doc-feature-battle-smith",
+        "name": "Battle Smith",
+        "feature_type": "trait",
+        "tag": "subclass",
+        "rank": 3,
+        "description": (
+            "Artificer Subclass: Battle Smith. Command a Construct Guardian. A Battle "
+            "Smith combines protection and artifice."
+        ),
+    }
+    source = (
+        "BATTLE SMITH\n"
+        "Command a Construct Guardian\n"
+        "A Battle Smith is a combination of protector and medic.\n"
+        "LEVEL 3: TOOLS OF THE TRADE\n"
+        "You gain the following benefits. Tool Proficiency. You gain proficiency with "
+        "Smith's Tools.\n"
+        "LeveL 5: EXTRA ATTACK\n"
+        "You can attack twice instead of once whenever you take the Attack action.\n"
+        "LEVEL 9: ARCANE JOLT\n"
+        "When you or your Steel Defender hits a target, you can expend a spell slot.\n"
+    )
+    companion = {
+        "type": "feature",
+        "id": "doc-feature-arcane-jolt",
+        "name": "Arcane Jolt (Battle Smith)",
+        "feature_type": "trait",
+        "tag": "subclass:battle-smith",
+        "rank": 9,
+        "description": "When you or your Steel Defender hits a target, you can expend a spell slot.",
+    }
+    issues = profile.review_candidates([marker, companion], source_chunks=[source])
+    missing = [issue for issue in issues if issue["problem"].startswith("[subclass-features]")]
+    problems = " ".join(issue["problem"] for issue in missing)
+    assert "TOOLS OF THE TRADE" in problems.upper()
+    assert "EXTRA ATTACK" in problems.upper()
+    assert "ARCANE JOLT" not in problems.upper()
+    assert all(issue["definition"]["id"] == "doc-feature-battle-smith" for issue in missing)
+    excerpts = " ".join(issue.get("excerpt", "") for issue in missing).upper()
+    assert "SMITH'S TOOLS" in excerpts or "SMITHS TOOLS" in excerpts
+
+    complete = [
+        marker,
+        companion,
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-tools",
+            "name": "Tools of the Trade (Battle Smith)",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 3,
+            "description": "You gain proficiency with Smith's Tools.",
+            "tool_training": ["Smith's Tools"],
+        },
+        {
+            "type": "feature",
+            "id": "doc-feature-battle-smith-extra-attack",
+            "name": "Extra Attack (Battle Smith)",
+            "feature_type": "trait",
+            "tag": "subclass:battle-smith",
+            "rank": 5,
+            "description": "You can attack twice instead of once.",
+        },
+    ]
+    assert not [
+        issue
+        for issue in profile.review_candidates(complete, source_chunks=[source])
+        if issue["problem"].startswith("[subclass-features]")
+    ]
+
+
+def test_dnd_document_review_spell_list_excerpt_prefers_the_printed_table() -> None:
+    profile = dnd_srd_2024.DndDocumentProfile()
+    template = {
+        "type": "template",
+        "id": "doc-class-test",
+        "kind": "class",
+        "name": "Test",
+        "description": "A test class.",
+        "features": [],
+        "progression": {"casting": "half", "slot_table": "half"},
+    }
+    source = (
+        "The spells appear in the Test spell list later in the class's description.\n"
+        "Spellcasting. Cantrips. You know two Test cantrips of your choice.\n"
+        "TEST SPELL LIST\n"
+        "CANTRIPS (LEVEL 0 TEST SPELLS)\nAcid Splash Evocation\n"
+        "LEVEL 1 TEST SPELLS\nCure Wounds Abjuration\n"
+        "LEVEL 2 TEST SPELLS\nAid Abjuration\n"
+        "LEVEL 3 TEST SPELLS\nBlink Transmutation\n"
+        "LEVEL 4 TEST SPELLS\nFreedom of Movement Abjuration\n"
+        "LEVEL 5 TEST SPELLS\nAnimate Objects Transmutation\n"
+    )
+    issues = profile.review_candidates([template], source_chunks=[source])
+    spell_issues = [issue for issue in issues if issue["problem"].startswith("[spell-list]")]
+    assert len(spell_issues) == 1
+    excerpt = spell_issues[0]["excerpt"]
+    assert "TEST SPELL LIST" in excerpt
+    assert "LEVEL 3 TEST SPELLS" in excerpt
+    assert "LEVEL 5 TEST SPELLS" in excerpt
+
+
 def test_a_save_uses_the_dc_and_reports_the_total(
     app: FastAPI, client_factory: Callable[[], TestClient]
 ) -> None:

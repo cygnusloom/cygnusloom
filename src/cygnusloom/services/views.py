@@ -19,7 +19,7 @@ from cygnusloom.content.character import (
     Feature,
     ItemTemplate,
     Sheet,
-    always_prepared_choices,
+    always_prepared_spells,
     choice_value_name,
     describe,
     reaction_effect_text,
@@ -3287,7 +3287,10 @@ def _sheet_ability_sections(
     else:
         # A sheet with no preparation mark keeps every known spell prepared.
         prepared_ids = None
-    always_choices = always_prepared_choices(spec, character)
+    always_choices = always_prepared_spells(spec, character)
+    always_marked = character.marks.get("always_prepared")
+    if isinstance(always_marked, (list, tuple)):
+        always_choices.update(str(item) for item in always_marked)
     active: list[SheetFeature] = []
     passive: list[SheetFeature] = []
     spells_by_level: dict[int, list[SheetSpell]] = {}
@@ -3837,7 +3840,7 @@ def _quick_actions(
     prepared_ids = {str(entry) for entry in prepared} if isinstance(prepared, list) else None
     always = character.marks.get("always_prepared")
     always_ids = {str(entry) for entry in always} if isinstance(always, list) else set()
-    always_choices = always_prepared_choices(spec, character)
+    always_choices = always_prepared_spells(spec, character)
     seen_names: set[str] = set()
     for feature_id, feature in custom_features.merged_features(spec, character).items():
         if feature_id not in character.features:
